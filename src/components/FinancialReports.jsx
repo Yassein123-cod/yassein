@@ -189,7 +189,7 @@ export default function FinancialReports({ org }) {
           </div>
 
           {/* أرصدة صناديق الفروع والبنوك المستقلة */}
-          <div className="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6">
+          <div id="cash-balances" className="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6 scroll-mt-24">
             <div className="flex items-center gap-2 mb-4">
               <Wallet className="w-5 h-5 text-indigo-600" />
               <h3 className="font-bold text-slate-800">أرصدة الصناديق المستقلة والبنوك (السيولة اللحظية)</h3>
@@ -217,7 +217,7 @@ export default function FinancialReports({ org }) {
           </div>
 
           {/* ميزان المراجعة */}
-          <div className="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+          <div id="trial-balance" className="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden scroll-mt-24">
             <div className="p-6 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="font-bold text-slate-800">ميزان المراجعة (Trial Balance)</h3>

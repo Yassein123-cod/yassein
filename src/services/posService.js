@@ -67,6 +67,7 @@ export async function createPosInvoiceAndEntry({
   const zatcaUuid = crypto.randomUUID();
   const issuedAt = new Date().toISOString();
   const vatNumber = org.vat_number || org.vat_registration_number || org.tax_number || '';
+  const invoiceItems = items.map(({ name, price, qty }) => ({ name, price, qty }));
   const tlvBytes = [];
   [org.name, vatNumber, issuedAt, totalAmount.toFixed(2), vatAmount.toFixed(2)].forEach(
     (value, index) => {
@@ -95,7 +96,8 @@ export async function createPosInvoiceAndEntry({
         payment_method: paymentMethod,
         payment_status: 'paid',
         zatca_uuid: zatcaUuid,
-        zatca_qr: zatcaQr
+        zatca_qr: zatcaQr,
+        items: invoiceItems
       }
     ])
     .select()
@@ -158,7 +160,7 @@ export async function createPosInvoiceAndEntry({
     debitAccountName: `${debitAccount.code} - ${debitAccount.name_ar}`,
     receipt: {
       issuedAt,
-      items: items.map(({ name, price, qty }) => ({ name, price, qty })),
+      items: invoiceItems,
       organizationName: org.name,
       branchName: branch.name,
       vatNumber,

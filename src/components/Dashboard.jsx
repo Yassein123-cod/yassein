@@ -1,14 +1,21 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import {
-  BookOpen,
-  GitBranch,
-  ShoppingCart,
-  FileText,
   BarChart3,
+  BookOpen,
+  Building,
+  ChevronDown,
+  GitBranch,
+  Landmark,
+  FileText,
+  LayoutDashboard,
+  Plus,
   Receipt,
+  Settings,
+  ShoppingCart,
   FileSpreadsheet,
   LogOut,
-  Loader2
+  Loader2,
+  Wallet
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import BranchesManager from './BranchesManager';
@@ -17,6 +24,9 @@ import JournalEntries from './JournalEntries';
 import FinancialReports from './FinancialReports';
 import ExpensesAndTransfers from './ExpensesAndTransfers';
 import AccountStatement from './AccountStatement';
+import InvoiceHistory from './InvoiceHistory';
+import OrganizationSettings from './OrganizationSettings';
+import './Dashboard.css';
 
 const ACCOUNT_TYPE_LABELS = {
   asset: { label: 'أصول', color: 'bg-blue-100 text-blue-700' },
@@ -26,39 +36,220 @@ const ACCOUNT_TYPE_LABELS = {
   expense: { label: 'مصروفات', color: 'bg-rose-100 text-rose-700' },
 };
 
+const NAV_GROUPS = [
+  {
+    id: 'dashboard',
+    title: 'لوحة التحكم',
+    icon: LayoutDashboard,
+    items: [
+      { id: 'reports', label: 'التقارير والأرصدة', tab: 'reports', icon: BarChart3 },
+      {
+        id: 'trialBalance',
+        label: 'ميزان المراجعة',
+        tab: 'reports',
+        icon: FileSpreadsheet,
+        target: 'trial-balance'
+      }
+    ]
+  },
+  {
+    id: 'sales',
+    title: 'المبيعات ونقاط البيع',
+    icon: ShoppingCart,
+    items: [
+      { id: 'pos', label: 'نقاط البيع (POS)', tab: 'pos', icon: Receipt },
+      { id: 'invoices', label: 'سجل الفواتير الصادرة', tab: 'invoices', icon: FileText }
+    ]
+  },
+  {
+    id: 'finance',
+    title: 'المالية والصناديق',
+    icon: Wallet,
+    items: [
+      { id: 'expenses', label: 'المصروفات والتحويلات', tab: 'expenses', icon: Receipt },
+      {
+        id: 'cashBalances',
+        label: 'أرصدة الصناديق والبنوك',
+        tab: 'reports',
+        icon: Landmark,
+        target: 'cash-balances'
+      }
+    ]
+  },
+  {
+    id: 'accounting',
+    title: 'الحسابات العامة',
+    icon: BookOpen,
+    items: [
+      { id: 'journal', label: 'القيود اليومية', tab: 'journal', icon: FileText },
+      { id: 'statement', label: 'كشف حساب / الأستاذ العام', tab: 'statement', icon: FileSpreadsheet },
+      { id: 'accounts', label: 'دليل الحسابات الشجري', tab: 'accounts', icon: BookOpen },
+      { id: 'settings', label: 'إعدادات المنشأة والضريبة', tab: 'settings', icon: Settings }
+    ]
+  },
+  {
+    id: 'organization',
+    title: 'الهيكل التنظيمي',
+    icon: Building,
+    items: [
+      { id: 'branches', label: 'الفروع والصناديق المستقلة', tab: 'branches', icon: GitBranch }
+    ]
+  }
+];
+
 export default function Dashboard({ workspace, onReset }) {
-  const { org, orgUser } = workspace;
+  const { orgUser } = workspace;
+  const [org, setOrg] = useState(workspace.org);
   const [activeBranch, setActiveBranch] = useState(workspace.branch);
+  const [branches, setBranches] = useState([]);
+  const [branchesLoading, setBranchesLoading] = useState(true);
+  const [branchesError, setBranchesError] = useState('');
   const [activeTab, setActiveTab] = useState('reports');
+  const [activeNavItem, setActiveNavItem] = useState('reports');
+  const [openSidebarGroup, setOpenSidebarGroup] = useState('dashboard');
+  const [quickMenuOpen, setQuickMenuOpen] = useState(false);
+  const [clock, setClock] = useState(() => new Date());
   const [accounts, setAccounts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [accountsError, setAccountsError] = useState('');
 
-  const fetchAccounts = useCallback(async () => {
-    setLoading(true);
+  const loadAccounts = useCallback(async () => {
     const { data, error } = await supabase
       .from('accounts')
       .select('*')
       .eq('org_id', org.id)
       .order('code', { ascending: true });
 
-    if (!error && data) {
-      setAccounts(data);
-    }
-    setLoading(false);
+    if (error) throw error;
+    return data || [];
+  }, [org.id]);
+
+  const loadBranches = useCallback(async () => {
+    const { data, error } = await supabase
+      .from('branches')
+      .select('*')
+      .eq('org_id', org.id)
+      .order('created_at', { ascending: true });
+
+    if (error) throw error;
+    return data || [];
   }, [org.id]);
 
   useEffect(() => {
-    fetchAccounts();
-  }, [fetchAccounts]);
+    let active = true;
+    loadAccounts()
+      .then((data) => {
+        if (active) setAccounts(data);
+      })
+      .catch((error) => {
+        if (active) setAccountsError(error.message || 'تعذر تحميل دليل الحسابات.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [loadAccounts]);
+
+  useEffect(() => {
+    let active = true;
+    loadBranches()
+      .then((availableBranches) => {
+        if (!active) return;
+        setBranches(availableBranches);
+        setBranchesError('');
+        setActiveBranch((current) =>
+          availableBranches.find((branch) => branch.id === current?.id) ||
+          availableBranches.find((branch) => branch.id === workspace.branch.id) ||
+          availableBranches[0] ||
+          current
+        );
+      })
+      .catch((error) => {
+        if (active) setBranchesError(error.message || 'تعذر تحميل الفروع.');
+      })
+      .finally(() => {
+        if (active) setBranchesLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [loadBranches, workspace.branch.id]);
+
+  const refreshAccounts = async () => {
+    setLoading(true);
+    setAccountsError('');
+    try {
+      setAccounts(await loadAccounts());
+    } catch (error) {
+      setAccountsError(error.message || 'تعذر تحميل دليل الحسابات.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const refreshBranches = async () => {
+    setBranchesLoading(true);
+    setBranchesError('');
+    try {
+      const availableBranches = await loadBranches();
+      setBranches(availableBranches);
+      setActiveBranch((current) =>
+        availableBranches.find((branch) => branch.id === current?.id) ||
+        availableBranches.find((branch) => branch.id === workspace.branch.id) ||
+        availableBranches[0] ||
+        current
+      );
+    } catch (error) {
+      setBranchesError(error.message || 'تعذر تحميل الفروع.');
+    } finally {
+      setBranchesLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setClock(new Date()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const navigate = (item) => {
+    setActiveNavItem(item.id);
+    setActiveTab(item.tab);
+    setQuickMenuOpen(false);
+
+    if (item.group) setOpenSidebarGroup(item.group);
+    if (item.target) {
+      window.setTimeout(() => {
+        document.getElementById(item.target)?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'start'
+        });
+      }, 0);
+    }
+  };
+
+  const quickActions = [
+    { label: 'فاتورة مبيعات (POS)', tab: 'pos', icon: ShoppingCart },
+    { label: 'سند صرف / مصروف', tab: 'expenses', icon: Receipt },
+    { label: 'قيد يومي', tab: 'journal', icon: FileText }
+  ];
+  const hasValidVat = /^\d{15}$/.test(String(org.vat_number || ''));
+  const formattedClock = new Intl.DateTimeFormat('ar-SA', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: 'Asia/Riyadh'
+  }).format(clock);
 
   return (
-    <div dir="rtl" className="min-h-screen bg-slate-50 flex font-sans">
-      {/* القائمة الجانبية */}
-      <aside className="w-64 bg-slate-900 text-white flex flex-col justify-between p-5 shrink-0">
+    <div dir="rtl" className="dashboard-shell font-sans">
+      <aside className="dashboard-sidebar">
         <div>
-          <div className="flex items-center gap-2.5 pb-6 border-b border-slate-800">
-            <div className="w-10 h-10 bg-white p-1.5 rounded-xl shadow-sm ring-1 ring-white/20 flex items-center justify-center shrink-0">
-              <img src="/logo.png" alt="شعار نظام نمط" className="w-full h-full object-contain" />
+          <div className="dashboard-brand">
+            <div className="dashboard-brand-logo">
+              <img src="/logo.png" alt="شعار نظام نمط" />
             </div>
             <div>
               <div className="font-bold text-base">نظام نمط السحابي</div>
@@ -66,125 +257,163 @@ export default function Dashboard({ workspace, onReset }) {
             </div>
           </div>
 
-          <nav className="mt-6 space-y-1.5">
-            <button
-              onClick={() => setActiveTab('reports')}
-              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition cursor-pointer ${
-                activeTab === 'reports'
-                  ? 'bg-indigo-600 text-white'
-                  : 'text-slate-300 hover:bg-slate-800'
-              }`}
-            >
-              <BarChart3 className="w-4 h-4" />
-              <span>التقارير والأرصدة</span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab('pos')}
-              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition cursor-pointer ${
-                activeTab === 'pos'
-                  ? 'bg-indigo-600 text-white'
-                  : 'text-slate-300 hover:bg-slate-800'
-              }`}
-            >
-              <ShoppingCart className="w-4 h-4" />
-              <span>نقاط البيع (POS)</span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab('expenses')}
-              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition cursor-pointer ${
-                activeTab === 'expenses'
-                  ? 'bg-indigo-600 text-white'
-                  : 'text-slate-300 hover:bg-slate-800'
-              }`}
-            >
-              <Receipt className="w-4 h-4" />
-              <span>المصروفات والتحويلات</span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab('statement')}
-              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition cursor-pointer ${
-                activeTab === 'statement'
-                  ? 'bg-indigo-600 text-white'
-                  : 'text-slate-300 hover:bg-slate-800'
-              }`}
-            >
-              <FileSpreadsheet className="w-4 h-4" />
-              <span>كشف حساب (الأستاذ العام)</span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab('journal')}
-              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition cursor-pointer ${
-                activeTab === 'journal'
-                  ? 'bg-indigo-600 text-white'
-                  : 'text-slate-300 hover:bg-slate-800'
-              }`}
-            >
-              <FileText className="w-4 h-4" />
-              <span>القيود اليومية</span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab('branches')}
-              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition cursor-pointer ${
-                activeTab === 'branches'
-                  ? 'bg-indigo-600 text-white'
-                  : 'text-slate-300 hover:bg-slate-800'
-              }`}
-            >
-              <GitBranch className="w-4 h-4" />
-              <span>الفروع والصناديق</span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab('accounts')}
-              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition cursor-pointer ${
-                activeTab === 'accounts'
-                  ? 'bg-indigo-600 text-white'
-                  : 'text-slate-300 hover:bg-slate-800'
-              }`}
-            >
-              <BookOpen className="w-4 h-4" />
-              <span>دليل الحسابات</span>
-            </button>
+          <nav className="dashboard-nav" aria-label="القائمة الرئيسية">
+            {NAV_GROUPS.map((group) => {
+              const GroupIcon = group.icon;
+              const isOpen = openSidebarGroup === group.id;
+              return (
+                <section key={group.id} className="dashboard-nav-group">
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    onClick={() => setOpenSidebarGroup(isOpen ? '' : group.id)}
+                    className="dashboard-nav-group-toggle"
+                  >
+                    <span className="flex items-center gap-3">
+                      <GroupIcon className="h-4 w-4 text-[#C59B27]" />
+                      <span>{group.title}</span>
+                    </span>
+                    <ChevronDown className={`h-4 w-4 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+                  </button>
+                  {isOpen && (
+                    <div className="dashboard-nav-items">
+                      {group.items.map((item) => {
+                        const ItemIcon = item.icon;
+                        const isActive = activeNavItem === item.id;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => navigate({ ...item, group: group.id })}
+                            aria-current={isActive ? 'page' : undefined}
+                            className={`dashboard-nav-item${isActive ? ' is-active' : ''}`}
+                          >
+                            <ItemIcon className="h-4 w-4 shrink-0" />
+                            <span>{item.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+              );
+            })}
           </nav>
         </div>
 
-        <button
-          onClick={onReset}
-          className="flex items-center gap-2 text-xs text-slate-400 hover:text-white pt-4 border-t border-slate-800 transition cursor-pointer"
-        >
-          <LogOut className="w-4 h-4" />
-          <span>تأسيس منشأة جديدة</span>
+        <button type="button" onClick={onReset} className="dashboard-signout">
+          <LogOut className="h-4 w-4" />
+          <span>تسجيل الخروج</span>
         </button>
       </aside>
 
-      {/* المحتوى الرئيسي */}
-      <main className="flex-1 p-8 overflow-y-auto">
-        {/* الشريط العلوي */}
-        <header className="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80 mb-6 flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="text-xl font-bold text-slate-900">{org.name}</h1>
-            <p className="text-sm text-slate-500 mt-0.5">
-              مرحباً بك، <span className="font-semibold text-slate-700">{orgUser.full_name}</span> • الفرع النشط:{' '}
-              <span className="text-indigo-600 font-semibold">
-                {activeBranch.name} ({activeBranch.city})
-              </span>
-            </p>
+      <main className="dashboard-main">
+        <header className="dashboard-topbar">
+          <div className="dashboard-topbar-org">
+            <div className="text-xs text-white/65">المنشأة</div>
+            <h1>{org.name}</h1>
+            <div className="text-xs text-white/75">مرحباً، {orgUser.full_name}</div>
           </div>
-          <div className="flex items-center gap-3">
-            <span className="px-3 py-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-semibold">
-              باقة تجريبية نشطة
-            </span>
+
+          <div className="dashboard-topbar-controls">
+            <label className="dashboard-branch-picker">
+              <GitBranch className="h-4 w-4 text-[#C59B27]" />
+              <span className="dashboard-branch-label">الفرع النشط</span>
+              <span className="sr-only">اختيار الفرع النشط</span>
+              <select
+                value={activeBranch?.id || ''}
+                disabled={branchesLoading || branches.length === 0}
+                onChange={(event) => {
+                  const selectedBranch = branches.find((branch) => branch.id === event.target.value);
+                  if (selectedBranch) setActiveBranch(selectedBranch);
+                }}
+              >
+                {branches.length === 0 && (
+                  <option value="">{activeBranch?.name || 'لا توجد فروع'}</option>
+                )}
+                {branches.map((branch) => (
+                  <option key={branch.id} value={branch.id}>
+                    {branch.name} ({branch.city})
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="h-4 w-4 text-white/65" />
+            </label>
+
+            <div className="dashboard-clock" aria-label="التاريخ والوقت الحالي">
+              <span>{formattedClock}</span>
+            </div>
+
+            <div className="dashboard-quick-actions">
+              <button
+                type="button"
+                aria-expanded={quickMenuOpen}
+                onClick={() => setQuickMenuOpen((open) => !open)}
+                className="dashboard-quick-trigger"
+              >
+                <Plus className="h-5 w-5" />
+                <span>إضافة سريعة</span>
+              </button>
+              {quickMenuOpen && (
+                <div className="dashboard-quick-menu">
+                  {quickActions.map((action) => {
+                    const ActionIcon = action.icon;
+                    return (
+                      <button
+                        key={action.tab}
+                        type="button"
+                        onClick={() => {
+                          const item = { id: action.tab, tab: action.tab };
+                          navigate(item);
+                          const group = NAV_GROUPS.find((navGroup) =>
+                            navGroup.items.some((navItem) => navItem.tab === action.tab)
+                          );
+                          if (group) setOpenSidebarGroup(group.id);
+                        }}
+                      >
+                        <ActionIcon className="h-4 w-4 text-[#15803D]" />
+                        {action.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
+          {branchesError && (
+            <div role="alert" className="dashboard-header-error">{branchesError}</div>
+          )}
         </header>
+
+        <div className="dashboard-content">
+          {activeTab === 'reports' && !hasValidVat && (
+            <div role="alert" className="dashboard-vat-alert">
+              <div>
+                <strong>الرقم الضريبي غير مكتمل</strong>
+                <p>أضف الرقم الضريبي المكوّن من 15 رقماً لاكتمال بيانات الفواتير ورمز ZATCA.</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate({
+                  id: 'settings',
+                  tab: 'settings',
+                  group: 'accounting'
+                })}
+              >
+                إكمال بيانات الرقم الضريبي
+              </button>
+            </div>
+          )}
 
         {/* تبويب التقارير والأرصدة */}
         {activeTab === 'reports' && (
           <FinancialReports org={org} />
+        )}
+
+        {activeTab === 'invoices' && <InvoiceHistory org={org} />}
+
+        {activeTab === 'settings' && (
+          <OrganizationSettings org={org} onOrganizationUpdated={setOrg} />
         )}
 
         {/* تبويب كشف حساب (الأستاذ العام) */}
@@ -228,13 +457,19 @@ export default function Dashboard({ workspace, onReset }) {
                         color: 'bg-slate-100 text-slate-700'
                       };
                       const isMainCategory = acc.code.length === 1;
+                      const depth = acc.code.length > 4 ? 2 : acc.code.length > 1 ? 1 : 0;
                       return (
                         <tr
                           key={acc.id}
                           className={isMainCategory ? 'bg-slate-50/70 font-bold' : 'hover:bg-slate-50/50'}
                         >
-                          <td className="py-3 px-6 font-mono text-indigo-700">{acc.code}</td>
-                          <td className="py-3 px-6 text-slate-800">{acc.name_ar}</td>
+                            <td className="py-3 px-6 font-mono text-[#0B2545]">{acc.code}</td>
+                            <td
+                              className="py-3 px-6 text-slate-800"
+                              style={{ paddingRight: `${1.5 + depth * 1.15}rem` }}
+                            >
+                              {acc.name_ar}
+                            </td>
                           <td className="py-3 px-6">
                             <span className={`px-2.5 py-1 rounded-lg text-xs font-semibold ${typeInfo.color}`}>
                               {typeInfo.label}
@@ -259,7 +494,9 @@ export default function Dashboard({ workspace, onReset }) {
             org={org}
             activeBranch={activeBranch}
             onSelectBranch={(br) => setActiveBranch(br)}
-            onAccountCreated={fetchAccounts}
+            onAccountCreated={async () => {
+              await Promise.all([refreshAccounts(), refreshBranches()]);
+            }}
           />
         )}
 
@@ -283,6 +520,18 @@ export default function Dashboard({ workspace, onReset }) {
         {activeTab === 'journal' && (
           <JournalEntries org={org} />
         )}
+        {accountsError && activeTab === 'accounts' && (
+          <div role="alert" className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
+            {accountsError}
+          </div>
+        )}
+        {loading && activeTab === 'accounts' && (
+          <div className="mt-4 flex items-center gap-2 text-sm text-slate-500">
+            <Loader2 className="h-4 w-4 animate-spin text-[#15803D]" />
+            جاري تحميل شجرة الحسابات...
+          </div>
+        )}
+        </div>
       </main>
     </div>
   );
