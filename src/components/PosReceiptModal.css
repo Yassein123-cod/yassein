@@ -1,0 +1,155 @@
+.pos-receipt-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow-y: auto;
+  padding: 24px;
+  background: rgb(15 23 42 / 65%);
+}
+
+.pos-receipt-dialog {
+  width: min(100%, 520px);
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  border-radius: 20px;
+  background: white;
+  padding: 20px;
+  box-shadow: 0 24px 80px rgb(15 23 42 / 30%);
+}
+
+.pos-receipt-actions {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.pos-receipt-paper {
+  width: 100%;
+  margin: 0 auto;
+  background: white;
+  color: #111827;
+  font-family: Arial, sans-serif;
+  font-size: 12px;
+}
+
+.pos-receipt-header {
+  padding-bottom: 14px;
+  text-align: center;
+}
+
+.pos-receipt-meta {
+  display: grid;
+  gap: 7px;
+  border-top: 1px dashed #94a3b8;
+  border-bottom: 1px dashed #94a3b8;
+  padding: 12px 0;
+}
+
+.pos-receipt-vat-warning {
+  color: #b91c1c;
+  font-size: 11px;
+}
+
+.pos-receipt-items {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 12px 0;
+  text-align: right;
+}
+
+.pos-receipt-items th,
+.pos-receipt-items td {
+  padding: 7px 3px;
+  border-bottom: 1px solid #e2e8f0;
+  vertical-align: top;
+}
+
+.pos-receipt-items th {
+  font-weight: 700;
+}
+
+.pos-receipt-totals {
+  display: grid;
+  gap: 8px;
+  border-top: 1px dashed #94a3b8;
+  padding-top: 12px;
+}
+
+.pos-receipt-qr {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding-top: 16px;
+  text-align: center;
+}
+
+.pos-receipt-qr img {
+  width: 144px;
+  height: 144px;
+  image-rendering: pixelated;
+}
+
+@media print {
+  @page {
+    size: 80mm auto;
+    margin: 0;
+  }
+
+  html,
+  body,
+  #root {
+    width: 80mm !important;
+    min-width: 80mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: white !important;
+  }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  .pos-receipt-overlay,
+  .pos-receipt-overlay * {
+    visibility: visible !important;
+  }
+
+  .pos-receipt-overlay {
+    position: fixed !important;
+    inset: 0 !important;
+    display: block !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    background: white !important;
+  }
+
+  .pos-receipt-dialog {
+    width: 80mm !important;
+    max-width: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    padding: 5mm !important;
+    box-shadow: none !important;
+  }
+
+  .pos-receipt-actions {
+    display: none !important;
+  }
+
+  .pos-receipt-paper {
+    width: 100% !important;
+    font-size: 10px !important;
+  }
+
+  .pos-receipt-qr img {
+    width: 34mm !important;
+    height: 34mm !important;
+  }
+}

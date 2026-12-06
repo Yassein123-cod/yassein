@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase';
  */
 export async function createPosInvoiceAndEntry({
   orgId,
+  org,
   branch,
   items,
   paymentMethod, // 'cash' | 'card' | 'bnpl'
@@ -64,6 +65,19 @@ export async function createPosInvoiceAndEntry({
   const invoiceNumber = `INV-${timestampSuffix}`;
   const entryNumber = `JE-${timestampSuffix}`;
   const zatcaUuid = crypto.randomUUID();
+  const issuedAt = new Date().toISOString();
+  const vatNumber = org.vat_number || org.vat_registration_number || org.tax_number || '';
+  const tlvBytes = [];
+  [org.name, vatNumber, issuedAt, totalAmount.toFixed(2), vatAmount.toFixed(2)].forEach(
+    (value, index) => {
+      const valueBytes = new TextEncoder().encode(String(value));
+      if (valueBytes.length > 255) {
+        throw new Error('تعذر إنشاء رمز QR: طول إحدى بيانات الفاتورة يتجاوز الحد المسموح');
+      }
+      tlvBytes.push(index + 1, valueBytes.length, ...valueBytes);
+    }
+  );
+  const zatcaQr = btoa(String.fromCharCode(...tlvBytes));
   const itemsSummary = items.map((i) => `${i.name} (×${i.qty})`).join('، ');
 
   // 4. حفظ الفاتورة في جدول invoices
@@ -81,7 +95,7 @@ export async function createPosInvoiceAndEntry({
         payment_method: paymentMethod,
         payment_status: 'paid',
         zatca_uuid: zatcaUuid,
-        zatca_qr: `NamatZATCA|${invoiceNumber}|${totalAmount}|${vatAmount}`
+        zatca_qr: zatcaQr
       }
     ])
     .select()
@@ -141,6 +155,14 @@ export async function createPosInvoiceAndEntry({
   return {
     invoice,
     journalEntry,
-    debitAccountName: `${debitAccount.code} - ${debitAccount.name_ar}`
+    debitAccountName: `${debitAccount.code} - ${debitAccount.name_ar}`,
+    receipt: {
+      issuedAt,
+      items: items.map(({ name, price, qty }) => ({ name, price, qty })),
+      organizationName: org.name,
+      branchName: branch.name,
+      vatNumber,
+      paymentMethod
+    }
   };
 }

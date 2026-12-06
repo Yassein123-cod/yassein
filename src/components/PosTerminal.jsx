@@ -8,9 +8,11 @@ import {
   CreditCard,
   Clock,
   CheckCircle2,
-  Receipt
+  Receipt,
+  Eye
 } from 'lucide-react';
 import { createPosInvoiceAndEntry } from '../services/posService';
+import PosReceiptModal from './PosReceiptModal';
 
 const PRESET_CATALOGS = {
   salon_spa: [
@@ -53,6 +55,7 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
   const [paymentMethod, setPaymentMethod] = useState('cash');
   const [submitting, setSubmitting] = useState(false);
   const [lastReceipt, setLastReceipt] = useState(null);
+  const [receiptModalOpen, setReceiptModalOpen] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
   const addToCart = (item) => {
@@ -99,6 +102,7 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
     try {
       const result = await createPosInvoiceAndEntry({
         orgId: org.id,
+        org,
         branch: activeBranch,
         items: cart,
         paymentMethod,
@@ -106,6 +110,7 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
       });
 
       setLastReceipt(result);
+      setReceiptModalOpen(true);
       setCart([]);
       if (onInvoiceCreated) onInvoiceCreated();
     } catch (err) {
@@ -182,22 +187,32 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
 
         {/* إشعار نجاح الفاتورة والقيد الآلي */}
         {lastReceipt && (
-          <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-5 flex items-start gap-4">
-            <div className="bg-emerald-600 text-white p-2.5 rounded-xl shrink-0">
-              <CheckCircle2 className="w-6 h-6" />
+          <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-5 flex flex-col lg:flex-row items-start gap-4">
+            <div className="flex items-start gap-4 flex-1">
+              <div className="bg-emerald-600 text-white p-2.5 rounded-xl shrink-0">
+                <CheckCircle2 className="w-6 h-6" />
+              </div>
+              <div className="space-y-1 text-sm">
+                <div className="font-bold text-emerald-900 text-base">
+                  تم إصدار الفاتورة {lastReceipt.invoice.invoice_number} وترحيل القيد المحاسبي {lastReceipt.journalEntry.entry_number} تلقائياً!
+                </div>
+                <div className="text-emerald-800">
+                  • الحساب المدين (التحصيل): <span className="font-bold">{lastReceipt.debitAccountName}</span> بمبلغ{' '}
+                  <span className="font-mono font-bold">{Number(lastReceipt.invoice.total_amount).toFixed(2)} ر.س</span>
+                </div>
+                <div className="text-emerald-700 text-xs">
+                  • تم إثبات الإيراد الصافي ({Number(lastReceipt.invoice.subtotal).toFixed(2)} ر.س) وضريبة القيمة المضافة ({Number(lastReceipt.invoice.vat_amount).toFixed(2)} ر.س) في دفتر الأستاذ.
+                </div>
+              </div>
             </div>
-            <div className="space-y-1 text-sm">
-              <div className="font-bold text-emerald-900 text-base">
-                تم إصدار الفاتورة {lastReceipt.invoice.invoice_number} وترحيل القيد المحاسبي {lastReceipt.journalEntry.entry_number} تلقائياً!
-              </div>
-              <div className="text-emerald-800">
-                • الحساب المدين (التحصيل): <span className="font-bold">{lastReceipt.debitAccountName}</span> بمبلغ{' '}
-                <span className="font-mono font-bold">{Number(lastReceipt.invoice.total_amount).toFixed(2)} ر.س</span>
-              </div>
-              <div className="text-emerald-700 text-xs">
-                • تم إثبات الإيراد الصافي ({Number(lastReceipt.invoice.subtotal).toFixed(2)} ر.س) وضريبة القيمة المضافة ({Number(lastReceipt.invoice.vat_amount).toFixed(2)} ر.س) في دفتر الأستاذ.
-              </div>
-            </div>
+            <button
+              type="button"
+              onClick={() => setReceiptModalOpen(true)}
+              className="inline-flex items-center gap-2 rounded-xl border border-emerald-300 bg-white px-4 py-2.5 text-sm font-bold text-emerald-800 transition hover:bg-emerald-100"
+            >
+              <Eye className="h-4 w-4" />
+              معاينة آخر فاتورة
+            </button>
           </div>
         )}
       </div>
@@ -332,6 +347,13 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
           </button>
         </div>
       </div>
+      {receiptModalOpen && lastReceipt && (
+        <PosReceiptModal
+          receipt={lastReceipt.receipt}
+          invoice={lastReceipt.invoice}
+          onClose={() => setReceiptModalOpen(false)}
+        />
+      )}
     </div>
   );
 }
