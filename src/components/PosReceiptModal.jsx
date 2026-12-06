@@ -137,6 +137,11 @@ export default function PosReceiptModal({ receipt, invoice, onClose }) {
                 لم يُسجّل الرقم الضريبي للمنشأة؛ يلزم إضافته لاكتمال بيانات فاتورة ZATCA.
               </p>
             )}
+            {receipt.qrReconstructed && (
+              <p className="pos-receipt-vat-warning">
+                أُعيد إنشاء رمز QR لهذه الفاتورة القديمة باستخدام بيانات المنشأة المتاحة حالياً.
+              </p>
+            )}
           </div>
 
           <table className="pos-receipt-items">

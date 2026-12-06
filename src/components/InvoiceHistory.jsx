@@ -41,6 +41,17 @@ function readZatcaFields(payload) {
   }
 }
 
+function createTlvPayload(values) {
+  const encoder = new TextEncoder();
+  const encoded = values.map((value, index) => {
+    const bytes = encoder.encode(String(value ?? ''));
+    if (bytes.length > 255) throw new Error('بيانات الفاتورة أطول من الحد المسموح لرمز QR.');
+    return [index + 1, bytes.length, ...bytes];
+  });
+  const bytes = encoded.flat();
+  return btoa(String.fromCharCode(...bytes));
+}
+
 export default function InvoiceHistory({ org }) {
   const [invoices, setInvoices] = useState([]);
   const [branchesById, setBranchesById] = useState({});
@@ -108,17 +119,42 @@ export default function InvoiceHistory({ org }) {
     const branchName = branchesById[invoice.branch_id] || 'الفرع';
     const savedItems = readInvoiceItems(invoice.items);
     const savedZatcaFields = readZatcaFields(invoice.zatca_qr);
+    const issuedAt = savedZatcaFields.issuedAt || invoice.created_at || invoice.invoice_date || '';
+    const hasSavedTlv = Boolean(savedZatcaFields.organizationName && savedZatcaFields.issuedAt);
+    let receiptInvoice = invoice;
+    let qrReconstructed = false;
+
+    if (!hasSavedTlv && issuedAt) {
+      try {
+        receiptInvoice = {
+          ...invoice,
+          zatca_qr: createTlvPayload([
+            org.name || 'بيانات المنشأة غير متوفرة',
+            org.vat_number || '',
+            issuedAt,
+            formatAmount(invoice.total_amount),
+            formatAmount(invoice.vat_amount)
+          ])
+        };
+        qrReconstructed = true;
+      } catch {
+        receiptInvoice = invoice;
+      }
+    }
+
     setSelectedInvoice({
-      invoice,
+      invoice: receiptInvoice,
       receipt: {
-        issuedAt: savedZatcaFields.issuedAt || invoice.created_at || invoice.invoice_date || '',
+        issuedAt,
         items: savedItems,
         organizationName:
           savedZatcaFields.organizationName ||
-          (savedItems.length ? org.name : 'بيانات المنشأة وقت الإصدار غير متوفرة'),
+          org.name ||
+          'بيانات المنشأة وقت الإصدار غير متوفرة',
         branchName,
-        vatNumber: savedZatcaFields.vatNumber || (savedItems.length ? org.vat_number || '' : ''),
-        paymentMethod: invoice.payment_method
+        vatNumber: savedZatcaFields.vatNumber || org.vat_number || '',
+        paymentMethod: invoice.payment_method,
+        qrReconstructed
       }
     });
   };
@@ -170,6 +206,8 @@ export default function InvoiceHistory({ org }) {
                 <th className="px-5 py-3.5">التاريخ</th>
                 <th className="px-5 py-3.5">الفرع</th>
                 <th className="px-5 py-3.5">طريقة الدفع</th>
+                <th className="px-5 py-3.5">قبل الضريبة</th>
+                <th className="px-5 py-3.5">الضريبة 15%</th>
                 <th className="px-5 py-3.5">الإجمالي</th>
                 <th className="px-5 py-3.5">الإجراء</th>
               </tr>
@@ -200,6 +238,12 @@ export default function InvoiceHistory({ org }) {
                       : invoice.payment_method === 'bnpl'
                       ? 'تابي / تمارا'
                       : invoice.payment_method || '—'}
+                  </td>
+                  <td className="px-5 py-3.5 font-mono text-slate-700">
+                    {formatAmount(invoice.subtotal)} ر.س
+                  </td>
+                  <td className="px-5 py-3.5 font-mono text-slate-700">
+                    {formatAmount(invoice.vat_amount)} ر.س
                   </td>
                   <td className="px-5 py-3.5 font-mono font-bold text-slate-900">
                     {formatAmount(invoice.total_amount)} ر.س

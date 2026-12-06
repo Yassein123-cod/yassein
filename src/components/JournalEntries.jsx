@@ -1,24 +1,41 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { FileText, Loader2, RefreshCw, CheckCircle2 } from 'lucide-react';
+import { FileText, Loader2, RefreshCw, CheckCircle2, Plus } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import ManualJournalEntryModal from './ManualJournalEntryModal';
 
 export default function JournalEntries({ org }) {
   const [entries, setEntries] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [showManualEntry, setShowManualEntry] = useState(false);
 
   const fetchEntries = useCallback(async () => {
     setLoading(true);
+    setErrorMsg('');
     try {
-      const [entriesRes, linesRes, accountsRes, branchesRes] = await Promise.all([
+      const [entriesRes, accountsRes, branchesRes] = await Promise.all([
         supabase
           .from('journal_entries')
           .select('*')
           .eq('org_id', org.id)
+          .eq('status', 'posted')
           .order('created_at', { ascending: false }),
-        supabase.from('journal_lines').select('*'),
         supabase.from('accounts').select('id, code, name_ar').eq('org_id', org.id),
         supabase.from('branches').select('id, name').eq('org_id', org.id)
       ]);
+
+      if (entriesRes.error) throw entriesRes.error;
+      if (accountsRes.error) throw accountsRes.error;
+      if (branchesRes.error) throw branchesRes.error;
+
+      const loadedEntries = entriesRes.data || [];
+      const linesRes = loadedEntries.length
+        ? await supabase
+            .from('journal_lines')
+            .select('*')
+            .in('entry_id', loadedEntries.map((entry) => entry.id))
+        : { data: [], error: null };
+      if (linesRes.error) throw linesRes.error;
 
       const accountsMap = {};
       (accountsRes.data || []).forEach((a) => {
@@ -39,13 +56,16 @@ export default function JournalEntries({ org }) {
         });
       });
 
-      const hydrated = (entriesRes.data || []).map((entry) => ({
+      const hydrated = loadedEntries.map((entry) => ({
         ...entry,
         branchName: branchesMap[entry.branch_id] || 'الفرع الرئيسي',
         lines: linesByEntry[entry.id] || []
       }));
 
       setEntries(hydrated);
+    } catch (error) {
+      setEntries([]);
+      setErrorMsg(error.message || 'تعذر تحميل دفتر القيود اليومية.');
     } finally {
       setLoading(false);
     }
@@ -59,28 +79,45 @@ export default function JournalEntries({ org }) {
     <div className="space-y-6">
       <div className="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-lg font-bold text-slate-800">دفتر القيود اليومية (الترحيل الآلي)</h2>
+          <h2 className="text-lg font-bold text-slate-800">دفتر القيود اليومية</h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            جميع القيود المزدوجة المولّدة تلقائياً من نقاط البيع والعمليات المحاسبية
+            قيود العمليات الآلية والقيود اليدوية المرحلة
           </p>
         </div>
-        <button
-          onClick={fetchEntries}
-          className="inline-flex items-center gap-2 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition cursor-pointer"
-        >
-          <RefreshCw className="w-3.5 h-3.5" />
-          <span>تحديث القيود</span>
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setShowManualEntry(true)}
+            className="inline-flex items-center gap-2 rounded-xl bg-[#15803D] px-4 py-2 text-xs font-bold text-white transition hover:bg-green-800"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>إضافة قيد يومي يدوي</span>
+          </button>
+          <button
+            type="button"
+            onClick={fetchEntries}
+            className="inline-flex items-center gap-2 rounded-xl bg-slate-100 px-4 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-200"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            <span>تحديث القيود</span>
+          </button>
+        </div>
       </div>
+
+      {errorMsg && (
+        <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
+          {errorMsg}
+        </div>
+      )}
 
       {loading ? (
         <div className="bg-white rounded-2xl p-12 flex items-center justify-center text-slate-500 gap-2 text-sm border border-slate-200/80">
           <Loader2 className="w-5 h-5 animate-spin text-indigo-600" />
           <span>جاري تحميل دفتر القيود اليومية...</span>
         </div>
-      ) : entries.length === 0 ? (
+      ) : errorMsg ? null : entries.length === 0 ? (
         <div className="bg-white rounded-2xl p-12 text-center text-slate-400 text-sm border border-slate-200/80">
-          لا توجد قيود يومية مسجلة حتى الآن. أصدِر أول فاتورة من تبويب نقاط البيع (POS) وسيظهر قيدها هنا فوراً!
+          لا توجد قيود يومية مرحلة حتى الآن.
         </div>
       ) : (
         <div className="space-y-4">
@@ -159,6 +196,17 @@ export default function JournalEntries({ org }) {
             );
           })}
         </div>
+      )}
+
+      {showManualEntry && (
+        <ManualJournalEntryModal
+          org={org}
+          onClose={() => setShowManualEntry(false)}
+          onCreated={async () => {
+            setShowManualEntry(false);
+            await fetchEntries();
+          }}
+        />
       )}
     </div>
   );
