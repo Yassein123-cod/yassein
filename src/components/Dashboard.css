@@ -423,3 +423,160 @@
     flex-direction: column;
   }
 }
+
+.statement-print-header {
+  display: none;
+}
+
+@page accountStatement {
+  size: A4 landscape;
+  margin: 12mm;
+}
+
+.account-statement-print-area {
+  page: accountStatement;
+}
+
+@media print {
+  html {
+    width: auto !important;
+    min-width: 0 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+  }
+
+  html body {
+    width: auto !important;
+    min-width: 0 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    padding: 0 !important;
+  }
+
+  html body #root,
+  .dashboard-shell,
+  .dashboard-main,
+  .dashboard-content,
+  .account-statement-screen {
+    display: block !important;
+    position: static !important;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    transform: none !important;
+    visibility: visible !important;
+  }
+
+  .dashboard-sidebar,
+  .dashboard-topbar,
+  .dashboard-header-error,
+  .dashboard-vat-alert,
+  .account-statement-controls,
+  .dashboard-content > :not(.account-statement-screen) {
+    display: none !important;
+  }
+
+  .account-statement-screen,
+  .account-statement-screen * {
+    visibility: visible !important;
+  }
+
+  .account-statement-print-area {
+    display: block !important;
+    width: 100% !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    color: #172033 !important;
+    background: white !important;
+  }
+
+  .statement-print-header {
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    margin-bottom: 22px;
+    border-bottom: 2px solid #0b2545;
+    padding-bottom: 14px;
+  }
+
+  .statement-print-brand {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .statement-print-brand img {
+    width: 68px;
+    height: 68px;
+    object-fit: contain;
+  }
+
+  .statement-print-brand h1,
+  .statement-print-meta h2 {
+    margin: 0 0 6px;
+    color: #0b2545;
+    font-size: 17px;
+    font-weight: 800;
+  }
+
+  .statement-print-brand p,
+  .statement-print-meta p {
+    margin: 4px 0 0;
+    color: #334155;
+    font-size: 10px;
+  }
+
+  .statement-print-meta {
+    text-align: left;
+  }
+
+  .account-statement-table,
+  .account-statement-table > div,
+  .account-statement-screen .overflow-x-auto {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    border-color: #cbd5e1 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+
+  .account-statement-table table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    font-size: 8pt !important;
+  }
+
+  .account-statement-table th,
+  .account-statement-table td {
+    border: 1px solid #cbd5e1 !important;
+    padding: 5px 6px !important;
+    color: #172033 !important;
+    background: white !important;
+    text-align: right !important;
+  }
+
+  .account-statement-table thead {
+    display: table-header-group;
+  }
+
+  .account-statement-table tr {
+    break-inside: avoid;
+  }
+
+  .account-statement-print-area .shadow-sm {
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+}

@@ -10,6 +10,10 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 
+const ALL_ACCOUNTS = 'ALL';
+const toCents = (value) => Math.round(Number(value || 0) * 100);
+const fromCents = (value) => value / 100;
+
 export default function AccountStatement({ org }) {
   const [accounts, setAccounts] = useState([]);
   const [selectedAccountId, setSelectedAccountId] = useState('');
@@ -18,39 +22,60 @@ export default function AccountStatement({ org }) {
   const [transactions, setTransactions] = useState(null);
   const [loadingAccounts, setLoadingAccounts] = useState(true);
   const [loadingLedger, setLoadingLedger] = useState(false);
+  const [ledgerError, setLedgerError] = useState('');
+  const [accountsError, setAccountsError] = useState('');
 
-  // 1. جلب شجرة الحسابات التشغيلية
+  // 1. جلب جميع حسابات المنشأة لتغطية دفتر الأستاذ بالكامل
   useEffect(() => {
     async function loadAccounts() {
       setLoadingAccounts(true);
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from('accounts')
         .select('id, code, name_ar, account_type')
         .eq('org_id', org.id)
         .order('code', { ascending: true });
 
-      if (data) {
-        const subAccounts = data.filter((a) => a.code.length > 1);
-        setAccounts(subAccounts);
+      if (error) {
+        setAccountsError(error.message || 'تعذر تحميل حسابات المنشأة.');
+        setAccounts([]);
+        setSelectedAccountId('');
+      } else {
+        setAccountsError('');
+        const organizationAccounts = data || [];
+        setAccounts(organizationAccounts);
+        const selectableAccounts = organizationAccounts.filter(
+          (account) => String(account.code || '').length > 1
+        );
         const defaultAcc =
-          subAccounts.find((a) => a.code === '110101') || subAccounts[0];
-        if (defaultAcc) setSelectedAccountId(defaultAcc.id);
+          selectableAccounts.find((account) => account.code === '110101') ||
+          selectableAccounts[0];
+        setSelectedAccountId(defaultAcc?.id || ALL_ACCOUNTS);
       }
       setLoadingAccounts(false);
     }
     loadAccounts();
   }, [org.id]);
 
-  // 2. جلب حركات الحساب المختار وحساب الرصيد التراكمي
+  // 2. جلب حركات الحساب المحدد أو جميع حركات المنشأة وحساب الأرصدة
   const fetchStatement = useCallback(async () => {
     if (!selectedAccountId) return;
     setLoadingLedger(true);
+    setLedgerError('');
 
     try {
-      const selectedAcc = accounts.find((a) => a.id === selectedAccountId);
-      const isDebitNature =
-        selectedAcc?.account_type === 'asset' ||
-        selectedAcc?.account_type === 'expense';
+      const isAllAccounts = selectedAccountId === ALL_ACCOUNTS;
+      const selectedAcc = isAllAccounts
+        ? null
+        : accounts.find((account) => account.id === selectedAccountId);
+      const accountIds = isAllAccounts
+        ? accounts.map((account) => account.id)
+        : [selectedAccountId];
+      const linesQuery = accountIds.length
+        ? supabase
+            .from('journal_lines')
+            .select('id, entry_id, account_id, debit, credit, memo')
+            .in('account_id', accountIds)
+        : Promise.resolve({ data: [], error: null });
 
       const [entriesRes, linesRes, branchesRes] = await Promise.all([
         supabase
@@ -58,36 +83,35 @@ export default function AccountStatement({ org }) {
           .select('id, entry_number, entry_date, description, branch_id, created_at')
           .eq('org_id', org.id)
           .eq('status', 'posted'),
-        supabase
-          .from('journal_lines')
-          .select('id, entry_id, debit, credit, memo')
-          .eq('account_id', selectedAccountId),
+        linesQuery,
         supabase.from('branches').select('id, name').eq('org_id', org.id)
       ]);
 
-      const entriesMap = {};
-      (entriesRes.data || []).forEach((e) => {
-        entriesMap[e.id] = e;
-      });
+      if (entriesRes.error) throw entriesRes.error;
+      if (linesRes.error) throw linesRes.error;
+      if (branchesRes.error) throw branchesRes.error;
 
-      const branchesMap = {};
-      (branchesRes.data || []).forEach((b) => {
-        branchesMap[b.id] = b.name;
-      });
+      const entriesMap = new Map((entriesRes.data || []).map((entry) => [entry.id, entry]));
+      const branchesMap = new Map((branchesRes.data || []).map((branch) => [branch.id, branch.name]));
+      const accountsMap = new Map(accounts.map((account) => [account.id, account]));
 
-      let rows = (linesRes.data || [])
+      const rows = (linesRes.data || [])
         .map((line) => {
-          const entry = entriesMap[line.entry_id];
-          if (!entry) return null;
+          const entry = entriesMap.get(line.entry_id);
+          const account = accountsMap.get(line.account_id);
+          if (!entry || !account) return null;
           return {
             id: line.id,
+            accountId: account.id,
+            accountCode: account.code,
+            accountName: account.name_ar,
             entryNumber: entry.entry_number,
             entryDate: entry.entry_date,
             createdAt: entry.created_at,
-            branchName: branchesMap[entry.branch_id] || 'الفرع الرئيسي',
+            branchName: branchesMap.get(entry.branch_id) || 'الفرع الرئيسي',
             memo: line.memo || entry.description,
-            debit: Number(line.debit || 0),
-            credit: Number(line.credit || 0)
+            debitCents: toCents(line.debit),
+            creditCents: toCents(line.credit)
           };
         })
         .filter(Boolean);
@@ -96,45 +120,81 @@ export default function AccountStatement({ org }) {
         if (a.entryDate !== b.entryDate) {
           return a.entryDate.localeCompare(b.entryDate);
         }
-        return new Date(a.createdAt) - new Date(b.createdAt);
+        const createdAtOrder = new Date(a.createdAt) - new Date(b.createdAt);
+        return createdAtOrder || String(a.accountCode).localeCompare(String(b.accountCode));
       });
 
-      let openingBalance = 0;
+      let openingBalanceCents = 0;
+      const openingBalancesByAccount = new Map();
       const filteredRows = [];
 
       rows.forEach((r) => {
-        const delta = isDebitNature ? r.debit - r.credit : r.credit - r.debit;
+        const account = accountsMap.get(r.accountId);
+        const isDebitNature =
+          account.account_type === 'asset' || account.account_type === 'expense';
+        const deltaCents = isDebitNature
+          ? r.debitCents - r.creditCents
+          : r.creditCents - r.debitCents;
 
         if (dateFrom && r.entryDate < dateFrom) {
-          openingBalance += delta;
+          if (isAllAccounts) {
+            openingBalancesByAccount.set(
+              r.accountId,
+              (openingBalancesByAccount.get(r.accountId) || 0) + deltaCents
+            );
+          } else {
+            openingBalanceCents += deltaCents;
+          }
           return;
         }
         if (dateTo && r.entryDate > dateTo) {
           return;
         }
 
-        filteredRows.push(r);
+        filteredRows.push({ ...r, deltaCents, isDebitNature });
       });
 
-      let runningBalance = openingBalance;
+      let runningBalanceCents = openingBalanceCents;
+      const runningBalancesByAccount = new Map(openingBalancesByAccount);
       const finalRows = filteredRows.map((r) => {
-        const delta = isDebitNature ? r.debit - r.credit : r.credit - r.debit;
-        runningBalance += delta;
+        if (isAllAccounts) {
+          runningBalancesByAccount.set(
+            r.accountId,
+            (runningBalancesByAccount.get(r.accountId) || 0) + r.deltaCents
+          );
+        } else {
+          runningBalanceCents += r.deltaCents;
+        }
         return {
           ...r,
-          runningBalance
+          debit: fromCents(r.debitCents),
+          credit: fromCents(r.creditCents),
+          runningBalance: fromCents(
+            isAllAccounts
+              ? runningBalancesByAccount.get(r.accountId)
+              : runningBalanceCents
+          )
         };
       });
 
+      const totalDebitCents = filteredRows.reduce((sum, row) => sum + row.debitCents, 0);
+      const totalCreditCents = filteredRows.reduce((sum, row) => sum + row.creditCents, 0);
       setTransactions({
         account: selectedAcc,
-        isDebitNature,
-        openingBalance,
-        closingBalance: runningBalance,
-        totalDebit: filteredRows.reduce((s, r) => s + r.debit, 0),
-        totalCredit: filteredRows.reduce((s, r) => s + r.credit, 0),
+        isAllAccounts,
+        accountLabel: isAllAccounts
+          ? 'جميع الحسابات'
+          : `${selectedAcc?.code || ''} - ${selectedAcc?.name_ar || ''}`,
+        openingBalance: isAllAccounts ? null : fromCents(openingBalanceCents),
+        closingBalance: isAllAccounts ? null : fromCents(runningBalanceCents),
+        totalDebit: fromCents(totalDebitCents),
+        totalCredit: fromCents(totalCreditCents),
+        netMovement: fromCents(totalDebitCents - totalCreditCents),
         rows: finalRows
       });
+    } catch (error) {
+      setTransactions(null);
+      setLedgerError(error.message || 'تعذر تحميل كشف الحساب.');
     } finally {
       setLoadingLedger(false);
     }
@@ -143,16 +203,19 @@ export default function AccountStatement({ org }) {
   useEffect(() => {
     if (accounts.length > 0 && selectedAccountId) {
       fetchStatement();
+    } else if (selectedAccountId === ALL_ACCOUNTS) {
+      fetchStatement();
     }
   }, [accounts, selectedAccountId, fetchStatement]);
 
   // 3. دالة تصدير كشف الحساب إلى ملف Excel (CSV) بدعم كامل للعربية
   const handleExportCSV = () => {
-    if (!transactions?.account || !transactions?.rows?.length) return;
+    if (!transactions?.rows?.length) return;
 
     const escapeCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
 
     const headers = [
+      ...(transactions.isAllAccounts ? ['رقم الحساب', 'اسم الحساب'] : []),
       'التاريخ',
       'رقم القيد',
       'الفرع',
@@ -162,17 +225,20 @@ export default function AccountStatement({ org }) {
       'الرصيد التراكمي (ر.س)'
     ];
 
-    const openingRow = [
-      dateFrom || '-',
-      '-',
-      '-',
-      'الرصيد الافتتاحي للفترة',
-      '0.00',
-      '0.00',
-      transactions.openingBalance.toFixed(2)
-    ];
+    const openingRow = transactions.isAllAccounts
+      ? null
+      : [
+          dateFrom || '-',
+          '-',
+          '-',
+          'الرصيد الافتتاحي للفترة',
+          '0.00',
+          '0.00',
+          transactions.openingBalance.toFixed(2)
+        ];
 
     const dataRows = transactions.rows.map((r) => [
+      ...(transactions.isAllAccounts ? [r.accountCode, r.accountName] : []),
       r.entryDate,
       r.entryNumber,
       r.branchName,
@@ -183,22 +249,25 @@ export default function AccountStatement({ org }) {
     ]);
 
     const closingRow = [
+      ...(transactions.isAllAccounts ? ['-', '-'] : []),
       dateTo || new Date().toISOString().split('T')[0],
       '-',
       '-',
-      'الإجمالي والرصيد الختامي',
+      transactions.isAllAccounts ? 'إجمالي الحركات وصافي الحركة' : 'الإجمالي والرصيد الختامي',
       transactions.totalDebit.toFixed(2),
       transactions.totalCredit.toFixed(2),
-      transactions.closingBalance.toFixed(2)
+      transactions.isAllAccounts
+        ? transactions.netMovement.toFixed(2)
+        : transactions.closingBalance.toFixed(2)
     ];
 
     const csvContent = [
-      [`كشف حساب: ${transactions.account.code} - ${transactions.account.name_ar}`, `المنشأة: ${org.name}`]
+      [`كشف حساب: ${transactions.accountLabel}`, `المنشأة: ${org.name}`]
         .map(escapeCsv)
         .join(','),
       [],
       headers.map(escapeCsv).join(','),
-      openingRow.map(escapeCsv).join(','),
+      ...(openingRow ? [openingRow.map(escapeCsv).join(',')] : []),
       ...dataRows.map((row) => row.map(escapeCsv).join(',')),
       closingRow.map(escapeCsv).join(',')
     ].join('\n');
@@ -212,7 +281,7 @@ export default function AccountStatement({ org }) {
     link.href = url;
     link.setAttribute(
       'download',
-      `كشف_حساب_${transactions.account.code}_${new Date().toISOString().split('T')[0]}.csv`
+      `كشف_حساب_${transactions.account?.code || 'جميع_الحسابات'}_${new Date().toISOString().split('T')[0]}.csv`
     );
     document.body.appendChild(link);
     link.click();
@@ -221,9 +290,9 @@ export default function AccountStatement({ org }) {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="account-statement-screen space-y-6">
       {/* الترويسة وأدوات الفلترة */}
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6 space-y-5">
+      <div className="account-statement-controls bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="text-lg font-bold text-slate-800">
@@ -264,17 +333,22 @@ export default function AccountStatement({ org }) {
             </label>
             {loadingAccounts ? (
               <div className="text-xs text-slate-400 py-2">جاري تحميل الحسابات...</div>
+            ) : accountsError ? (
+              <p role="alert" className="py-2 text-xs text-rose-700">{accountsError}</p>
             ) : (
               <select
                 value={selectedAccountId}
                 onChange={(e) => setSelectedAccountId(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white font-semibold text-slate-800 focus:ring-2 focus:ring-indigo-500 outline-none"
               >
-                {accounts.map((acc) => (
+                <option value={ALL_ACCOUNTS}>الكل (جميع الحسابات)</option>
+                {accounts
+                  .filter((account) => String(account.code || '').length > 1)
+                  .map((acc) => (
                   <option key={acc.id} value={acc.id}>
                     {acc.code} - {acc.name_ar}
                   </option>
-                ))}
+                  ))}
               </select>
             )}
           </div>
@@ -304,6 +378,24 @@ export default function AccountStatement({ org }) {
           </div>
         </div>
       </div>
+
+      <section className="account-statement-print-area space-y-6">
+        <header className="statement-print-header">
+          <div className="statement-print-brand">
+            <img src="/logo.png" alt="شعار المنشأة" />
+            <div>
+              <h1>{org.name}</h1>
+              <p>الرقم الضريبي: {org.vat_number || 'غير مسجل'}</p>
+            </div>
+          </div>
+          <div className="statement-print-meta">
+            <h2>كشف دفتر الأستاذ العام</h2>
+            <p>
+              الفترة: {dateFrom || 'من بداية السجل'} — {dateTo || 'حتى تاريخه'}
+            </p>
+            <p>الحساب: {transactions?.accountLabel || 'جميع الحسابات'}</p>
+          </div>
+        </header>
 
       {/* ملخص أرصدة الحساب المختار */}
       {transactions?.account && !loadingLedger && (
@@ -344,18 +436,47 @@ export default function AccountStatement({ org }) {
           </div>
         </div>
       )}
+      {transactions?.isAllAccounts && !loadingLedger && (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm">
+            <div className="flex items-center justify-between text-xs font-semibold text-slate-500 mb-1">
+              <span>إجمالي الحركات المدينة</span>
+              <ArrowDownLeft className="w-4 h-4 text-emerald-600" />
+            </div>
+            <div className="text-xl font-extrabold font-mono text-emerald-700">
+              {transactions.totalDebit.toFixed(2)} <span className="text-xs font-sans">ر.س</span>
+            </div>
+          </div>
+          <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm">
+            <div className="flex items-center justify-between text-xs font-semibold text-slate-500 mb-1">
+              <span>إجمالي الحركات الدائنة</span>
+              <ArrowUpRight className="w-4 h-4 text-rose-600" />
+            </div>
+            <div className="text-xl font-extrabold font-mono text-rose-700">
+              {transactions.totalCredit.toFixed(2)} <span className="text-xs font-sans">ر.س</span>
+            </div>
+          </div>
+          <div className="bg-indigo-600 rounded-2xl p-5 text-white shadow-sm">
+            <div className="text-xs font-semibold text-indigo-100 mb-1">
+              صافي الحركة (مدين − دائن)
+            </div>
+            <div className="text-xl font-extrabold font-mono">
+              {transactions.netMovement.toFixed(2)}{' '}
+              <span className="text-xs font-sans text-indigo-200">ر.س</span>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* جدول حركات كشف الحساب */}
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+      <div className="account-statement-table bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
         <div className="p-5 border-b border-slate-100 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <FileSpreadsheet className="w-5 h-5 text-indigo-600" />
             <h3 className="font-bold text-slate-800 text-sm">
               سجل الحركات التفصيلي:{' '}
               <span className="text-indigo-700">
-                {transactions?.account
-                  ? `${transactions.account.code} - ${transactions.account.name_ar}`
-                  : ''}
+                {transactions?.accountLabel || ''}
               </span>
             </h3>
           </div>
@@ -364,7 +485,11 @@ export default function AccountStatement({ org }) {
           </span>
         </div>
 
-        {loadingLedger ? (
+        {ledgerError ? (
+          <div role="alert" className="p-8 text-center text-sm text-rose-700">
+            {ledgerError}
+          </div>
+        ) : loadingLedger ? (
           <div className="p-12 flex items-center justify-center text-slate-500 gap-2 text-sm">
             <Loader2 className="w-5 h-5 animate-spin text-indigo-600" />
             <span>جاري استخراج كشف الحساب...</span>
@@ -379,18 +504,26 @@ export default function AccountStatement({ org }) {
             <table className="w-full text-right text-sm">
               <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200 text-xs">
                 <tr>
+                  {transactions.isAllAccounts && <th className="py-3.5 px-5">الحساب</th>}
                   <th className="py-3.5 px-5">التاريخ</th>
                   <th className="py-3.5 px-5">رقم القيد</th>
                   <th className="py-3.5 px-5">الفرع</th>
                   <th className="py-3.5 px-5">البيان التفصيلي</th>
                   <th className="py-3.5 px-5">مدين (+)</th>
                   <th className="py-3.5 px-5">دائن (-)</th>
-                  <th className="py-3.5 px-5">الرصيد التراكمي</th>
+                  <th className="py-3.5 px-5">
+                    {transactions.isAllAccounts ? 'الرصيد التراكمي للحساب' : 'الرصيد التراكمي'}
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {transactions.rows.map((row) => (
                   <tr key={row.id} className="hover:bg-slate-50/70">
+                    {transactions.isAllAccounts && (
+                      <td className="py-3 px-5 text-xs font-semibold text-slate-700">
+                        <span dir="ltr">{row.accountCode}</span> - {row.accountName}
+                      </td>
+                    )}
                     <td className="py-3 px-5 font-mono text-xs text-slate-600">
                       {row.entryDate}
                     </td>
@@ -415,6 +548,7 @@ export default function AccountStatement({ org }) {
           </div>
         )}
       </div>
+      </section>
     </div>
   );
 }
