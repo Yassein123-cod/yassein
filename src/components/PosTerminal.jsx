@@ -33,16 +33,16 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
   const queryCatalog = useCallback(async () => {
     const { data, error } = await supabase
       .from('items')
-      .select('*')
+      .select('id, name_ar, sale_price, tax_rate, item_type, is_active')
       .eq('org_id', org.id)
       .eq('is_active', true)
-      .order('name', { ascending: true });
+      .order('name_ar', { ascending: true });
 
     if (error) throw error;
     return (data || []).map((item) => ({
       ...item,
-      price: Number(item.price),
-      taxIncluded: item.tax_included !== false
+      sale_price: Number(item.sale_price),
+      tax_rate: Number(item.tax_rate ?? 15)
     }));
   }, [org.id]);
 
@@ -93,9 +93,10 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
 
     addToCart({
       id: `custom-${Date.now()}`,
-      name: customName.trim(),
-      price: priceNum,
-      taxIncluded: true
+      name_ar: customName.trim(),
+      sale_price: priceNum,
+      tax_rate: 15,
+      item_type: 'service'
     });
     setCustomName('');
     setCustomPrice('');
@@ -109,7 +110,7 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
     );
   };
 
-  const { subtotal, vatAmount, totalAmount } = calculatePosTotals(cart, true);
+  const { subtotal, vatAmount, totalAmount } = calculatePosTotals(cart);
 
   const handleCheckout = async () => {
     if (cart.length === 0) return;
@@ -122,8 +123,7 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
         org,
         branch: activeBranch,
         items: cart,
-        paymentMethod,
-        taxIncluded: true
+        paymentMethod
       });
 
       setLastReceipt(result);
@@ -182,15 +182,15 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
                   className="group flex cursor-pointer flex-col justify-between gap-3 rounded-xl border border-slate-200 p-4 text-right transition hover:border-indigo-600 hover:bg-indigo-50/40"
                 >
                   <div className="font-bold text-sm text-slate-800 group-hover:text-indigo-700">
-                    {item.name}
+                    {item.name_ar}
                   </div>
                   <div className="flex items-center justify-between gap-2">
                     <span>
                       <span className="block font-mono text-sm font-bold text-indigo-600">
-                        {item.price.toFixed(2)} ر.س
+                        {item.sale_price.toFixed(2)} ر.س
                       </span>
                       <span className="mt-1 block text-[10px] text-slate-500">
-                        {item.taxIncluded ? 'شامل الضريبة' : 'تُضاف الضريبة'}
+                        {item.tax_rate > 0 ? `شامل ضريبة ${item.tax_rate}%` : 'معفى من الضريبة'}
                       </span>
                     </span>
                     <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-100 transition group-hover:bg-indigo-600 group-hover:text-white">
@@ -215,7 +215,7 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
               type="number"
               step="0.01"
               min="1"
-              placeholder="السعر شامل الضريبة"
+              placeholder="سعر البيع شامل الضريبة"
               value={customPrice}
               onChange={(e) => setCustomPrice(e.target.value)}
               className="w-40 px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
@@ -284,12 +284,12 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
               {cart.map((item) => (
                 <div key={item.id} className="py-3 flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="font-semibold text-sm text-slate-800 truncate">{item.name}</div>
+                    <div className="font-semibold text-sm text-slate-800 truncate">{item.name_ar}</div>
                     <div className="text-xs text-slate-500 font-mono">
-                      {item.price.toFixed(2)} × {item.qty}
+                      {item.sale_price.toFixed(2)} × {item.qty}
                     </div>
                     <div className="mt-1 text-[10px] text-slate-400">
-                      {item.taxIncluded ? 'السعر شامل الضريبة' : 'تُضاف ضريبة 15%'}
+                      {item.tax_rate > 0 ? `شامل ضريبة ${item.tax_rate}%` : 'معفى من الضريبة'}
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">

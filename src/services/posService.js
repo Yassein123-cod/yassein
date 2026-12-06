@@ -10,12 +10,15 @@ export async function createPosInvoiceAndEntry({
   branch,
   items,
   paymentMethod, // 'cash' | 'card' | 'bnpl'
-  taxIncluded = true
 }) {
-  const isTaxIncluded = (item) =>
-    item.tax_included ?? item.taxIncluded ?? taxIncluded;
+  const invoiceItems = items.map((item) => ({
+    name: item.name_ar,
+    price: Number(item.sale_price),
+    qty: Number(item.qty),
+    tax_rate: Number(item.tax_rate ?? 15)
+  }));
   // 1. حساب المبالغ (صافي، ضريبة 15%، إجمالي)
-  const { subtotal, vatAmount, totalAmount } = calculatePosTotals(items, taxIncluded);
+  const { subtotal, vatAmount, totalAmount } = calculatePosTotals(items);
 
   // 2. جلب الحسابات المطلوبة للقيد من شجرة المنشأة
   const { data: orgAccounts, error: accErr } = await supabase
@@ -56,12 +59,6 @@ export async function createPosInvoiceAndEntry({
   const zatcaUuid = crypto.randomUUID();
   const issuedAt = new Date().toISOString();
   const vatNumber = org.vat_number || org.vat_registration_number || org.tax_number || '';
-  const invoiceItems = items.map((item) => ({
-    name: item.name,
-    price: item.price,
-    qty: item.qty,
-    tax_included: isTaxIncluded(item)
-  }));
   const tlvBytes = [];
   [org.name, vatNumber, issuedAt, totalAmount.toFixed(2), vatAmount.toFixed(2)].forEach(
     (value, index) => {
@@ -73,7 +70,7 @@ export async function createPosInvoiceAndEntry({
     }
   );
   const zatcaQr = btoa(String.fromCharCode(...tlvBytes));
-  const itemsSummary = items.map((i) => `${i.name} (×${i.qty})`).join('، ');
+  const itemsSummary = invoiceItems.map((item) => `${item.name} (×${item.qty})`).join('، ');
 
   // 4. حفظ الفاتورة في جدول invoices
   const { data: invoice, error: invError } = await supabase

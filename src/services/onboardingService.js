@@ -25,29 +25,29 @@ const DEFAULT_ACCOUNTS_TEMPLATE = [
 
 const DEFAULT_ITEMS_BY_BUSINESS_TYPE = {
   salon_spa: [
-    { name: 'مساج استرخائي شامل (60 دقيقة)', price: 230 },
-    { name: 'حمام مغربي ملكي', price: 287.5 },
-    { name: 'تنظيف بشرة عميق', price: 172.5 }
+    { name_ar: 'مساج استرخائي شامل (60 دقيقة)', sale_price: 230, item_type: 'service' },
+    { name_ar: 'حمام مغربي ملكي', sale_price: 287.5, item_type: 'service' },
+    { name_ar: 'تنظيف بشرة عميق', sale_price: 172.5, item_type: 'service' }
   ],
   restaurant_cafe: [
-    { name: 'وجبة برجر كلاسيك', price: 34.5 },
-    { name: 'بيتزا مارغريتا وسط', price: 46 },
-    { name: 'قهوة مختصة V60', price: 18.4 }
+    { name_ar: 'وجبة برجر كلاسيك', sale_price: 34.5, item_type: 'product' },
+    { name_ar: 'بيتزا مارغريتا وسط', sale_price: 46, item_type: 'product' },
+    { name_ar: 'قهوة مختصة V60', sale_price: 18.4, item_type: 'product' }
   ],
   retail: [
-    { name: 'سماعة بلوتوث لاسلكية', price: 172.5 },
-    { name: 'شاحن جداري سريع 30W', price: 86.25 },
-    { name: 'حافظة هاتف حماية', price: 46 }
+    { name_ar: 'سماعة بلوتوث لاسلكية', sale_price: 172.5, item_type: 'product' },
+    { name_ar: 'شاحن جداري سريع 30W', sale_price: 86.25, item_type: 'product' },
+    { name_ar: 'حافظة هاتف حماية', sale_price: 46, item_type: 'product' }
   ],
   services: [
-    { name: 'استشارة مالية ومحاسبية', price: 575 },
-    { name: 'إعداد دراسة جدوى مبدئية', price: 2300 },
-    { name: 'مراجعة إقرار ضريبي ربع سنوي', price: 1150 }
+    { name_ar: 'استشارة مالية ومحاسبية', sale_price: 575, item_type: 'service' },
+    { name_ar: 'إعداد دراسة جدوى مبدئية', sale_price: 2300, item_type: 'service' },
+    { name_ar: 'مراجعة إقرار ضريبي ربع سنوي', sale_price: 1150, item_type: 'service' }
   ],
   custom: [
-    { name: 'منتج مخصص 1', price: 100 },
-    { name: 'خدمة مخصصة 1', price: 150 },
-    { name: 'رسوم خدمة', price: 50 }
+    { name_ar: 'منتج مخصص 1', sale_price: 100, item_type: 'product' },
+    { name_ar: 'خدمة مخصصة 1', sale_price: 150, item_type: 'service' },
+    { name_ar: 'رسوم خدمة', sale_price: 50, item_type: 'service' }
   ]
 };
 
@@ -79,9 +79,10 @@ export async function createWorkspaceTenant({
   const { error: itemsError } = await supabase.from('items').insert(
     defaultItems.map((item) => ({
       org_id: org.id,
-      name: item.name,
-      price: item.price,
-      tax_included: true,
+      name_ar: item.name_ar,
+      sale_price: item.sale_price,
+      tax_rate: 15,
+      item_type: item.item_type,
       is_active: true
     }))
   );

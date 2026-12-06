@@ -3,9 +3,10 @@ import { CheckCircle2, Loader2, Pencil, Plus, Save, Trash2, X } from 'lucide-rea
 import { supabase } from '../lib/supabase';
 
 const EMPTY_FORM = {
-  name: '',
-  price: '',
-  taxIncluded: true
+  name_ar: '',
+  sale_price: '',
+  tax_rate: '15',
+  item_type: 'service'
 };
 
 const formatPrice = (price) => Number(price || 0).toFixed(2);
@@ -23,9 +24,9 @@ export default function ItemsManager({ orgId }) {
   const queryItems = useCallback(async () => {
     const { data, error } = await supabase
       .from('items')
-      .select('*')
+      .select('id, name_ar, sale_price, tax_rate, item_type, is_active')
       .eq('org_id', orgId)
-      .order('name', { ascending: true });
+      .order('name_ar', { ascending: true });
 
     if (error) throw error;
     return data || [];
@@ -60,9 +61,17 @@ export default function ItemsManager({ orgId }) {
 
   const handleCreate = async (event) => {
     event.preventDefault();
-    const price = Number(form.price);
-    if (!form.name.trim() || !Number.isFinite(price) || price <= 0) {
-      setErrorMsg('أدخل اسم الصنف وسعراً صحيحاً أكبر من صفر.');
+    const salePrice = Number(form.sale_price);
+    const taxRate = Number(form.tax_rate);
+    if (
+      !form.name_ar.trim() ||
+      !Number.isFinite(salePrice) ||
+      salePrice <= 0 ||
+      !Number.isFinite(taxRate) ||
+      taxRate < 0 ||
+      taxRate > 100
+    ) {
+      setErrorMsg('أدخل اسم الصنف وسعر بيع صحيحاً ونسبة ضريبة بين 0 و100.');
       return;
     }
 
@@ -72,9 +81,10 @@ export default function ItemsManager({ orgId }) {
     try {
       const { error } = await supabase.from('items').insert([{
         org_id: orgId,
-        name: form.name.trim(),
-        price,
-        tax_included: form.taxIncluded,
+        name_ar: form.name_ar.trim(),
+        sale_price: salePrice,
+        tax_rate: taxRate,
+        item_type: form.item_type,
         is_active: true
       }]);
 
@@ -92,9 +102,10 @@ export default function ItemsManager({ orgId }) {
   const beginEdit = (item) => {
     setEditingItemId(item.id);
     setEditForm({
-      name: item.name || '',
-      price: String(item.price ?? ''),
-      taxIncluded: item.tax_included !== false
+      name_ar: item.name_ar || '',
+      sale_price: String(item.sale_price ?? ''),
+      tax_rate: String(item.tax_rate ?? 15),
+      item_type: item.item_type || 'service'
     });
     setErrorMsg('');
     setSuccessMsg('');
@@ -102,9 +113,17 @@ export default function ItemsManager({ orgId }) {
 
   const handleUpdate = async (event, itemId) => {
     event.preventDefault();
-    const price = Number(editForm.price);
-    if (!editForm.name.trim() || !Number.isFinite(price) || price <= 0) {
-      setErrorMsg('أدخل اسم الصنف وسعراً صحيحاً أكبر من صفر.');
+    const salePrice = Number(editForm.sale_price);
+    const taxRate = Number(editForm.tax_rate);
+    if (
+      !editForm.name_ar.trim() ||
+      !Number.isFinite(salePrice) ||
+      salePrice <= 0 ||
+      !Number.isFinite(taxRate) ||
+      taxRate < 0 ||
+      taxRate > 100
+    ) {
+      setErrorMsg('أدخل اسم الصنف وسعر بيع صحيحاً ونسبة ضريبة بين 0 و100.');
       return;
     }
 
@@ -114,9 +133,10 @@ export default function ItemsManager({ orgId }) {
       const { error } = await supabase
         .from('items')
         .update({
-          name: editForm.name.trim(),
-          price,
-          tax_included: editForm.taxIncluded
+          name_ar: editForm.name_ar.trim(),
+          sale_price: salePrice,
+          tax_rate: taxRate,
+          item_type: editForm.item_type
         })
         .eq('id', itemId)
         .eq('org_id', orgId);
@@ -154,7 +174,7 @@ export default function ItemsManager({ orgId }) {
   };
 
   const deleteItem = async (item) => {
-    if (!window.confirm(`هل تريد حذف "${item.name}" نهائياً؟`)) return;
+    if (!window.confirm(`هل تريد حذف "${item.name_ar}" نهائياً؟`)) return;
 
     setSaving(true);
     setErrorMsg('');
@@ -176,7 +196,7 @@ export default function ItemsManager({ orgId }) {
     }
   };
 
-  const renderPriceFields = (values, setValues, prefix) => (
+  const renderItemFields = (values, setValues, prefix) => (
     <>
       <div>
         <label htmlFor={`${prefix}-name`} className="mb-1.5 block text-xs font-bold text-slate-700">
@@ -186,14 +206,14 @@ export default function ItemsManager({ orgId }) {
           id={`${prefix}-name`}
           type="text"
           required
-          value={values.name}
-          onChange={(event) => setValues((current) => ({ ...current, name: event.target.value }))}
+          value={values.name_ar}
+          onChange={(event) => setValues((current) => ({ ...current, name_ar: event.target.value }))}
           className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-[#15803D] focus:ring-2 focus:ring-green-100"
         />
       </div>
       <div>
         <label htmlFor={`${prefix}-price`} className="mb-1.5 block text-xs font-bold text-slate-700">
-          السعر (ر.س)
+          سعر البيع شامل الضريبة بحسب النسبة (ر.س)
         </label>
         <input
           id={`${prefix}-price`}
@@ -201,22 +221,41 @@ export default function ItemsManager({ orgId }) {
           min="0.01"
           step="0.01"
           required
-          value={values.price}
-          onChange={(event) => setValues((current) => ({ ...current, price: event.target.value }))}
+          value={values.sale_price}
+          onChange={(event) => setValues((current) => ({ ...current, sale_price: event.target.value }))}
           className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-[#15803D] focus:ring-2 focus:ring-green-100"
         />
       </div>
-      <label className="flex items-center gap-2 self-end pb-2 text-xs font-semibold text-slate-700">
+      <div>
+        <label htmlFor={`${prefix}-tax-rate`} className="mb-1.5 block text-xs font-bold text-slate-700">
+          نسبة الضريبة (%)
+        </label>
         <input
-          type="checkbox"
-          checked={values.taxIncluded}
-          onChange={(event) =>
-            setValues((current) => ({ ...current, taxIncluded: event.target.checked }))
-          }
-          className="h-4 w-4 accent-[#15803D]"
+          id={`${prefix}-tax-rate`}
+          type="number"
+          min="0"
+          max="100"
+          step="0.01"
+          required
+          value={values.tax_rate}
+          onChange={(event) => setValues((current) => ({ ...current, tax_rate: event.target.value }))}
+          className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-[#15803D] focus:ring-2 focus:ring-green-100"
         />
-        السعر شامل ضريبة 15%
-      </label>
+      </div>
+      <div>
+        <label htmlFor={`${prefix}-item-type`} className="mb-1.5 block text-xs font-bold text-slate-700">
+          نوع الصنف
+        </label>
+        <select
+          id={`${prefix}-item-type`}
+          value={values.item_type}
+          onChange={(event) => setValues((current) => ({ ...current, item_type: event.target.value }))}
+          className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#15803D] focus:ring-2 focus:ring-green-100"
+        >
+          <option value="service">خدمة</option>
+          <option value="product">منتج</option>
+        </select>
+      </div>
     </>
   );
 
@@ -230,8 +269,8 @@ export default function ItemsManager({ orgId }) {
           </p>
         </div>
 
-        <form onSubmit={handleCreate} className="grid gap-4 md:grid-cols-[1fr_180px_auto_auto] md:items-end">
-          {renderPriceFields(form, setForm, 'new-item')}
+        <form onSubmit={handleCreate} className="grid gap-4 md:grid-cols-2 xl:grid-cols-[1fr_190px_130px_150px_auto] xl:items-end">
+          {renderItemFields(form, setForm, 'new-item')}
           <button
             type="submit"
             disabled={saving}
@@ -275,8 +314,9 @@ export default function ItemsManager({ orgId }) {
               <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
                 <tr>
                   <th className="px-5 py-3.5">الاسم</th>
-                  <th className="px-5 py-3.5">السعر</th>
-                  <th className="px-5 py-3.5">حالة الضريبة</th>
+                  <th className="px-5 py-3.5">سعر البيع</th>
+                  <th className="px-5 py-3.5">نسبة الضريبة</th>
+                  <th className="px-5 py-3.5">النوع</th>
                   <th className="px-5 py-3.5">الحالة</th>
                   <th className="px-5 py-3.5">الإجراءات</th>
                 </tr>
@@ -285,12 +325,12 @@ export default function ItemsManager({ orgId }) {
                 {items.map((item) => (
                   <tr key={item.id} className={!item.is_active ? 'bg-slate-50/70 text-slate-500' : ''}>
                     {editingItemId === item.id ? (
-                      <td colSpan="5" className="px-5 py-4">
+                      <td colSpan="6" className="px-5 py-4">
                         <form
                           onSubmit={(event) => handleUpdate(event, item.id)}
-                          className="grid gap-4 md:grid-cols-[1fr_180px_auto_auto_auto] md:items-end"
+                          className="grid gap-4 md:grid-cols-2 xl:grid-cols-[1fr_190px_130px_150px_auto_auto] xl:items-end"
                         >
-                          {renderPriceFields(editForm, setEditForm, `edit-${item.id}`)}
+                          {renderItemFields(editForm, setEditForm, `edit-${item.id}`)}
                           <button
                             type="submit"
                             disabled={saving}
@@ -311,10 +351,13 @@ export default function ItemsManager({ orgId }) {
                       </td>
                     ) : (
                       <>
-                        <td className="px-5 py-3.5 font-semibold text-slate-800">{item.name}</td>
-                        <td className="px-5 py-3.5 font-mono">{formatPrice(item.price)} ر.س</td>
+                        <td className="px-5 py-3.5 font-semibold text-slate-800">{item.name_ar}</td>
+                        <td className="px-5 py-3.5 font-mono">{formatPrice(item.sale_price)} ر.س</td>
                         <td className="px-5 py-3.5 text-xs">
-                          {item.tax_included ? 'السعر شامل الضريبة' : 'تُضاف الضريبة للسعر'}
+                          {Number(item.tax_rate ?? 15)}%
+                        </td>
+                        <td className="px-5 py-3.5 text-xs">
+                          {item.item_type === 'product' ? 'منتج' : 'خدمة'}
                         </td>
                         <td className="px-5 py-3.5">
                           <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
