@@ -5,13 +5,16 @@ import {
   CheckCircle2,
   Loader2,
   Banknote,
-  Building
+  Building,
+  Printer
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import {
   createExpenseVoucherAndEntry,
-  createCashTransferEntry
+  createCashTransferEntry,
+  listOrganizationVouchers
 } from '../services/voucherService';
+import VoucherPrintModal from './VoucherPrintModal';
 
 export default function ExpensesAndTransfers({ org, activeBranch }) {
   const [mode, setMode] = useState('expense'); // 'expense' | 'transfer'
@@ -36,6 +39,23 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
   const [submitting, setSubmitting] = useState(false);
   const [successInfo, setSuccessInfo] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
+  const [vouchers, setVouchers] = useState([]);
+  const [loadingVouchers, setLoadingVouchers] = useState(true);
+  const [voucherError, setVoucherError] = useState('');
+  const [printVoucher, setPrintVoucher] = useState(null);
+
+  const loadVouchers = useCallback(async () => {
+    try {
+      const loadedVouchers = await listOrganizationVouchers(org.id);
+      setVouchers(loadedVouchers);
+      setVoucherError('');
+    } catch (error) {
+      setVouchers([]);
+      setVoucherError(error.message || 'تعذر تحميل سجل السندات الصادرة.');
+    } finally {
+      setLoadingVouchers(false);
+    }
+  }, [org.id]);
 
   const loadAccounts = useCallback(async () => {
     setLoadingAccounts(true);
@@ -83,6 +103,28 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
     loadAccounts();
   }, [loadAccounts]);
 
+  useEffect(() => {
+    let active = true;
+    listOrganizationVouchers(org.id)
+      .then((loadedVouchers) => {
+        if (!active) return;
+        setVouchers(loadedVouchers);
+        setVoucherError('');
+      })
+      .catch((error) => {
+        if (!active) return;
+        setVouchers([]);
+        setVoucherError(error.message || 'تعذر تحميل سجل السندات الصادرة.');
+      })
+      .finally(() => {
+        if (active) setLoadingVouchers(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [org.id]);
+
   const handleExpenseSubmit = async (e) => {
     e.preventDefault();
     setSubmitting(true);
@@ -101,6 +143,8 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
         entryDate
       });
 
+      setPrintVoucher(res.voucher);
+      loadVouchers();
       setSuccessInfo({
         type: 'expense',
         title: `تم إصدار سند الصرف ${res.journalEntry.entry_number} وترحيل القيد المزدوج تلقائياً!`,
@@ -136,6 +180,8 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
         entryDate
       });
 
+      setPrintVoucher(res.voucher);
+      loadVouchers();
       setSuccessInfo({
         type: 'transfer',
         title: `تم تنفيذ التحويل النقدي ${res.journalEntry.entry_number} وترحيله إلى دفتر الأستاذ!`,
@@ -451,6 +497,76 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
             </button>
           </div>
         </form>
+      )}
+
+      <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+        <div className="border-b border-slate-100 p-5">
+          <h3 className="text-base font-bold text-slate-800">سجل السندات الصادرة</h3>
+          <p className="mt-1 text-xs text-slate-500">سندات الصرف والتحويل المسجلة لهذه المنشأة</p>
+        </div>
+        {voucherError && (
+          <div role="alert" className="border-b border-rose-100 bg-rose-50 p-4 text-sm text-rose-700">
+            {voucherError}
+          </div>
+        )}
+        {loadingVouchers ? (
+          <div className="flex items-center justify-center gap-2 p-8 text-sm text-slate-500">
+            <Loader2 className="h-4 w-4 animate-spin text-indigo-600" />
+            جاري تحميل السجل...
+          </div>
+        ) : vouchers.length ? (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[700px] text-right text-sm">
+              <thead className="bg-slate-50 text-xs text-slate-500">
+                <tr>
+                  <th className="px-5 py-3 font-bold">رقم السند</th>
+                  <th className="px-5 py-3 font-bold">النوع</th>
+                  <th className="px-5 py-3 font-bold">التاريخ</th>
+                  <th className="px-5 py-3 font-bold">الفرع</th>
+                  <th className="px-5 py-3 font-bold">المبلغ</th>
+                  <th className="px-5 py-3 font-bold">الإجراء</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {vouchers.map((voucher) => (
+                  <tr key={voucher.voucherNumber} className="text-slate-700">
+                    <td className="px-5 py-3 font-mono font-semibold" dir="ltr">
+                      {voucher.voucherNumber}
+                    </td>
+                    <td className="px-5 py-3">
+                      {voucher.type === 'transfer' ? 'تحويل نقدي' : 'سند صرف'}
+                    </td>
+                    <td className="px-5 py-3">{voucher.entryDate}</td>
+                    <td className="px-5 py-3">{voucher.branchName}</td>
+                    <td className="px-5 py-3 font-semibold">
+                      {Number(voucher.amount || 0).toFixed(2)} ر.س
+                    </td>
+                    <td className="px-5 py-3">
+                      <button
+                        type="button"
+                        onClick={() => setPrintVoucher(voucher)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 px-3 py-2 text-xs font-bold text-indigo-700 transition hover:bg-indigo-50"
+                      >
+                        <Printer className="h-3.5 w-3.5" />
+                        عرض / طباعة
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="p-8 text-center text-sm text-slate-500">لا توجد سندات صادرة حتى الآن.</p>
+        )}
+      </section>
+
+      {printVoucher && (
+        <VoucherPrintModal
+          voucher={printVoucher}
+          org={org}
+          onClose={() => setPrintVoucher(null)}
+        />
       )}
     </div>
   );

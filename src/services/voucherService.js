@@ -1,5 +1,28 @@
 import { supabase } from '../lib/supabase';
 
+function createVoucherDetails({
+  type,
+  journalEntry,
+  branch,
+  amount,
+  paymentAccount,
+  counterparty,
+  description,
+  vatAmount = 0
+}) {
+  return {
+    type,
+    voucherNumber: journalEntry.entry_number,
+    entryDate: journalEntry.entry_date,
+    branchName: branch.name,
+    amount,
+    paymentAccount,
+    counterparty,
+    description,
+    vatAmount
+  };
+}
+
 /**
  * 1. إصدار سند صرف (مصروف تشغيلي) وتوليد قيده المزدوج تلقائياً
  */
@@ -109,7 +132,17 @@ export async function createExpenseVoucherAndEntry({
     vatAmount,
     totalAmount: rawAmount,
     expenseAccountName: `${expenseAccount.code} - ${expenseAccount.name_ar}`,
-    paymentAccountName: `${paymentAccount.code} - ${paymentAccount.name_ar}`
+    paymentAccountName: `${paymentAccount.code} - ${paymentAccount.name_ar}`,
+    voucher: createVoucherDetails({
+      type: 'expense',
+      journalEntry,
+      branch,
+      amount: rawAmount,
+      paymentAccount: `${paymentAccount.code} - ${paymentAccount.name_ar}`,
+      counterparty: `${expenseAccount.code} - ${expenseAccount.name_ar}`,
+      description: description || expenseAccount.name_ar,
+      vatAmount
+    })
   };
 }
 
@@ -196,6 +229,92 @@ export async function createCashTransferEntry({
     journalEntry,
     fromAccName: `${fromAcc.code} - ${fromAcc.name_ar}`,
     toAccName: `${toAcc.code} - ${toAcc.name_ar}`,
-    amount: transferAmount
+    amount: transferAmount,
+    voucher: createVoucherDetails({
+      type: 'transfer',
+      journalEntry,
+      branch,
+      amount: transferAmount,
+      paymentAccount: `${fromAcc.code} - ${fromAcc.name_ar}`,
+      counterparty: `${toAcc.code} - ${toAcc.name_ar}`,
+      description: notes || journalEntry.description
+    })
   };
+}
+
+export async function listOrganizationVouchers(orgId) {
+  const [entriesRes, accountsRes, branchesRes] = await Promise.all([
+    supabase
+      .from('journal_entries')
+      .select('id, entry_number, entry_date, description, branch_id, reference_type')
+      .eq('org_id', orgId)
+      .eq('status', 'posted')
+      .in('reference_type', ['payment_voucher', 'cash_transfer'])
+      .order('entry_date', { ascending: false }),
+    supabase.from('accounts').select('id, code, name_ar').eq('org_id', orgId),
+    supabase.from('branches').select('id, name').eq('org_id', orgId)
+  ]);
+
+  if (entriesRes.error) throw entriesRes.error;
+  if (accountsRes.error) throw accountsRes.error;
+  if (branchesRes.error) throw branchesRes.error;
+
+  const entries = entriesRes.data || [];
+  if (!entries.length) return [];
+
+  const linesRes = await supabase
+    .from('journal_lines')
+    .select('entry_id, account_id, debit, credit, memo')
+    .in('entry_id', entries.map((entry) => entry.id));
+  if (linesRes.error) throw linesRes.error;
+
+  const accountsById = new Map((accountsRes.data || []).map((account) => [account.id, account]));
+  const branchesById = new Map((branchesRes.data || []).map((branch) => [branch.id, branch]));
+  const accountLabel = (accountId) => {
+    const account = accountsById.get(accountId);
+    return account ? `${account.code} - ${account.name_ar}` : 'غير محدد';
+  };
+  const linesByEntry = new Map();
+  (linesRes.data || []).forEach((line) => {
+    const lines = linesByEntry.get(line.entry_id) || [];
+    lines.push(line);
+    linesByEntry.set(line.entry_id, lines);
+  });
+
+  return entries.map((entry) => {
+    const branchName = branchesById.get(entry.branch_id)?.name || 'الفرع الرئيسي';
+    const lines = linesByEntry.get(entry.id) || [];
+    if (entry.reference_type === 'payment_voucher') {
+      const paymentLine = lines.find((line) => Number(line.credit) > 0);
+      const vatLine = lines.find((line) => accountsById.get(line.account_id)?.code === '2101');
+      const expenseLine = lines.find(
+        (line) => Number(line.debit) > 0 && accountsById.get(line.account_id)?.code !== '2101'
+      );
+      return {
+        type: 'expense',
+        voucherNumber: entry.entry_number,
+        entryDate: entry.entry_date,
+        branchName,
+        amount: Number(paymentLine?.credit || 0),
+        paymentAccount: accountLabel(paymentLine?.account_id),
+        counterparty: accountLabel(expenseLine?.account_id),
+        description: expenseLine?.memo || entry.description,
+        vatAmount: Number(vatLine?.debit || 0)
+      };
+    }
+
+    const receivingLine = lines.find((line) => Number(line.debit) > 0);
+    const sendingLine = lines.find((line) => Number(line.credit) > 0);
+    return {
+      type: 'transfer',
+      voucherNumber: entry.entry_number,
+      entryDate: entry.entry_date,
+      branchName,
+      amount: Number(receivingLine?.debit || sendingLine?.credit || 0),
+      paymentAccount: accountLabel(sendingLine?.account_id),
+      counterparty: accountLabel(receivingLine?.account_id),
+      description: entry.description,
+      vatAmount: 0
+    };
+  });
 }
