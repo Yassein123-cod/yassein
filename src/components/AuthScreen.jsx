@@ -2,29 +2,57 @@ import React, { useState } from 'react';
 import { ArrowRight, Mail, Lock, User, LogIn, UserPlus, Loader2, ShieldCheck } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 
-export default function AuthScreen({ initialMode = 'login', onBackToHome }) {
+const SIGNUP_SUCCESS_MESSAGE = 'تم إنشاء الحساب بنجاح! توجه لتسجيل الدخول ببياناتك الآن.';
+
+export default function AuthScreen({
+  initialMode = 'login',
+  initialEmail = '',
+  signupSuccess = false,
+  onSignUpSuccess,
+  onClearSignupNotice,
+  onBackToHome
+}) {
   const [isSignUp, setIsSignUp] = useState(initialMode === 'signup');
   const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [localSuccessMsg, setLocalSuccessMsg] = useState('');
+
+  const clearSignupNotice = () => {
+    setLocalSuccessMsg('');
+    onClearSignupNotice?.();
+  };
 
   const handleAuth = async (e) => {
     e.preventDefault();
     setLoading(true);
     setErrorMsg('');
+    setLocalSuccessMsg('');
 
     try {
       if (isSignUp) {
-        const { error } = await supabase.auth.signUp({
-          email: email.trim(),
+        const registeredEmail = email.trim();
+        const { data, error } = await supabase.auth.signUp({
+          email: registeredEmail,
           password,
           options: {
             data: { full_name: fullName.trim() }
           }
         });
         if (error) throw error;
+
+        if (data?.session) {
+          const { error: signOutError } = await supabase.auth.signOut();
+          if (signOutError) throw signOutError;
+        }
+
+        setEmail(registeredEmail);
+        setPassword('');
+        setIsSignUp(false);
+        setLocalSuccessMsg(SIGNUP_SUCCESS_MESSAGE);
+        onSignUpSuccess?.(registeredEmail);
       } else {
         const { error } = await supabase.auth.signInWithPassword({
           email: email.trim(),
@@ -67,6 +95,7 @@ export default function AuthScreen({ initialMode = 'login', onBackToHome }) {
               onClick={() => {
                 setIsSignUp(false);
                 setErrorMsg('');
+                clearSignupNotice();
               }}
               className={`flex-1 py-2.5 text-xs font-bold rounded-lg transition cursor-pointer ${
                 !isSignUp ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
@@ -79,6 +108,7 @@ export default function AuthScreen({ initialMode = 'login', onBackToHome }) {
               onClick={() => {
                 setIsSignUp(true);
                 setErrorMsg('');
+                clearSignupNotice();
               }}
               className={`flex-1 py-2.5 text-xs font-bold rounded-lg transition cursor-pointer ${
                 isSignUp ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
@@ -91,6 +121,14 @@ export default function AuthScreen({ initialMode = 'login', onBackToHome }) {
           {errorMsg && (
             <div className="mb-5 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
               {errorMsg}
+            </div>
+          )}
+          {(signupSuccess || localSuccessMsg) && (
+            <div
+              role="status"
+              className="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs font-semibold text-emerald-800"
+            >
+              {SIGNUP_SUCCESS_MESSAGE}
             </div>
           )}
 
@@ -176,7 +214,10 @@ export default function AuthScreen({ initialMode = 'login', onBackToHome }) {
           {onBackToHome && (
             <button
               type="button"
-              onClick={onBackToHome}
+              onClick={() => {
+                clearSignupNotice();
+                onBackToHome();
+              }}
               className="mt-5 inline-flex w-full items-center justify-center gap-2 text-xs font-semibold text-slate-500 transition hover:text-[#15803D]"
             >
               <ArrowRight className="h-4 w-4" />

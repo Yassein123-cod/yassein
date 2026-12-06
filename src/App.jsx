@@ -12,6 +12,8 @@ export default function App() {
   const [workspace, setWorkspace] = useState(null);
   const [initializing, setInitializing] = useState(true);
   const [authMode, setAuthMode] = useState(null);
+  const [signupEmail, setSignupEmail] = useState('');
+  const [signupSuccess, setSignupSuccess] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -57,6 +59,8 @@ export default function App() {
     setWorkspace(null);
     setSession(null);
     setAuthMode(null);
+    setSignupEmail('');
+    setSignupSuccess(false);
   };
 
   if (initializing) {
@@ -72,16 +76,37 @@ export default function App() {
     if (authMode) {
       return (
         <AuthScreen
+          key={authMode}
           initialMode={authMode}
-          onBackToHome={() => setAuthMode(null)}
+          initialEmail={signupEmail}
+          signupSuccess={signupSuccess}
+          onClearSignupNotice={() => setSignupSuccess(false)}
+          onSignUpSuccess={(registeredEmail) => {
+            setSignupEmail(registeredEmail);
+            setSignupSuccess(true);
+            setAuthMode('login');
+          }}
+          onBackToHome={() => {
+            setSignupEmail('');
+            setSignupSuccess(false);
+            setAuthMode(null);
+          }}
         />
       );
     }
 
     return (
       <LandingPage
-        onLogin={() => setAuthMode('login')}
-        onSignUp={() => setAuthMode('signup')}
+        onLogin={() => {
+          setSignupEmail('');
+          setSignupSuccess(false);
+          setAuthMode('login');
+        }}
+        onSignUp={() => {
+          setSignupEmail('');
+          setSignupSuccess(false);
+          setAuthMode('signup');
+        }}
       />
     );
   }
