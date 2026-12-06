@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Building2, Mail, Lock, User, LogIn, UserPlus, Loader2, ShieldCheck } from 'lucide-react';
+import { Mail, Lock, User, LogIn, UserPlus, Loader2, ShieldCheck } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 
 export default function AuthScreen() {
@@ -52,8 +52,8 @@ export default function AuthScreen() {
       <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden border border-slate-200">
         {/* الترويسة */}
         <div className="bg-slate-900 p-8 text-center text-white">
-          <div className="w-14 h-14 bg-indigo-600 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg shadow-indigo-600/30">
-            <Building2 className="w-7 h-7 text-white" />
+          <div className="w-16 h-16 bg-white rounded-2xl flex items-center justify-center mx-auto mb-4 p-2.5 shadow-lg shadow-slate-950/20 ring-1 ring-white/70">
+            <img src="/logo.png" alt="شعار نظام نمط" className="w-full h-full object-contain" />
           </div>
           <h1 className="text-2xl font-extrabold">نظام نمط السحابي</h1>
           <p className="text-xs text-slate-400 mt-1">Namat Cloud ERP • المحاسبة ونقاط البيع الذكية</p>

@@ -1,6 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import {
-  Building2,
   BookOpen,
   GitBranch,
   ShoppingCart,
@@ -58,8 +57,8 @@ export default function Dashboard({ workspace, onReset }) {
       <aside className="w-64 bg-slate-900 text-white flex flex-col justify-between p-5 shrink-0">
         <div>
           <div className="flex items-center gap-2.5 pb-6 border-b border-slate-800">
-            <div className="bg-indigo-600 p-2 rounded-xl">
-              <Building2 className="w-5 h-5 text-white" />
+            <div className="w-10 h-10 bg-white p-1.5 rounded-xl shadow-sm ring-1 ring-white/20 flex items-center justify-center shrink-0">
+              <img src="/logo.png" alt="شعار نظام نمط" className="w-full h-full object-contain" />
             </div>
             <div>
               <div className="font-bold text-base">نظام نمط السحابي</div>
