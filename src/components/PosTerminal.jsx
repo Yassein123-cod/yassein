@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   ShoppingCart,
   Plus,
@@ -9,46 +9,18 @@ import {
   Clock,
   CheckCircle2,
   Receipt,
-  Eye
+  Eye,
+  Loader2
 } from 'lucide-react';
 import { createPosInvoiceAndEntry } from '../services/posService';
+import { calculatePosTotals } from '../services/posCalculations';
+import { supabase } from '../lib/supabase';
 import PosReceiptModal from './PosReceiptModal';
 
-const PRESET_CATALOGS = {
-  salon_spa: [
-    { id: 's1', name: 'مساج استرخائي شامل (60 دقيقة)', price: 230 },
-    { id: 's2', name: 'حمام مغربي ملكي', price: 287.5 },
-    { id: 's3', name: 'تنظيف بشرة عميق', price: 172.5 },
-    { id: 's4', name: 'قص وتصفيف شعر', price: 92 },
-    { id: 's5', name: 'عناية بالأظافر (بديكير ومنيكير)', price: 138 },
-    { id: 's6', name: 'باقة العناية المتكاملة VIP', price: 460 },
-  ],
-  restaurant: [
-    { id: 'r1', name: 'وجبة برجر كلاسيك', price: 34.5 },
-    { id: 'r2', name: 'بيتزا مارغريتا وسط', price: 46 },
-    { id: 'r3', name: 'باستا ألفريدو دجاج', price: 40.25 },
-    { id: 'r4', name: 'قهوة مختصة V60', price: 18.4 },
-    { id: 'r5', name: 'كروسان زبدة طازج', price: 13.8 },
-    { id: 'r6', name: 'عصير برتقال طازج', price: 16.1 },
-  ],
-  retail: [
-    { id: 't1', name: 'سماعة بلوتوث لاسلكية', price: 172.5 },
-    { id: 't2', name: 'شاحن جداري سريع 30W', price: 86.25 },
-    { id: 't3', name: 'حافظة هاتف حماية', price: 46 },
-    { id: 't4', name: 'كابل شحن قماشي', price: 34.5 },
-    { id: 't5', name: 'بطارية متنقلة 10000mAh', price: 138 },
-    { id: 't6', name: 'حامل سيارة مغناطيسي', price: 57.5 },
-  ],
-  services: [
-    { id: 'v1', name: 'استشارة مالية ومحاسبية', price: 575 },
-    { id: 'v2', name: 'إعداد دراسة جدوى مبدئية', price: 2300 },
-    { id: 'v3', name: 'مراجعة إقرار ضريبي ربع سنوي', price: 1150 },
-    { id: 'v4', name: 'خدمة صيانة وتشغيل', price: 345 },
-  ],
-};
-
 export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
-  const catalog = PRESET_CATALOGS[org.business_type] || PRESET_CATALOGS.retail;
+  const [catalog, setCatalog] = useState([]);
+  const [loadingCatalog, setLoadingCatalog] = useState(true);
+  const [catalogError, setCatalogError] = useState('');
   const [cart, setCart] = useState([]);
   const [customName, setCustomName] = useState('');
   const [customPrice, setCustomPrice] = useState('');
@@ -57,6 +29,52 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
   const [lastReceipt, setLastReceipt] = useState(null);
   const [receiptModalOpen, setReceiptModalOpen] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+
+  const queryCatalog = useCallback(async () => {
+    const { data, error } = await supabase
+      .from('items')
+      .select('*')
+      .eq('org_id', org.id)
+      .eq('is_active', true)
+      .order('name', { ascending: true });
+
+    if (error) throw error;
+    return (data || []).map((item) => ({
+      ...item,
+      price: Number(item.price),
+      taxIncluded: item.tax_included !== false
+    }));
+  }, [org.id]);
+
+  useEffect(() => {
+    let active = true;
+    queryCatalog()
+      .then((items) => {
+        if (active) setCatalog(items);
+      })
+      .catch((error) => {
+        if (active) setCatalogError(error.message || 'تعذر تحميل أصناف نقطة البيع.');
+      })
+      .finally(() => {
+        if (active) setLoadingCatalog(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [queryCatalog]);
+
+  const refreshCatalog = async () => {
+    setLoadingCatalog(true);
+    setCatalogError('');
+    try {
+      setCatalog(await queryCatalog());
+    } catch (error) {
+      setCatalogError(error.message || 'تعذر تحميل أصناف نقطة البيع.');
+    } finally {
+      setLoadingCatalog(false);
+    }
+  };
 
   const addToCart = (item) => {
     setCart((prev) => {
@@ -76,7 +94,8 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
     addToCart({
       id: `custom-${Date.now()}`,
       name: customName.trim(),
-      price: priceNum
+      price: priceNum,
+      taxIncluded: true
     });
     setCustomName('');
     setCustomPrice('');
@@ -90,9 +109,7 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
     );
   };
 
-  const totalAmount = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
-  const subtotal = totalAmount / 1.15;
-  const vatAmount = totalAmount - subtotal;
+  const { subtotal, vatAmount, totalAmount } = calculatePosTotals(cart, true);
 
   const handleCheckout = async () => {
     if (cart.length === 0) return;
@@ -129,34 +146,61 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
             <div>
               <h2 className="text-lg font-bold text-slate-800">نقطة البيع السريعة (POS)</h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                الأسعار شاملة ضريبة القيمة المضافة (15%) • الفرع النشط:{' '}
+                الأسعار حسب إعداد الضريبة لكل صنف • الفرع النشط:{' '}
                 <span className="font-bold text-indigo-600">{activeBranch.name}</span>
               </p>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-            {catalog.map((item) => (
+          {catalogError ? (
+            <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
+              <p>{catalogError}</p>
               <button
-                key={item.id}
                 type="button"
-                onClick={() => addToCart(item)}
-                className="p-4 rounded-xl border border-slate-200 hover:border-indigo-600 hover:bg-indigo-50/40 text-right transition flex flex-col justify-between gap-3 cursor-pointer group"
+                onClick={refreshCatalog}
+                className="mt-2 font-bold underline"
               >
-                <div className="font-bold text-sm text-slate-800 group-hover:text-indigo-700">
-                  {item.name}
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="font-mono font-bold text-indigo-600 text-sm">
-                    {item.price.toFixed(2)} ر.س
-                  </span>
-                  <span className="w-7 h-7 rounded-lg bg-slate-100 group-hover:bg-indigo-600 group-hover:text-white flex items-center justify-center transition">
-                    <Plus className="w-4 h-4" />
-                  </span>
-                </div>
+                إعادة المحاولة
               </button>
-            ))}
-          </div>
+            </div>
+          ) : loadingCatalog ? (
+            <div className="flex items-center justify-center gap-2 py-12 text-sm text-slate-500">
+              <Loader2 className="h-5 w-5 animate-spin text-indigo-600" />
+              جاري تحميل أصناف المنشأة...
+            </div>
+          ) : catalog.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-slate-300 py-10 text-center text-sm text-slate-500">
+              لا توجد أصناف مفعّلة. أضف المنتجات والخدمات من قائمة الإدارة أولاً.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3">
+              {catalog.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => addToCart(item)}
+                  className="group flex cursor-pointer flex-col justify-between gap-3 rounded-xl border border-slate-200 p-4 text-right transition hover:border-indigo-600 hover:bg-indigo-50/40"
+                >
+                  <div className="font-bold text-sm text-slate-800 group-hover:text-indigo-700">
+                    {item.name}
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span>
+                      <span className="block font-mono text-sm font-bold text-indigo-600">
+                        {item.price.toFixed(2)} ر.س
+                      </span>
+                      <span className="mt-1 block text-[10px] text-slate-500">
+                        {item.taxIncluded ? 'شامل الضريبة' : 'تُضاف الضريبة'}
+                      </span>
+                    </span>
+                    <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-100 transition group-hover:bg-indigo-600 group-hover:text-white">
+                      <Plus className="h-4 w-4" />
+                    </span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
 
           {/* إضافة بند مخصص */}
           <form onSubmit={handleAddCustomItem} className="mt-6 pt-5 border-t border-slate-100 flex flex-wrap gap-3">
@@ -243,6 +287,9 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
                     <div className="font-semibold text-sm text-slate-800 truncate">{item.name}</div>
                     <div className="text-xs text-slate-500 font-mono">
                       {item.price.toFixed(2)} × {item.qty}
+                    </div>
+                    <div className="mt-1 text-[10px] text-slate-400">
+                      {item.taxIncluded ? 'السعر شامل الضريبة' : 'تُضاف ضريبة 15%'}
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">

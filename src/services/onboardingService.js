@@ -23,6 +23,34 @@ const DEFAULT_ACCOUNTS_TEMPLATE = [
   { code: '5104', name_ar: 'تكلفة البضاعة المباعة', account_type: 'expense' }
 ];
 
+const DEFAULT_ITEMS_BY_BUSINESS_TYPE = {
+  salon_spa: [
+    { name: 'مساج استرخائي شامل (60 دقيقة)', price: 230 },
+    { name: 'حمام مغربي ملكي', price: 287.5 },
+    { name: 'تنظيف بشرة عميق', price: 172.5 }
+  ],
+  restaurant_cafe: [
+    { name: 'وجبة برجر كلاسيك', price: 34.5 },
+    { name: 'بيتزا مارغريتا وسط', price: 46 },
+    { name: 'قهوة مختصة V60', price: 18.4 }
+  ],
+  retail: [
+    { name: 'سماعة بلوتوث لاسلكية', price: 172.5 },
+    { name: 'شاحن جداري سريع 30W', price: 86.25 },
+    { name: 'حافظة هاتف حماية', price: 46 }
+  ],
+  services: [
+    { name: 'استشارة مالية ومحاسبية', price: 575 },
+    { name: 'إعداد دراسة جدوى مبدئية', price: 2300 },
+    { name: 'مراجعة إقرار ضريبي ربع سنوي', price: 1150 }
+  ],
+  custom: [
+    { name: 'منتج مخصص 1', price: 100 },
+    { name: 'خدمة مخصصة 1', price: 150 },
+    { name: 'رسوم خدمة', price: 50 }
+  ]
+};
+
 export async function createWorkspaceTenant({
   orgName,
   businessType,
@@ -45,6 +73,20 @@ export async function createWorkspaceTenant({
     .single();
 
   if (orgError) throw orgError;
+
+  const defaultItems = DEFAULT_ITEMS_BY_BUSINESS_TYPE[businessType] ||
+    DEFAULT_ITEMS_BY_BUSINESS_TYPE.custom;
+  const { error: itemsError } = await supabase.from('items').insert(
+    defaultItems.map((item) => ({
+      org_id: org.id,
+      name: item.name,
+      price: item.price,
+      tax_included: true,
+      is_active: true
+    }))
+  );
+
+  if (itemsError) throw itemsError;
 
   // 2. إنشاء شجرة الحسابات الافتراضية للمنشأة
   const accountsToInsert = DEFAULT_ACCOUNTS_TEMPLATE.map((acc) => ({

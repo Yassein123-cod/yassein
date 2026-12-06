@@ -1,0 +1,369 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { CheckCircle2, Loader2, Pencil, Plus, Save, Trash2, X } from 'lucide-react';
+import { supabase } from '../lib/supabase';
+
+const EMPTY_FORM = {
+  name: '',
+  price: '',
+  taxIncluded: true
+};
+
+const formatPrice = (price) => Number(price || 0).toFixed(2);
+
+export default function ItemsManager({ orgId }) {
+  const [items, setItems] = useState([]);
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [editingItemId, setEditingItemId] = useState(null);
+  const [editForm, setEditForm] = useState(EMPTY_FORM);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [successMsg, setSuccessMsg] = useState('');
+
+  const queryItems = useCallback(async () => {
+    const { data, error } = await supabase
+      .from('items')
+      .select('*')
+      .eq('org_id', orgId)
+      .order('name', { ascending: true });
+
+    if (error) throw error;
+    return data || [];
+  }, [orgId]);
+
+  useEffect(() => {
+    let active = true;
+    queryItems()
+      .then((data) => {
+        if (active) setItems(data);
+      })
+      .catch((error) => {
+        if (active) setErrorMsg(error.message || 'تعذر تحميل المنتجات والخدمات.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [queryItems]);
+
+  const refreshItems = async () => {
+    setErrorMsg('');
+    try {
+      setItems(await queryItems());
+    } catch (error) {
+      setErrorMsg(error.message || 'تعذر تحديث قائمة المنتجات والخدمات.');
+    }
+  };
+
+  const handleCreate = async (event) => {
+    event.preventDefault();
+    const price = Number(form.price);
+    if (!form.name.trim() || !Number.isFinite(price) || price <= 0) {
+      setErrorMsg('أدخل اسم الصنف وسعراً صحيحاً أكبر من صفر.');
+      return;
+    }
+
+    setSaving(true);
+    setErrorMsg('');
+    setSuccessMsg('');
+    try {
+      const { error } = await supabase.from('items').insert([{
+        org_id: orgId,
+        name: form.name.trim(),
+        price,
+        tax_included: form.taxIncluded,
+        is_active: true
+      }]);
+
+      if (error) throw error;
+      setForm(EMPTY_FORM);
+      setSuccessMsg('تمت إضافة الصنف إلى قائمة المنشأة.');
+      await refreshItems();
+    } catch (error) {
+      setErrorMsg(error.message || 'تعذر إضافة الصنف.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const beginEdit = (item) => {
+    setEditingItemId(item.id);
+    setEditForm({
+      name: item.name || '',
+      price: String(item.price ?? ''),
+      taxIncluded: item.tax_included !== false
+    });
+    setErrorMsg('');
+    setSuccessMsg('');
+  };
+
+  const handleUpdate = async (event, itemId) => {
+    event.preventDefault();
+    const price = Number(editForm.price);
+    if (!editForm.name.trim() || !Number.isFinite(price) || price <= 0) {
+      setErrorMsg('أدخل اسم الصنف وسعراً صحيحاً أكبر من صفر.');
+      return;
+    }
+
+    setSaving(true);
+    setErrorMsg('');
+    try {
+      const { error } = await supabase
+        .from('items')
+        .update({
+          name: editForm.name.trim(),
+          price,
+          tax_included: editForm.taxIncluded
+        })
+        .eq('id', itemId)
+        .eq('org_id', orgId);
+
+      if (error) throw error;
+      setEditingItemId(null);
+      setSuccessMsg('تم تحديث بيانات الصنف.');
+      await refreshItems();
+    } catch (error) {
+      setErrorMsg(error.message || 'تعذر تحديث الصنف.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const toggleItemStatus = async (item) => {
+    setSaving(true);
+    setErrorMsg('');
+    setSuccessMsg('');
+    try {
+      const { error } = await supabase
+        .from('items')
+        .update({ is_active: !item.is_active })
+        .eq('id', item.id)
+        .eq('org_id', orgId);
+
+      if (error) throw error;
+      setSuccessMsg(item.is_active ? 'تم تعطيل الصنف.' : 'تم تفعيل الصنف.');
+      await refreshItems();
+    } catch (error) {
+      setErrorMsg(error.message || 'تعذر تغيير حالة الصنف.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const deleteItem = async (item) => {
+    if (!window.confirm(`هل تريد حذف "${item.name}" نهائياً؟`)) return;
+
+    setSaving(true);
+    setErrorMsg('');
+    setSuccessMsg('');
+    try {
+      const { error } = await supabase
+        .from('items')
+        .delete()
+        .eq('id', item.id)
+        .eq('org_id', orgId);
+
+      if (error) throw error;
+      setSuccessMsg('تم حذف الصنف.');
+      await refreshItems();
+    } catch (error) {
+      setErrorMsg(error.message || 'تعذر حذف الصنف.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const renderPriceFields = (values, setValues, prefix) => (
+    <>
+      <div>
+        <label htmlFor={`${prefix}-name`} className="mb-1.5 block text-xs font-bold text-slate-700">
+          اسم الصنف أو الخدمة
+        </label>
+        <input
+          id={`${prefix}-name`}
+          type="text"
+          required
+          value={values.name}
+          onChange={(event) => setValues((current) => ({ ...current, name: event.target.value }))}
+          className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-[#15803D] focus:ring-2 focus:ring-green-100"
+        />
+      </div>
+      <div>
+        <label htmlFor={`${prefix}-price`} className="mb-1.5 block text-xs font-bold text-slate-700">
+          السعر (ر.س)
+        </label>
+        <input
+          id={`${prefix}-price`}
+          type="number"
+          min="0.01"
+          step="0.01"
+          required
+          value={values.price}
+          onChange={(event) => setValues((current) => ({ ...current, price: event.target.value }))}
+          className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-[#15803D] focus:ring-2 focus:ring-green-100"
+        />
+      </div>
+      <label className="flex items-center gap-2 self-end pb-2 text-xs font-semibold text-slate-700">
+        <input
+          type="checkbox"
+          checked={values.taxIncluded}
+          onChange={(event) =>
+            setValues((current) => ({ ...current, taxIncluded: event.target.checked }))
+          }
+          className="h-4 w-4 accent-[#15803D]"
+        />
+        السعر شامل ضريبة 15%
+      </label>
+    </>
+  );
+
+  return (
+    <div className="space-y-5">
+      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div className="mb-5">
+          <h2 className="text-lg font-bold text-slate-900">إضافة منتج أو خدمة</h2>
+          <p className="mt-1 text-xs text-slate-500">
+            تُحفظ الأصناف للمنشأة الحالية فقط، وتظهر الأصناف المفعّلة في شاشة نقطة البيع.
+          </p>
+        </div>
+
+        <form onSubmit={handleCreate} className="grid gap-4 md:grid-cols-[1fr_180px_auto_auto] md:items-end">
+          {renderPriceFields(form, setForm, 'new-item')}
+          <button
+            type="submit"
+            disabled={saving}
+            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-[#15803D] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-green-800 disabled:cursor-wait disabled:opacity-60"
+          >
+            <Plus className="h-4 w-4" />
+            إضافة
+          </button>
+        </form>
+
+        {errorMsg && (
+          <div role="alert" className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+            {errorMsg}
+          </div>
+        )}
+        {successMsg && (
+          <div role="status" className="mt-4 flex items-center gap-2 rounded-xl border border-green-200 bg-green-50 p-3 text-sm text-green-800">
+            <CheckCircle2 className="h-4 w-4" />
+            {successMsg}
+          </div>
+        )}
+      </section>
+
+      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="border-b border-slate-100 p-5">
+          <h2 className="font-bold text-slate-900">أصناف المنشأة</h2>
+        </div>
+
+        {loading ? (
+          <div className="flex items-center justify-center gap-2 p-12 text-sm text-slate-500">
+            <Loader2 className="h-5 w-5 animate-spin text-[#15803D]" />
+            جاري تحميل المنتجات والخدمات...
+          </div>
+        ) : errorMsg ? null : items.length === 0 ? (
+          <div className="p-12 text-center text-sm text-slate-400">
+            لا توجد منتجات أو خدمات بعد. أضف أول صنف من النموذج أعلاه.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-right text-sm">
+              <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
+                <tr>
+                  <th className="px-5 py-3.5">الاسم</th>
+                  <th className="px-5 py-3.5">السعر</th>
+                  <th className="px-5 py-3.5">حالة الضريبة</th>
+                  <th className="px-5 py-3.5">الحالة</th>
+                  <th className="px-5 py-3.5">الإجراءات</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {items.map((item) => (
+                  <tr key={item.id} className={!item.is_active ? 'bg-slate-50/70 text-slate-500' : ''}>
+                    {editingItemId === item.id ? (
+                      <td colSpan="5" className="px-5 py-4">
+                        <form
+                          onSubmit={(event) => handleUpdate(event, item.id)}
+                          className="grid gap-4 md:grid-cols-[1fr_180px_auto_auto_auto] md:items-end"
+                        >
+                          {renderPriceFields(editForm, setEditForm, `edit-${item.id}`)}
+                          <button
+                            type="submit"
+                            disabled={saving}
+                            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-[#15803D] px-3 py-2 text-xs font-bold text-white disabled:opacity-60"
+                          >
+                            <Save className="h-4 w-4" />
+                            حفظ
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingItemId(null)}
+                            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600"
+                          >
+                            <X className="h-4 w-4" />
+                            إلغاء
+                          </button>
+                        </form>
+                      </td>
+                    ) : (
+                      <>
+                        <td className="px-5 py-3.5 font-semibold text-slate-800">{item.name}</td>
+                        <td className="px-5 py-3.5 font-mono">{formatPrice(item.price)} ر.س</td>
+                        <td className="px-5 py-3.5 text-xs">
+                          {item.tax_included ? 'السعر شامل الضريبة' : 'تُضاف الضريبة للسعر'}
+                        </td>
+                        <td className="px-5 py-3.5">
+                          <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                            item.is_active
+                              ? 'bg-green-50 text-green-700'
+                              : 'bg-slate-100 text-slate-500'
+                          }`}>
+                            {item.is_active ? 'مفعّل' : 'معطّل'}
+                          </span>
+                        </td>
+                        <td className="px-5 py-3.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={saving}
+                              onClick={() => beginEdit(item)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                              تعديل
+                            </button>
+                            <button
+                              type="button"
+                              disabled={saving}
+                              onClick={() => toggleItemStatus(item)}
+                              className="rounded-lg border border-amber-200 px-2.5 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-50 disabled:opacity-50"
+                            >
+                              {item.is_active ? 'تعطيل' : 'تفعيل'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={saving}
+                              onClick={() => deleteItem(item)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              حذف
+                            </button>
+                          </div>
+                        </td>
+                      </>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

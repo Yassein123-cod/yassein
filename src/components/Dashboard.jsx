@@ -8,6 +8,7 @@ import {
   Landmark,
   FileText,
   LayoutDashboard,
+  Package,
   Plus,
   Receipt,
   Settings,
@@ -25,6 +26,7 @@ import FinancialReports from './FinancialReports';
 import ExpensesAndTransfers from './ExpensesAndTransfers';
 import AccountStatement from './AccountStatement';
 import InvoiceHistory from './InvoiceHistory';
+import ItemsManager from './ItemsManager';
 import OrganizationSettings from './OrganizationSettings';
 import './Dashboard.css';
 
@@ -58,7 +60,8 @@ const NAV_GROUPS = [
     icon: ShoppingCart,
     items: [
       { id: 'pos', label: 'نقاط البيع (POS)', tab: 'pos', icon: Receipt },
-      { id: 'invoices', label: 'سجل الفواتير الصادرة', tab: 'invoices', icon: FileText }
+      { id: 'invoices', label: 'سجل الفواتير الصادرة', tab: 'invoices', icon: FileText },
+      { id: 'items', label: 'المنتجات والخدمات', tab: 'items', icon: Package }
     ]
   },
   {
@@ -411,6 +414,7 @@ export default function Dashboard({ workspace, onReset }) {
         )}
 
         {activeTab === 'invoices' && <InvoiceHistory org={org} />}
+        {activeTab === 'items' && <ItemsManager orgId={org.id} />}
 
         {activeTab === 'settings' && (
           <OrganizationSettings org={org} onOrganizationUpdated={setOrg} />

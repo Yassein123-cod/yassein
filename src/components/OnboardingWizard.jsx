@@ -82,11 +82,15 @@ export default function OnboardingWizard({ authUser, onComplete }) {
               onChange={(e) => setBusinessType(e.target.value)}
               className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-indigo-500 outline-none"
             >
-              <option value="salon_spa">صالون تجميل / سبا وعناية</option>
-              <option value="retail">تجارة تجزئة ونقاط بيع</option>
-              <option value="restaurant_cafe">مطاعم ومقاهي</option>
-              <option value="services">خدمات ومقاولات</option>
+              <option value="salon_spa">مراكز العناية والسبا</option>
+              <option value="restaurant_cafe">المطاعم والكافيهات</option>
+              <option value="retail">التجارة والتجزئة</option>
+              <option value="services">الخدمات والمؤسسات</option>
+              <option value="custom">نشاط مخصص</option>
             </select>
+            <p className="mt-1.5 text-[11px] text-slate-500">
+              سنجهّز لك ثلاثة أصناف مبدئية مناسبة لنشاطك، ويمكنك تعديلها لاحقاً.
+            </p>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
@@ -123,12 +127,12 @@ export default function OnboardingWizard({ authUser, onComplete }) {
             {loading ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span>جاري تجهيز شجرة الحسابات والفرع...</span>
+                <span>جاري تجهيز الحسابات والفرع والأصناف...</span>
               </>
             ) : (
               <>
                 <Sparkles className="w-4 h-4" />
-                <span>توليد النظام المحاسبي والدخول</span>
+                <span>تجهيز المنشأة والدخول</span>
                 <ArrowLeft className="w-4 h-4" />
               </>
             )}

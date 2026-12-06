@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase';
+import { calculatePosTotals } from './posCalculations.js';
 
 /**
  * إصدار فاتورة مبيعات وتوليد القيد المحاسبي المزدوج لها تلقائياً
@@ -11,22 +12,10 @@ export async function createPosInvoiceAndEntry({
   paymentMethod, // 'cash' | 'card' | 'bnpl'
   taxIncluded = true
 }) {
+  const isTaxIncluded = (item) =>
+    item.tax_included ?? item.taxIncluded ?? taxIncluded;
   // 1. حساب المبالغ (صافي، ضريبة 15%، إجمالي)
-  const rawTotal = items.reduce((sum, item) => sum + Number(item.price) * Number(item.qty), 0);
-
-  let subtotal = 0;
-  let vatAmount = 0;
-  let totalAmount = 0;
-
-  if (taxIncluded) {
-    totalAmount = Number(rawTotal.toFixed(2));
-    subtotal = Number((totalAmount / 1.15).toFixed(2));
-    vatAmount = Number((totalAmount - subtotal).toFixed(2));
-  } else {
-    subtotal = Number(rawTotal.toFixed(2));
-    vatAmount = Number((subtotal * 0.15).toFixed(2));
-    totalAmount = Number((subtotal + vatAmount).toFixed(2));
-  }
+  const { subtotal, vatAmount, totalAmount } = calculatePosTotals(items, taxIncluded);
 
   // 2. جلب الحسابات المطلوبة للقيد من شجرة المنشأة
   const { data: orgAccounts, error: accErr } = await supabase
@@ -67,7 +56,12 @@ export async function createPosInvoiceAndEntry({
   const zatcaUuid = crypto.randomUUID();
   const issuedAt = new Date().toISOString();
   const vatNumber = org.vat_number || org.vat_registration_number || org.tax_number || '';
-  const invoiceItems = items.map(({ name, price, qty }) => ({ name, price, qty }));
+  const invoiceItems = items.map((item) => ({
+    name: item.name,
+    price: item.price,
+    qty: item.qty,
+    tax_included: isTaxIncluded(item)
+  }));
   const tlvBytes = [];
   [org.name, vatNumber, issuedAt, totalAmount.toFixed(2), vatAmount.toFixed(2)].forEach(
     (value, index) => {
