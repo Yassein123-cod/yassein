@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { Mail, Lock, User, LogIn, UserPlus, Loader2, ShieldCheck } from 'lucide-react';
+import { ArrowRight, Mail, Lock, User, LogIn, UserPlus, Loader2, ShieldCheck } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 
-export default function AuthScreen() {
-  const [isSignUp, setIsSignUp] = useState(false);
+export default function AuthScreen({ initialMode = 'login', onBackToHome }) {
+  const [isSignUp, setIsSignUp] = useState(initialMode === 'signup');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -173,6 +173,16 @@ export default function AuthScreen() {
             <ShieldCheck className="w-4 h-4 text-emerald-600" />
             <span>اتصال سحابي مشفر وآمن عبر Supabase Auth</span>
           </div>
+          {onBackToHome && (
+            <button
+              type="button"
+              onClick={onBackToHome}
+              className="mt-5 inline-flex w-full items-center justify-center gap-2 text-xs font-semibold text-slate-500 transition hover:text-[#15803D]"
+            >
+              <ArrowRight className="h-4 w-4" />
+              العودة للصفحة الرئيسية
+            </button>
+          )}
         </div>
       </div>
     </div>

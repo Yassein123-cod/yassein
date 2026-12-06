@@ -3,6 +3,7 @@ import { Loader2 } from 'lucide-react';
 import { supabase } from './lib/supabase';
 import { loadUserWorkspace } from './services/onboardingService';
 import AuthScreen from './components/AuthScreen';
+import LandingPage from './components/LandingPage';
 import OnboardingWizard from './components/OnboardingWizard';
 import Dashboard from './components/Dashboard';
 
@@ -10,6 +11,7 @@ export default function App() {
   const [session, setSession] = useState(null);
   const [workspace, setWorkspace] = useState(null);
   const [initializing, setInitializing] = useState(true);
+  const [authMode, setAuthMode] = useState(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -54,6 +56,7 @@ export default function App() {
     await supabase.auth.signOut();
     setWorkspace(null);
     setSession(null);
+    setAuthMode(null);
   };
 
   if (initializing) {
@@ -66,7 +69,21 @@ export default function App() {
   }
 
   if (!session) {
-    return <AuthScreen />;
+    if (authMode) {
+      return (
+        <AuthScreen
+          initialMode={authMode}
+          onBackToHome={() => setAuthMode(null)}
+        />
+      );
+    }
+
+    return (
+      <LandingPage
+        onLogin={() => setAuthMode('login')}
+        onSignUp={() => setAuthMode('signup')}
+      />
+    );
   }
 
   if (!workspace) {
