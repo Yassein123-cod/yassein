@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { ArrowRight, Mail, Lock, User, LogIn, UserPlus, Loader2, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Mail, Lock, User, LogIn, UserPlus, Loader2, ShieldCheck } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-
-const SIGNUP_SUCCESS_MESSAGE = 'تم إنشاء الحساب بنجاح! توجه لتسجيل الدخول ببياناتك الآن.';
+import { useLanguage } from '../i18n/LanguageContext';
+import LanguageToggle from './LanguageToggle';
 
 export default function AuthScreen({
   initialMode = 'login',
@@ -12,16 +12,18 @@ export default function AuthScreen({
   onClearSignupNotice,
   onBackToHome
 }) {
+  const { language, t } = useLanguage();
+  const BackArrow = language === 'ar' ? ArrowRight : ArrowLeft;
   const [isSignUp, setIsSignUp] = useState(initialMode === 'signup');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-  const [localSuccessMsg, setLocalSuccessMsg] = useState('');
+  const [localSuccessMsg, setLocalSuccessMsg] = useState(false);
 
   const clearSignupNotice = () => {
-    setLocalSuccessMsg('');
+    setLocalSuccessMsg(false);
     onClearSignupNotice?.();
   };
 
@@ -29,7 +31,7 @@ export default function AuthScreen({
     e.preventDefault();
     setLoading(true);
     setErrorMsg('');
-    setLocalSuccessMsg('');
+    setLocalSuccessMsg(false);
 
     try {
       if (isSignUp) {
@@ -51,7 +53,7 @@ export default function AuthScreen({
         setEmail(registeredEmail);
         setPassword('');
         setIsSignUp(false);
-        setLocalSuccessMsg(SIGNUP_SUCCESS_MESSAGE);
+        setLocalSuccessMsg(true);
         onSignUpSuccess?.(registeredEmail);
       } else {
         const { error } = await supabase.auth.signInWithPassword({
@@ -62,32 +64,39 @@ export default function AuthScreen({
       }
     } catch (err) {
       if (err.message?.includes('Invalid login credentials')) {
-        setErrorMsg('البريد الإلكتروني أو كلمة المرور غير صحيحة');
+        setErrorMsg('invalid-login');
       } else if (err.message?.includes('User already registered')) {
-        setErrorMsg('هذا البريد الإلكتروني مسجل مسبقاً، يرجى تسجيل الدخول');
+        setErrorMsg('already-registered');
       } else if (err.message?.includes('Password should be at least')) {
-        setErrorMsg('يجب أن تتكون كلمة المرور من 6 أحرف على الأقل');
+        setErrorMsg('password-too-short');
       } else {
-        setErrorMsg(err.message || 'تعذر إتمام عملية المصادقة');
+        setErrorMsg(err.message || t('تعذر إتمام عملية المصادقة', 'Authentication could not be completed'));
       }
     } finally {
       setLoading(false);
     }
   };
 
+  const localizedError = {
+    'invalid-login': t('البريد الإلكتروني أو كلمة المرور غير صحيحة', 'The email or password is incorrect'),
+    'already-registered': t('هذا البريد الإلكتروني مسجل مسبقاً، يرجى تسجيل الدخول', 'This email is already registered. Please log in.'),
+    'password-too-short': t('يجب أن تتكون كلمة المرور من 6 أحرف على الأقل', 'Password must be at least 6 characters')
+  }[errorMsg] || errorMsg;
+
   return (
-    <div dir="rtl" className="min-h-screen bg-slate-950 flex items-center justify-center p-6 font-sans">
+    <div dir={language === 'ar' ? 'rtl' : 'ltr'} className="relative min-h-screen bg-slate-950 flex items-center justify-center p-6 font-sans">
+      <div className="absolute top-5" style={{ insetInlineEnd: '1.25rem' }}>
+        <LanguageToggle className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 shadow-sm" />
+      </div>
       <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden border border-slate-200">
-        {/* الترويسة */}
         <div className="bg-slate-900 p-8 text-center text-white">
           <div className="w-16 h-16 bg-white rounded-2xl flex items-center justify-center mx-auto mb-4 p-2.5 shadow-lg shadow-slate-950/20 ring-1 ring-white/70">
-            <img src="/logo.png" alt="شعار نظام نمط" className="w-full h-full object-contain" />
+            <img src="/logo.png" alt={t('شعار نظام نمط', 'Namat system logo')} className="w-full h-full object-contain" />
           </div>
-          <h1 className="text-2xl font-extrabold">نظام نمط السحابي</h1>
-          <p className="text-xs text-slate-400 mt-1">Namat Cloud ERP • المحاسبة ونقاط البيع الذكية</p>
+          <h1 className="text-2xl font-extrabold">{t('نظام نمط السحابي', 'Namat Cloud ERP')}</h1>
+          <p className="text-xs text-slate-400 mt-1">{t('المحاسبة ونقاط البيع الذكية', 'Smart accounting and point of sale')}</p>
         </div>
 
-        {/* أزرار التبديل */}
         <div className="p-8">
           <div className="flex bg-slate-100 p-1 rounded-xl mb-6">
             <button
@@ -101,7 +110,7 @@ export default function AuthScreen({
                 !isSignUp ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              تسجيل الدخول
+              {t('تسجيل الدخول', 'Log in')}
             </button>
             <button
               type="button"
@@ -114,13 +123,13 @@ export default function AuthScreen({
                 isSignUp ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              إنشاء حساب جديد
+              {t('إنشاء حساب جديد', 'Create an account')}
             </button>
           </div>
 
           {errorMsg && (
             <div className="mb-5 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
-              {errorMsg}
+              {localizedError}
             </div>
           )}
           {(signupSuccess || localSuccessMsg) && (
@@ -128,32 +137,33 @@ export default function AuthScreen({
               role="status"
               className="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs font-semibold text-emerald-800"
             >
-              {SIGNUP_SUCCESS_MESSAGE}
+              {t('تم إنشاء الحساب بنجاح! توجه لتسجيل الدخول ببياناتك الآن.', 'Your account was created successfully! Log in with your credentials.')}
             </div>
           )}
 
           <form onSubmit={handleAuth} className="space-y-4">
             {isSignUp && (
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">الاسم الكامل</label>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">{t('الاسم الكامل', 'Full name')}</label>
                 <div className="relative">
-                  <User className="w-4 h-4 text-slate-400 absolute right-3.5 top-3" />
+                  <User className="w-4 h-4 text-slate-400 absolute top-3" style={{ insetInlineStart: '.875rem' }} />
                   <input
                     type="text"
                     required
-                    placeholder="مثال: ياسين احمد"
+                    placeholder={t('مثال: ياسين احمد', 'Example: Yaseen Ahmad')}
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
-                    className="w-full pr-10 pl-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+                    style={{ paddingInlineStart: '2.5rem', paddingInlineEnd: '.875rem' }}
+                    className="w-full py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
                   />
                 </div>
               </div>
             )}
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">البريد الإلكتروني</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">{t('البريد الإلكتروني', 'Email')}</label>
               <div className="relative">
-                <Mail className="w-4 h-4 text-slate-400 absolute right-3.5 top-3" />
+                <Mail className="w-4 h-4 text-slate-400 absolute top-3" style={{ insetInlineStart: '.875rem' }} />
                 <input
                   type="email"
                   required
@@ -161,15 +171,16 @@ export default function AuthScreen({
                   placeholder="name@company.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full pr-10 pl-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-left focus:ring-2 focus:ring-indigo-500 outline-none"
+                  style={{ paddingInlineStart: '2.5rem', paddingInlineEnd: '.875rem' }}
+                  className="w-full py-2.5 rounded-xl border border-slate-300 text-sm text-left focus:ring-2 focus:ring-indigo-500 outline-none"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">كلمة المرور</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">{t('كلمة المرور', 'Password')}</label>
               <div className="relative">
-                <Lock className="w-4 h-4 text-slate-400 absolute right-3.5 top-3" />
+                <Lock className="w-4 h-4 text-slate-400 absolute top-3" style={{ insetInlineStart: '.875rem' }} />
                 <input
                   type="password"
                   required
@@ -178,7 +189,8 @@ export default function AuthScreen({
                   placeholder="••••••••"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full pr-10 pl-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-left focus:ring-2 focus:ring-indigo-500 outline-none"
+                  style={{ paddingInlineStart: '2.5rem', paddingInlineEnd: '.875rem' }}
+                  className="w-full py-2.5 rounded-xl border border-slate-300 text-sm text-left focus:ring-2 focus:ring-indigo-500 outline-none"
                 />
               </div>
             </div>
@@ -191,17 +203,17 @@ export default function AuthScreen({
               {loading ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>جاري التحقق...</span>
+                  <span>{t('جاري التحقق...', 'Verifying...')}</span>
                 </>
               ) : isSignUp ? (
                 <>
                   <UserPlus className="w-4 h-4" />
-                  <span>إنشاء الحساب والمتابعة</span>
+                  <span>{t('إنشاء الحساب والمتابعة', 'Create account and continue')}</span>
                 </>
               ) : (
                 <>
                   <LogIn className="w-4 h-4" />
-                  <span>دخول إلى النظام</span>
+                  <span>{t('دخول إلى النظام', 'Log in to the system')}</span>
                 </>
               )}
             </button>
@@ -209,7 +221,7 @@ export default function AuthScreen({
 
           <div className="mt-6 pt-5 border-t border-slate-100 flex items-center justify-center gap-2 text-xs text-slate-400">
             <ShieldCheck className="w-4 h-4 text-emerald-600" />
-            <span>اتصال سحابي مشفر وآمن عبر Supabase Auth</span>
+            <span>{t('اتصال سحابي مشفر وآمن عبر Supabase Auth', 'Secure, encrypted cloud connection via Supabase Auth')}</span>
           </div>
           {onBackToHome && (
             <button
@@ -220,8 +232,8 @@ export default function AuthScreen({
               }}
               className="mt-5 inline-flex w-full items-center justify-center gap-2 text-xs font-semibold text-slate-500 transition hover:text-[#15803D]"
             >
-              <ArrowRight className="h-4 w-4" />
-              العودة للصفحة الرئيسية
+              <BackArrow className="h-4 w-4" />
+              {t('العودة للصفحة الرئيسية', 'Back to home')}
             </button>
           )}
         </div>

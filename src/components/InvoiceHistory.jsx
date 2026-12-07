@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Eye, Loader2, Receipt, RefreshCw } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import PosReceiptModal from './PosReceiptModal';
+import { useLanguage } from '../i18n/LanguageContext';
 
 const formatAmount = (value) => Number(value || 0).toFixed(2);
 
@@ -41,11 +42,13 @@ function readZatcaFields(payload) {
   }
 }
 
-function createTlvPayload(values) {
+function createTlvPayload(values, t) {
   const encoder = new TextEncoder();
   const encoded = values.map((value, index) => {
     const bytes = encoder.encode(String(value ?? ''));
-    if (bytes.length > 255) throw new Error('بيانات الفاتورة أطول من الحد المسموح لرمز QR.');
+    if (bytes.length > 255) {
+      throw new Error(t('بيانات الفاتورة أطول من الحد المسموح لرمز QR.', 'Invoice data exceeds the QR code size limit.'));
+    }
     return [index + 1, bytes.length, ...bytes];
   });
   const bytes = encoded.flat();
@@ -53,6 +56,15 @@ function createTlvPayload(values) {
 }
 
 export default function InvoiceHistory({ org }) {
+  const { language, t } = useLanguage();
+  const dir = language === 'ar' ? 'rtl' : 'ltr';
+  const locale = language === 'ar' ? 'ar-SA' : 'en-US';
+  const formatCurrency = (value) => new Intl.NumberFormat(locale, {
+    style: 'currency',
+    currency: 'SAR',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  }).format(Number(value || 0));
   const [invoices, setInvoices] = useState([]);
   const [branchesById, setBranchesById] = useState({});
   const [selectedInvoice, setSelectedInvoice] = useState(null);
@@ -90,7 +102,7 @@ export default function InvoiceHistory({ org }) {
         setErrorMsg('');
       })
       .catch((error) => {
-        if (active) setErrorMsg(error.message || 'تعذر تحميل سجل الفواتير.');
+        if (active) setErrorMsg(error.message || t('تعذر تحميل سجل الفواتير.', 'Unable to load invoice history.'));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -99,7 +111,7 @@ export default function InvoiceHistory({ org }) {
     return () => {
       active = false;
     };
-  }, [queryInvoices]);
+  }, [queryInvoices, t]);
 
   const fetchInvoices = async () => {
     setLoading(true);
@@ -109,14 +121,14 @@ export default function InvoiceHistory({ org }) {
       setInvoices(loadedInvoices);
       setErrorMsg('');
     } catch (error) {
-      setErrorMsg(error.message || 'تعذر تحميل سجل الفواتير.');
+      setErrorMsg(error.message || t('تعذر تحميل سجل الفواتير.', 'Unable to load invoice history.'));
     } finally {
       setLoading(false);
     }
   };
 
   const openReceipt = (invoice) => {
-    const branchName = branchesById[invoice.branch_id] || 'الفرع';
+    const branchName = branchesById[invoice.branch_id] || t('الفرع', 'Branch');
     const savedItems = readInvoiceItems(invoice.items);
     const savedZatcaFields = readZatcaFields(invoice.zatca_qr);
     const issuedAt = savedZatcaFields.issuedAt || invoice.created_at || invoice.invoice_date || '';
@@ -129,12 +141,12 @@ export default function InvoiceHistory({ org }) {
         receiptInvoice = {
           ...invoice,
           zatca_qr: createTlvPayload([
-            org.name || 'بيانات المنشأة غير متوفرة',
+            org.name || t('بيانات المنشأة غير متوفرة', 'Organization details unavailable'),
             org.vat_number || '',
             issuedAt,
             formatAmount(invoice.total_amount),
             formatAmount(invoice.vat_amount)
-          ])
+          ], t)
         };
         qrReconstructed = true;
       } catch {
@@ -150,7 +162,7 @@ export default function InvoiceHistory({ org }) {
         organizationName:
           savedZatcaFields.organizationName ||
           org.name ||
-          'بيانات المنشأة وقت الإصدار غير متوفرة',
+          t('بيانات المنشأة وقت الإصدار غير متوفرة', 'Organization details were unavailable at the time of issue'),
         branchName,
         vatNumber: savedZatcaFields.vatNumber || org.vat_number || '',
         paymentMethod: invoice.payment_method,
@@ -160,15 +172,15 @@ export default function InvoiceHistory({ org }) {
   };
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" dir={dir}>
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 p-6">
         <div>
           <div className="flex items-center gap-2">
             <Receipt className="h-5 w-5 text-[#15803D]" />
-            <h2 className="text-lg font-bold text-slate-900">سجل الفواتير الصادرة</h2>
+            <h2 className="text-lg font-bold text-slate-900">{t('سجل الفواتير الصادرة', 'Issued Invoices')}</h2>
           </div>
           <p className="mt-1 text-xs text-slate-500">
-            معاينة الفاتورة ورمزها الضريبي أو طباعتها من سجل المنشأة.
+            {t('معاينة الفاتورة ورمزها الضريبي أو طباعتها من سجل المنشأة.', 'Preview or print invoices and their tax QR codes from the organization history.')}
           </p>
         </div>
         <button
@@ -178,7 +190,7 @@ export default function InvoiceHistory({ org }) {
           className="inline-flex items-center gap-2 rounded-xl bg-slate-100 px-4 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-200 disabled:opacity-60"
         >
           <RefreshCw className="h-4 w-4" />
-          تحديث السجل
+          {t('تحديث السجل', 'Refresh History')}
         </button>
       </div>
 
@@ -191,25 +203,25 @@ export default function InvoiceHistory({ org }) {
       {loading ? (
         <div className="flex items-center justify-center gap-2 p-12 text-sm text-slate-500">
           <Loader2 className="h-5 w-5 animate-spin text-[#15803D]" />
-          جاري تحميل الفواتير...
+          {t('جاري تحميل الفواتير...', 'Loading invoices...')}
         </div>
       ) : errorMsg ? null : invoices.length === 0 ? (
         <div className="p-12 text-center text-sm text-slate-400">
-          لا توجد فواتير صادرة لهذه المنشأة حتى الآن.
+          {t('لا توجد فواتير صادرة لهذه المنشأة حتى الآن.', 'No invoices have been issued for this organization yet.')}
         </div>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-right text-sm">
+          <table className="w-full text-start text-sm">
             <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
               <tr>
-                <th className="px-5 py-3.5">رقم الفاتورة</th>
-                <th className="px-5 py-3.5">التاريخ</th>
-                <th className="px-5 py-3.5">الفرع</th>
-                <th className="px-5 py-3.5">طريقة الدفع</th>
-                <th className="px-5 py-3.5">قبل الضريبة</th>
-                <th className="px-5 py-3.5">الضريبة 15%</th>
-                <th className="px-5 py-3.5">الإجمالي</th>
-                <th className="px-5 py-3.5">الإجراء</th>
+                <th className="px-5 py-3.5">{t('رقم الفاتورة', 'Invoice Number')}</th>
+                <th className="px-5 py-3.5">{t('التاريخ', 'Date')}</th>
+                <th className="px-5 py-3.5">{t('الفرع', 'Branch')}</th>
+                <th className="px-5 py-3.5">{t('طريقة الدفع', 'Payment Method')}</th>
+                <th className="px-5 py-3.5">{t('قبل الضريبة', 'Subtotal')}</th>
+                <th className="px-5 py-3.5">{t('الضريبة 15%', 'VAT 15%')}</th>
+                <th className="px-5 py-3.5">{t('الإجمالي', 'Total')}</th>
+                <th className="px-5 py-3.5">{t('الإجراء', 'Action')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -220,7 +232,7 @@ export default function InvoiceHistory({ org }) {
                   </td>
                   <td className="px-5 py-3.5 text-slate-600">
                     {invoice.created_at
-                      ? new Intl.DateTimeFormat('ar-SA', {
+                      ? new Intl.DateTimeFormat(locale, {
                           dateStyle: 'medium',
                           timeStyle: 'short',
                           timeZone: 'Asia/Riyadh'
@@ -232,21 +244,21 @@ export default function InvoiceHistory({ org }) {
                   </td>
                   <td className="px-5 py-3.5 text-slate-600">
                     {invoice.payment_method === 'cash'
-                      ? 'نقدي'
+                      ? t('نقدي', 'Cash')
                       : invoice.payment_method === 'card'
-                      ? 'شبكة / مدى'
+                      ? t('شبكة / مدى', 'Card / Mada')
                       : invoice.payment_method === 'bnpl'
-                      ? 'تابي / تمارا'
+                      ? t('تابي / تمارا', 'Tabby / Tamara')
                       : invoice.payment_method || '—'}
                   </td>
                   <td className="px-5 py-3.5 font-mono text-slate-700">
-                    {formatAmount(invoice.subtotal)} ر.س
+                    {formatCurrency(invoice.subtotal)}
                   </td>
                   <td className="px-5 py-3.5 font-mono text-slate-700">
-                    {formatAmount(invoice.vat_amount)} ر.س
+                    {formatCurrency(invoice.vat_amount)}
                   </td>
                   <td className="px-5 py-3.5 font-mono font-bold text-slate-900">
-                    {formatAmount(invoice.total_amount)} ر.س
+                    {formatCurrency(invoice.total_amount)}
                   </td>
                   <td className="px-5 py-3.5">
                     <button
@@ -255,7 +267,7 @@ export default function InvoiceHistory({ org }) {
                       className="inline-flex items-center gap-1.5 rounded-lg border border-[#15803D]/25 px-3 py-2 text-xs font-bold text-[#15803D] transition hover:bg-green-50"
                     >
                       <Eye className="h-4 w-4" />
-                      معاينة / طباعة
+                      {t('معاينة / طباعة', 'Preview / Print')}
                     </button>
                   </td>
                 </tr>

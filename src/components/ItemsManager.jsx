@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, Loader2, Pencil, Plus, Save, Trash2, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { useLanguage } from '../i18n/LanguageContext';
 
 const EMPTY_FORM = {
   name_ar: '',
@@ -9,9 +10,14 @@ const EMPTY_FORM = {
   item_type: 'service'
 };
 
-const formatPrice = (price) => Number(price || 0).toFixed(2);
-
 export default function ItemsManager({ orgId }) {
+  const { language, t } = useLanguage();
+  const dir = language === 'ar' ? 'rtl' : 'ltr';
+  const locale = language === 'ar' ? 'ar-SA' : 'en-US';
+  const formatPrice = (price) => new Intl.NumberFormat(locale, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  }).format(Number(price || 0));
   const [items, setItems] = useState([]);
   const [form, setForm] = useState(EMPTY_FORM);
   const [editingItemId, setEditingItemId] = useState(null);
@@ -39,7 +45,7 @@ export default function ItemsManager({ orgId }) {
         if (active) setItems(data);
       })
       .catch((error) => {
-        if (active) setErrorMsg(error.message || 'تعذر تحميل المنتجات والخدمات.');
+        if (active) setErrorMsg(error.message || t('تعذر تحميل المنتجات والخدمات.', 'Unable to load products and services.'));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -48,14 +54,14 @@ export default function ItemsManager({ orgId }) {
     return () => {
       active = false;
     };
-  }, [queryItems]);
+  }, [queryItems, t]);
 
   const refreshItems = async () => {
     setErrorMsg('');
     try {
       setItems(await queryItems());
     } catch (error) {
-      setErrorMsg(error.message || 'تعذر تحديث قائمة المنتجات والخدمات.');
+      setErrorMsg(error.message || t('تعذر تحديث قائمة المنتجات والخدمات.', 'Unable to refresh the product and service list.'));
     }
   };
 
@@ -71,7 +77,7 @@ export default function ItemsManager({ orgId }) {
       taxRate < 0 ||
       taxRate > 100
     ) {
-      setErrorMsg('أدخل اسم الصنف وسعر بيع صحيحاً ونسبة ضريبة بين 0 و100.');
+      setErrorMsg(t('أدخل اسم الصنف وسعر بيع صحيحاً ونسبة ضريبة بين 0 و100.', 'Enter an item name, a valid sale price, and a tax rate between 0 and 100.'));
       return;
     }
 
@@ -90,10 +96,10 @@ export default function ItemsManager({ orgId }) {
 
       if (error) throw error;
       setForm(EMPTY_FORM);
-      setSuccessMsg('تمت إضافة الصنف إلى قائمة المنشأة.');
+      setSuccessMsg(t('تمت إضافة الصنف إلى قائمة المنشأة.', 'Item added to the organization catalog.'));
       await refreshItems();
     } catch (error) {
-      setErrorMsg(error.message || 'تعذر إضافة الصنف.');
+      setErrorMsg(error.message || t('تعذر إضافة الصنف.', 'Unable to add the item.'));
     } finally {
       setSaving(false);
     }
@@ -123,7 +129,7 @@ export default function ItemsManager({ orgId }) {
       taxRate < 0 ||
       taxRate > 100
     ) {
-      setErrorMsg('أدخل اسم الصنف وسعر بيع صحيحاً ونسبة ضريبة بين 0 و100.');
+      setErrorMsg(t('أدخل اسم الصنف وسعر بيع صحيحاً ونسبة ضريبة بين 0 و100.', 'Enter an item name, a valid sale price, and a tax rate between 0 and 100.'));
       return;
     }
 
@@ -143,10 +149,10 @@ export default function ItemsManager({ orgId }) {
 
       if (error) throw error;
       setEditingItemId(null);
-      setSuccessMsg('تم تحديث بيانات الصنف.');
+      setSuccessMsg(t('تم تحديث بيانات الصنف.', 'Item details updated.'));
       await refreshItems();
     } catch (error) {
-      setErrorMsg(error.message || 'تعذر تحديث الصنف.');
+      setErrorMsg(error.message || t('تعذر تحديث الصنف.', 'Unable to update the item.'));
     } finally {
       setSaving(false);
     }
@@ -164,17 +170,17 @@ export default function ItemsManager({ orgId }) {
         .eq('org_id', orgId);
 
       if (error) throw error;
-      setSuccessMsg(item.is_active ? 'تم تعطيل الصنف.' : 'تم تفعيل الصنف.');
+      setSuccessMsg(item.is_active ? t('تم تعطيل الصنف.', 'Item deactivated.') : t('تم تفعيل الصنف.', 'Item activated.'));
       await refreshItems();
     } catch (error) {
-      setErrorMsg(error.message || 'تعذر تغيير حالة الصنف.');
+      setErrorMsg(error.message || t('تعذر تغيير حالة الصنف.', 'Unable to change the item status.'));
     } finally {
       setSaving(false);
     }
   };
 
   const deleteItem = async (item) => {
-    if (!window.confirm(`هل تريد حذف "${item.name_ar}" نهائياً؟`)) return;
+    if (!window.confirm(t(`هل تريد حذف "${item.name_ar}" نهائياً؟`, `Permanently delete "${item.name_ar}"?`))) return;
 
     setSaving(true);
     setErrorMsg('');
@@ -187,10 +193,10 @@ export default function ItemsManager({ orgId }) {
         .eq('org_id', orgId);
 
       if (error) throw error;
-      setSuccessMsg('تم حذف الصنف.');
+      setSuccessMsg(t('تم حذف الصنف.', 'Item deleted.'));
       await refreshItems();
     } catch (error) {
-      setErrorMsg(error.message || 'تعذر حذف الصنف.');
+      setErrorMsg(error.message || t('تعذر حذف الصنف.', 'Unable to delete the item.'));
     } finally {
       setSaving(false);
     }
@@ -200,7 +206,7 @@ export default function ItemsManager({ orgId }) {
     <>
       <div>
         <label htmlFor={`${prefix}-name`} className="mb-1.5 block text-xs font-bold text-slate-700">
-          اسم الصنف أو الخدمة
+          {t('اسم الصنف أو الخدمة', 'Product or Service Name')}
         </label>
         <input
           id={`${prefix}-name`}
@@ -213,7 +219,7 @@ export default function ItemsManager({ orgId }) {
       </div>
       <div>
         <label htmlFor={`${prefix}-price`} className="mb-1.5 block text-xs font-bold text-slate-700">
-          سعر البيع شامل الضريبة بحسب النسبة (ر.س)
+          {t('سعر البيع شامل الضريبة بحسب النسبة (ر.س)', 'Tax-inclusive Sale Price (SAR)')}
         </label>
         <input
           id={`${prefix}-price`}
@@ -228,7 +234,7 @@ export default function ItemsManager({ orgId }) {
       </div>
       <div>
         <label htmlFor={`${prefix}-tax-rate`} className="mb-1.5 block text-xs font-bold text-slate-700">
-          نسبة الضريبة (%)
+          {t('نسبة الضريبة (%)', 'Tax Rate (%)')}
         </label>
         <input
           id={`${prefix}-tax-rate`}
@@ -244,7 +250,7 @@ export default function ItemsManager({ orgId }) {
       </div>
       <div>
         <label htmlFor={`${prefix}-item-type`} className="mb-1.5 block text-xs font-bold text-slate-700">
-          نوع الصنف
+          {t('نوع الصنف', 'Item Type')}
         </label>
         <select
           id={`${prefix}-item-type`}
@@ -252,20 +258,20 @@ export default function ItemsManager({ orgId }) {
           onChange={(event) => setValues((current) => ({ ...current, item_type: event.target.value }))}
           className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#15803D] focus:ring-2 focus:ring-green-100"
         >
-          <option value="service">خدمة</option>
-          <option value="product">منتج</option>
+          <option value="service">{t('خدمة', 'Service')}</option>
+          <option value="product">{t('منتج', 'Product')}</option>
         </select>
       </div>
     </>
   );
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5" dir={dir}>
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <div className="mb-5">
-          <h2 className="text-lg font-bold text-slate-900">إضافة منتج أو خدمة</h2>
+          <h2 className="text-lg font-bold text-slate-900">{t('إضافة منتج أو خدمة', 'Add a Product or Service')}</h2>
           <p className="mt-1 text-xs text-slate-500">
-            تُحفظ الأصناف للمنشأة الحالية فقط، وتظهر الأصناف المفعّلة في شاشة نقطة البيع.
+            {t('تُحفظ الأصناف للمنشأة الحالية فقط، وتظهر الأصناف المفعّلة في شاشة نقطة البيع.', 'Items are saved for the current organization only. Active items appear in the point-of-sale screen.')}
           </p>
         </div>
 
@@ -277,7 +283,7 @@ export default function ItemsManager({ orgId }) {
             className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-[#15803D] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-green-800 disabled:cursor-wait disabled:opacity-60"
           >
             <Plus className="h-4 w-4" />
-            إضافة
+            {t('إضافة', 'Add')}
           </button>
         </form>
 
@@ -296,29 +302,29 @@ export default function ItemsManager({ orgId }) {
 
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="border-b border-slate-100 p-5">
-          <h2 className="font-bold text-slate-900">أصناف المنشأة</h2>
+          <h2 className="font-bold text-slate-900">{t('أصناف المنشأة', 'Organization Items')}</h2>
         </div>
 
         {loading ? (
           <div className="flex items-center justify-center gap-2 p-12 text-sm text-slate-500">
             <Loader2 className="h-5 w-5 animate-spin text-[#15803D]" />
-            جاري تحميل المنتجات والخدمات...
+            {t('جاري تحميل المنتجات والخدمات...', 'Loading products and services...')}
           </div>
         ) : errorMsg ? null : items.length === 0 ? (
           <div className="p-12 text-center text-sm text-slate-400">
-            لا توجد منتجات أو خدمات بعد. أضف أول صنف من النموذج أعلاه.
+            {t('لا توجد منتجات أو خدمات بعد. أضف أول صنف من النموذج أعلاه.', 'No products or services yet. Add the first item using the form above.')}
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-right text-sm">
+            <table className="w-full text-start text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
                 <tr>
-                  <th className="px-5 py-3.5">الاسم</th>
-                  <th className="px-5 py-3.5">سعر البيع</th>
-                  <th className="px-5 py-3.5">نسبة الضريبة</th>
-                  <th className="px-5 py-3.5">النوع</th>
-                  <th className="px-5 py-3.5">الحالة</th>
-                  <th className="px-5 py-3.5">الإجراءات</th>
+                  <th className="px-5 py-3.5">{t('الاسم', 'Name')}</th>
+                  <th className="px-5 py-3.5">{t('سعر البيع', 'Sale Price')}</th>
+                  <th className="px-5 py-3.5">{t('نسبة الضريبة', 'Tax Rate')}</th>
+                  <th className="px-5 py-3.5">{t('النوع', 'Type')}</th>
+                  <th className="px-5 py-3.5">{t('الحالة', 'Status')}</th>
+                  <th className="px-5 py-3.5">{t('الإجراءات', 'Actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -337,7 +343,7 @@ export default function ItemsManager({ orgId }) {
                             className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-[#15803D] px-3 py-2 text-xs font-bold text-white disabled:opacity-60"
                           >
                             <Save className="h-4 w-4" />
-                            حفظ
+                            {t('حفظ', 'Save')}
                           </button>
                           <button
                             type="button"
@@ -345,19 +351,19 @@ export default function ItemsManager({ orgId }) {
                             className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600"
                           >
                             <X className="h-4 w-4" />
-                            إلغاء
+                            {t('إلغاء', 'Cancel')}
                           </button>
                         </form>
                       </td>
                     ) : (
                       <>
                         <td className="px-5 py-3.5 font-semibold text-slate-800">{item.name_ar}</td>
-                        <td className="px-5 py-3.5 font-mono">{formatPrice(item.sale_price)} ر.س</td>
+                        <td className="px-5 py-3.5 font-mono">{formatPrice(item.sale_price)} {t('ر.س', 'SAR')}</td>
                         <td className="px-5 py-3.5 text-xs">
                           {Number(item.tax_rate ?? 15)}%
                         </td>
                         <td className="px-5 py-3.5 text-xs">
-                          {item.item_type === 'product' ? 'منتج' : 'خدمة'}
+                          {item.item_type === 'product' ? t('منتج', 'Product') : t('خدمة', 'Service')}
                         </td>
                         <td className="px-5 py-3.5">
                           <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
@@ -365,7 +371,7 @@ export default function ItemsManager({ orgId }) {
                               ? 'bg-green-50 text-green-700'
                               : 'bg-slate-100 text-slate-500'
                           }`}>
-                            {item.is_active ? 'مفعّل' : 'معطّل'}
+                            {item.is_active ? t('مفعّل', 'Active') : t('معطّل', 'Inactive')}
                           </span>
                         </td>
                         <td className="px-5 py-3.5">
@@ -377,7 +383,7 @@ export default function ItemsManager({ orgId }) {
                               className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                             >
                               <Pencil className="h-3.5 w-3.5" />
-                              تعديل
+                              {t('تعديل', 'Edit')}
                             </button>
                             <button
                               type="button"
@@ -385,7 +391,7 @@ export default function ItemsManager({ orgId }) {
                               onClick={() => toggleItemStatus(item)}
                               className="rounded-lg border border-amber-200 px-2.5 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-50 disabled:opacity-50"
                             >
-                              {item.is_active ? 'تعطيل' : 'تفعيل'}
+                              {item.is_active ? t('تعطيل', 'Deactivate') : t('تفعيل', 'Activate')}
                             </button>
                             <button
                               type="button"
@@ -394,7 +400,7 @@ export default function ItemsManager({ orgId }) {
                               className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
-                              حذف
+                              {t('حذف', 'Delete')}
                             </button>
                           </div>
                         </td>

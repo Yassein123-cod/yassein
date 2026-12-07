@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, X, Trash2, Loader2 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { useLanguage } from '../i18n/LanguageContext';
 import {
   createManualJournalEntry,
   updateManualJournalEntry
@@ -19,11 +20,15 @@ function toCents(value) {
   return Number.isFinite(amount) && amount >= 0 ? Math.round(amount * 100) : 0;
 }
 
-function formatCurrency(cents) {
-  return (cents / 100).toFixed(2);
+function formatCurrency(cents, language) {
+  return (cents / 100).toLocaleString(language === 'ar' ? 'ar-SA' : 'en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  });
 }
 
 export default function ManualJournalEntryModal({ org, initialEntry, onClose, onCreated }) {
+  const { language, t } = useLanguage();
   const [accounts, setAccounts] = useState([]);
   const [branches, setBranches] = useState([]);
   const [entryDate, setEntryDate] = useState(initialEntry?.entryDate || '');
@@ -60,7 +65,7 @@ export default function ManualJournalEntryModal({ org, initialEntry, onClose, on
         setBranchId((current) => current || loadedBranches[0]?.id || '');
       })
       .catch((error) => {
-        if (active) setErrorMsg(error.message || 'تعذر تحميل الحسابات والفروع.');
+        if (active) setErrorMsg(error.message || t('تعذر تحميل الحسابات والفروع.', 'Unable to load accounts and branches.'));
       })
       .finally(() => {
         if (active) setLoadingOptions(false);
@@ -69,7 +74,7 @@ export default function ManualJournalEntryModal({ org, initialEntry, onClose, on
     return () => {
       active = false;
     };
-  }, [org.id]);
+  }, [org.id, t]);
 
   const totals = useMemo(() => {
     return lines.reduce(
@@ -116,29 +121,33 @@ export default function ManualJournalEntryModal({ org, initialEntry, onClose, on
       }
       await onCreated();
     } catch (error) {
-      setErrorMsg(error.message || 'تعذر حفظ القيد اليومي.');
+      setErrorMsg(error.message || t('تعذر حفظ القيد اليومي.', 'Unable to save journal entry.'));
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4" role="presentation">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4" role="presentation" dir={language === 'ar' ? 'rtl' : 'ltr'}>
       <section
         role="dialog"
         aria-modal="true"
         aria-labelledby="manual-entry-title"
-        dir="rtl"
+        dir={language === 'ar' ? 'rtl' : 'ltr'}
         className="max-h-[92vh] w-full max-w-5xl overflow-y-auto rounded-2xl bg-white shadow-2xl"
       >
         <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
           <div>
             <h2 id="manual-entry-title" className="text-lg font-extrabold text-[#0B2545]">
-              {isEditing ? 'تعديل القيد اليومي' : initialEntry?.entryNumber ? 'نسخ قيد يومي' : 'إضافة قيد يومي يدوي'}
+              {isEditing
+                ? t('تعديل القيد اليومي', 'Edit journal entry')
+                : initialEntry?.entryNumber
+                  ? t('نسخ قيد يومي', 'Duplicate journal entry')
+                  : t('إضافة قيد يومي يدوي', 'Add manual journal entry')}
             </h2>
-            <p className="mt-1 text-xs text-slate-500">لن يُرحّل القيد إلا بعد توازن المدين والدائن.</p>
+            <p className="mt-1 text-xs text-slate-500">{t('لن يُرحّل القيد إلا بعد توازن المدين والدائن.', 'The entry can only be posted when debits and credits balance.')}</p>
           </div>
-          <button type="button" onClick={onClose} aria-label="إغلاق" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100">
+          <button type="button" onClick={onClose} aria-label={t('إغلاق', 'Close')} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100">
             <X className="h-5 w-5" />
           </button>
         </div>
@@ -153,18 +162,18 @@ export default function ManualJournalEntryModal({ org, initialEntry, onClose, on
           {loadingOptions ? (
             <div className="flex items-center justify-center gap-2 py-10 text-sm text-slate-500">
               <Loader2 className="h-5 w-5 animate-spin" />
-              جاري تحميل الحسابات والفروع...
+              {t('جاري تحميل الحسابات والفروع...', 'Loading accounts and branches...')}
             </div>
           ) : (
             <>
               {(accounts.length === 0 || branches.length === 0) && (
                 <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-                  يلزم إعداد دليل حسابات وفرع للمنشأة قبل إنشاء قيد يدوي.
+                  {t('يلزم إعداد دليل حسابات وفرع للمنشأة قبل إنشاء قيد يدوي.', 'Set up an account chart and a branch for the organization before creating a manual entry.')}
                 </p>
               )}
               <div className="grid gap-4 md:grid-cols-3">
                 <label className="space-y-1.5 text-sm font-semibold text-slate-700">
-                  تاريخ القيد
+                  {t('تاريخ القيد', 'Entry date')}
                   <input
                     type="date"
                     required
@@ -174,30 +183,30 @@ export default function ManualJournalEntryModal({ org, initialEntry, onClose, on
                   />
                 </label>
                 <label className="space-y-1.5 text-sm font-semibold text-slate-700">
-                  الفرع
+                  {t('الفرع', 'Branch')}
                   <select
                     required
                     value={branchId}
                     onChange={(event) => setBranchId(event.target.value)}
                     className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 font-normal outline-none focus:border-[#15803D]"
                   >
-                    <option value="">اختر الفرع</option>
+                    <option value="">{t('اختر الفرع', 'Select branch')}</option>
                     {branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
                   </select>
                 </label>
                 <label className="space-y-1.5 text-sm font-semibold text-slate-700 md:col-span-1">
-                  بيان القيد
+                  {t('بيان القيد', 'Entry description')}
                   <input
                     required
                     value={description}
                     onChange={(event) => setDescription(event.target.value)}
-                    placeholder="مثال: تسوية مصروفات شهرية"
+                    placeholder={t('مثال: تسوية مصروفات شهرية', 'e.g. Monthly expense adjustment')}
                     className="w-full rounded-xl border border-slate-300 px-3 py-2.5 font-normal outline-none focus:border-[#15803D]"
                   />
                 </label>
                 {initialEntry?.entryNumber && (
                   <label className="space-y-1.5 text-sm font-semibold text-slate-700">
-                    الرقم المرجعي الجديد
+                    {t('الرقم المرجعي الجديد', 'New reference number')}
                     <input
                       readOnly
                       value={initialEntry.entryNumber}
@@ -211,10 +220,10 @@ export default function ManualJournalEntryModal({ org, initialEntry, onClose, on
                 <table className="w-full min-w-[980px] text-right text-sm">
                   <thead className="bg-slate-50 text-xs text-slate-600">
                     <tr>
-                      <th className="px-3 py-3">الحساب</th>
-                      <th className="px-3 py-3">البيان</th>
-                      <th className="px-3 py-3">مدين (ر.س)</th>
-                      <th className="px-3 py-3">دائن (ر.س)</th>
+                      <th className="px-3 py-3">{t('الحساب', 'Account')}</th>
+                      <th className="px-3 py-3">{t('البيان', 'Description')}</th>
+                      <th className="px-3 py-3">{t('مدين (ر.س)', 'Debit (SAR)')}</th>
+                      <th className="px-3 py-3">{t('دائن (ر.س)', 'Credit (SAR)')}</th>
                       <th className="w-14 px-3 py-3"></th>
                     </tr>
                   </thead>
@@ -228,7 +237,7 @@ export default function ManualJournalEntryModal({ org, initialEntry, onClose, on
                             onChange={(event) => updateLine(line.id, 'accountId', event.target.value)}
                             className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 outline-none focus:border-[#15803D]"
                           >
-                            <option value="">اختر الحساب</option>
+                            <option value="">{t('اختر الحساب', 'Select account')}</option>
                             {accounts.map((account) => (
                               <option key={account.id} value={account.id}>
                                 {account.code ? `${account.code} - ` : ''}{account.name_ar}
@@ -241,7 +250,7 @@ export default function ManualJournalEntryModal({ org, initialEntry, onClose, on
                             value={line.memo}
                             onChange={(event) => updateLine(line.id, 'memo', event.target.value)}
                             className="w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:border-[#15803D]"
-                            placeholder="بيان السطر"
+                            placeholder={t('بيان السطر', 'Line description')}
                           />
                         </td>
                         <td className="p-2">
@@ -252,7 +261,7 @@ export default function ManualJournalEntryModal({ org, initialEntry, onClose, on
                             value={line.debit}
                             onChange={(event) => updateLine(line.id, 'debit', event.target.value)}
                             className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono outline-none focus:border-[#15803D]"
-                            placeholder="0.00"
+                            placeholder={formatCurrency(0, language)}
                           />
                         </td>
                         <td className="p-2">
@@ -263,13 +272,13 @@ export default function ManualJournalEntryModal({ org, initialEntry, onClose, on
                             value={line.credit}
                             onChange={(event) => updateLine(line.id, 'credit', event.target.value)}
                             className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono outline-none focus:border-[#15803D]"
-                            placeholder="0.00"
+                            placeholder={formatCurrency(0, language)}
                           />
                         </td>
                         <td className="p-2 text-center">
                           <button
                             type="button"
-                            aria-label="حذف السطر"
+                            aria-label={t('حذف السطر', 'Delete line')}
                             disabled={lines.length <= 2}
                             onClick={() => setLines((current) => current.filter((entryLine) => entryLine.id !== line.id))}
                             className="rounded-lg p-2 text-rose-600 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-30"
@@ -282,9 +291,9 @@ export default function ManualJournalEntryModal({ org, initialEntry, onClose, on
                   </tbody>
                   <tfoot className="bg-slate-50 font-bold">
                     <tr>
-                      <td colSpan="2" className="px-3 py-3 text-left">الإجمالي</td>
-                      <td className="px-3 py-3 font-mono text-[#0B2545]">{formatCurrency(totals.debit)}</td>
-                      <td className="px-3 py-3 font-mono text-[#0B2545]">{formatCurrency(totals.credit)}</td>
+                      <td colSpan="2" className="px-3 py-3 text-left">{t('الإجمالي', 'Total')}</td>
+                      <td className="px-3 py-3 font-mono text-[#0B2545]">{formatCurrency(totals.debit, language)}</td>
+                      <td className="px-3 py-3 font-mono text-[#0B2545]">{formatCurrency(totals.credit, language)}</td>
                       <td></td>
                     </tr>
                   </tfoot>
@@ -298,12 +307,12 @@ export default function ManualJournalEntryModal({ org, initialEntry, onClose, on
                   className="inline-flex items-center gap-2 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50"
                 >
                   <Plus className="h-4 w-4" />
-                  إضافة سطر
+                  {t('إضافة سطر', 'Add line')}
                 </button>
                 <p className={`text-sm font-bold ${balanced ? 'text-emerald-700' : 'text-amber-700'}`} role="status">
                   {balanced
-                    ? 'القيد متوازن وجاهز للترحيل'
-                    : `فرق القيد: ${formatCurrency(Math.abs(totals.debit - totals.credit))} ر.س`}
+                    ? t('القيد متوازن وجاهز للترحيل', 'Entry is balanced and ready to post')
+                    : `${t('فرق القيد:', 'Difference:')} ${formatCurrency(Math.abs(totals.debit - totals.credit), language)} ${t('ر.س', 'SAR')}`}
                 </p>
               </div>
             </>
@@ -311,7 +320,7 @@ export default function ManualJournalEntryModal({ org, initialEntry, onClose, on
 
           <div className="flex justify-end gap-3 border-t border-slate-100 pt-4">
             <button type="button" onClick={onClose} className="rounded-xl border border-slate-300 px-5 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50">
-              إلغاء
+              {t('إلغاء', 'Cancel')}
             </button>
             <button
               type="submit"
@@ -319,7 +328,7 @@ export default function ManualJournalEntryModal({ org, initialEntry, onClose, on
               className="inline-flex items-center gap-2 rounded-xl bg-[#15803D] px-5 py-2.5 text-sm font-bold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-              {isEditing ? 'حفظ التعديلات' : 'ترحيل القيد'}
+              {isEditing ? t('حفظ التعديلات', 'Save changes') : t('ترحيل القيد', 'Post entry')}
             </button>
           </div>
         </form>

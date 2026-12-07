@@ -10,12 +10,32 @@ import {
   ArrowDownLeft
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { useLanguage } from '../i18n/LanguageContext';
 
 const ALL_ACCOUNTS = 'ALL';
 const toCents = (value) => Math.round(Number(value || 0) * 100);
 const fromCents = (value) => value / 100;
 
+function formatNumber(value, language) {
+  return Number(value || 0).toLocaleString(language === 'ar' ? 'ar-SA' : 'en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  });
+}
+
+function formatDate(value, language) {
+  if (!value) return '—';
+  const date = new Date(`${value}T00:00:00`);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat(language === 'ar' ? 'ar-SA' : 'en-US', {
+    dateStyle: 'medium',
+    calendar: 'gregory',
+    numberingSystem: 'latn'
+  }).format(date);
+}
+
 export default function AccountStatement({ org, onPrintReport }) {
+  const { language, t } = useLanguage();
   const [accounts, setAccounts] = useState([]);
   const [selectedAccountId, setSelectedAccountId] = useState('');
   const [dateFrom, setDateFrom] = useState('');
@@ -37,7 +57,7 @@ export default function AccountStatement({ org, onPrintReport }) {
         .order('code', { ascending: true });
 
       if (error) {
-        setAccountsError(error.message || 'تعذر تحميل حسابات المنشأة.');
+        setAccountsError(error.message || t('تعذر تحميل حسابات المنشأة.', 'Unable to load organization accounts.'));
         setAccounts([]);
         setSelectedAccountId('');
       } else {
@@ -55,7 +75,7 @@ export default function AccountStatement({ org, onPrintReport }) {
       setLoadingAccounts(false);
     }
     loadAccounts();
-  }, [org.id]);
+  }, [org.id, t]);
 
   // 2. جلب حركات الحساب المحدد أو جميع حركات المنشأة وحساب الأرصدة
   const fetchStatement = useCallback(async () => {
@@ -109,7 +129,7 @@ export default function AccountStatement({ org, onPrintReport }) {
             entryNumber: entry.entry_number,
             entryDate: entry.entry_date,
             createdAt: entry.created_at,
-            branchName: branchesMap.get(entry.branch_id) || 'الفرع الرئيسي',
+            branchName: branchesMap.get(entry.branch_id) || t('الفرع الرئيسي', 'Main branch'),
             memo: line.memo || entry.description,
             debitCents: toCents(line.debit),
             creditCents: toCents(line.credit)
@@ -184,7 +204,7 @@ export default function AccountStatement({ org, onPrintReport }) {
         account: selectedAcc,
         isAllAccounts,
         accountLabel: isAllAccounts
-          ? 'جميع الحسابات'
+          ? t('جميع الحسابات', 'All accounts')
           : `${selectedAcc?.code || ''} - ${selectedAcc?.name_ar || ''}`,
         openingBalance: isAllAccounts ? null : fromCents(openingBalanceCents),
         closingBalance: isAllAccounts ? null : fromCents(runningBalanceCents),
@@ -195,11 +215,11 @@ export default function AccountStatement({ org, onPrintReport }) {
       });
     } catch (error) {
       setTransactions(null);
-      setLedgerError(error.message || 'تعذر تحميل كشف الحساب.');
+      setLedgerError(error.message || t('تعذر تحميل كشف الحساب.', 'Unable to load account statement.'));
     } finally {
       setLoadingLedger(false);
     }
-  }, [selectedAccountId, accounts, org.id, dateFrom, dateTo]);
+  }, [selectedAccountId, accounts, org.id, dateFrom, dateTo, t]);
 
   useEffect(() => {
     if (accounts.length > 0 && selectedAccountId) {
@@ -216,14 +236,14 @@ export default function AccountStatement({ org, onPrintReport }) {
     const escapeCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
 
     const headers = [
-      ...(transactions.isAllAccounts ? ['رقم الحساب', 'اسم الحساب'] : []),
-      'التاريخ',
-      'رقم القيد',
-      'الفرع',
-      'البيان التفصيلي',
-      'مدين (ر.س)',
-      'دائن (ر.س)',
-      'الرصيد التراكمي (ر.س)'
+      ...(transactions.isAllAccounts ? [t('رقم الحساب', 'Account code'), t('اسم الحساب', 'Account name')] : []),
+      t('التاريخ', 'Date'),
+      t('رقم القيد', 'Entry number'),
+      t('الفرع', 'Branch'),
+      t('البيان التفصيلي', 'Description'),
+      t('مدين (ر.س)', 'Debit (SAR)'),
+      t('دائن (ر.س)', 'Credit (SAR)'),
+      t('الرصيد التراكمي (ر.س)', 'Running balance (SAR)')
     ];
 
     const openingRow = transactions.isAllAccounts
@@ -232,7 +252,7 @@ export default function AccountStatement({ org, onPrintReport }) {
           dateFrom || '-',
           '-',
           '-',
-          'الرصيد الافتتاحي للفترة',
+          t('الرصيد الافتتاحي للفترة', 'Opening balance'),
           '0.00',
           '0.00',
           transactions.openingBalance.toFixed(2)
@@ -254,7 +274,7 @@ export default function AccountStatement({ org, onPrintReport }) {
       dateTo || new Date().toISOString().split('T')[0],
       '-',
       '-',
-      transactions.isAllAccounts ? 'إجمالي الحركات وصافي الحركة' : 'الإجمالي والرصيد الختامي',
+      transactions.isAllAccounts ? t('إجمالي الحركات وصافي الحركة', 'Total transactions and net movement') : t('الإجمالي والرصيد الختامي', 'Total and closing balance'),
       transactions.totalDebit.toFixed(2),
       transactions.totalCredit.toFixed(2),
       transactions.isAllAccounts
@@ -263,7 +283,7 @@ export default function AccountStatement({ org, onPrintReport }) {
     ];
 
     const csvContent = [
-      [`كشف حساب: ${transactions.accountLabel}`, `المنشأة: ${org.name}`]
+      [`${t('كشف حساب:', 'Account statement:')} ${transactions.accountLabel}`, `${t('المنشأة:', 'Organization:')} ${org.name}`]
         .map(escapeCsv)
         .join(','),
       [],
@@ -282,7 +302,7 @@ export default function AccountStatement({ org, onPrintReport }) {
     link.href = url;
     link.setAttribute(
       'download',
-      `كشف_حساب_${transactions.account?.code || 'جميع_الحسابات'}_${new Date().toISOString().split('T')[0]}.csv`
+      `${t('كشف_حساب', 'account_statement')}_${transactions.account?.code || t('جميع_الحسابات', 'all_accounts')}_${new Date().toISOString().split('T')[0]}.csv`
     );
     document.body.appendChild(link);
     link.click();
@@ -291,16 +311,16 @@ export default function AccountStatement({ org, onPrintReport }) {
   };
 
   return (
-    <div className="account-statement-screen space-y-6">
+    <div className="account-statement-screen space-y-6" dir={language === 'ar' ? 'rtl' : 'ltr'}>
       {/* الترويسة وأدوات الفلترة */}
       <div className="account-statement-controls bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="text-lg font-bold text-slate-800">
-              دفتر الأستاذ العام وكشف الحساب التفصيلي
+              {t('دفتر الأستاذ العام وكشف الحساب التفصيلي', 'General ledger and detailed account statement')}
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              تتبع حركة كل صندوق وحساب مالي بالرصيد التراكمي المتحرك
+              {t('تتبع حركة كل صندوق وحساب مالي بالرصيد التراكمي المتحرك', 'Track each cash and financial account with a running balance')}
             </p>
           </div>
 
@@ -312,7 +332,7 @@ export default function AccountStatement({ org, onPrintReport }) {
               className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white text-xs font-bold rounded-xl transition cursor-pointer"
             >
               <Download className="w-4 h-4" />
-              <span>تصدير Excel (CSV)</span>
+              <span>{t('تصدير Excel (CSV)', 'Export Excel (CSV)')}</span>
             </button>
 
             <button
@@ -321,7 +341,7 @@ export default function AccountStatement({ org, onPrintReport }) {
               className="inline-flex items-center gap-2 px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition cursor-pointer"
             >
               <Printer className="w-4 h-4" />
-              <span>طباعة كشف الحساب</span>
+              <span>{t('طباعة كشف الحساب', 'Print account statement')}</span>
             </button>
           </div>
         </div>
@@ -330,10 +350,10 @@ export default function AccountStatement({ org, onPrintReport }) {
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4 pt-3 border-t border-slate-100">
           <div className="md:col-span-2">
             <label className="block text-xs font-bold text-slate-700 mb-1.5">
-              اختر الحساب أو الصندوق
+              {t('اختر الحساب أو الصندوق', 'Select account or cash fund')}
             </label>
             {loadingAccounts ? (
-              <div className="text-xs text-slate-400 py-2">جاري تحميل الحسابات...</div>
+              <div className="text-xs text-slate-400 py-2">{t('جاري تحميل الحسابات...', 'Loading accounts...')}</div>
             ) : accountsError ? (
               <p role="alert" className="py-2 text-xs text-rose-700">{accountsError}</p>
             ) : (
@@ -342,7 +362,7 @@ export default function AccountStatement({ org, onPrintReport }) {
                 onChange={(e) => setSelectedAccountId(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white font-semibold text-slate-800 focus:ring-2 focus:ring-indigo-500 outline-none"
               >
-                <option value={ALL_ACCOUNTS}>الكل (جميع الحسابات)</option>
+                <option value={ALL_ACCOUNTS}>{t('الكل (جميع الحسابات)', 'All accounts')}</option>
                 {accounts
                   .filter((account) => String(account.code || '').length > 1)
                   .map((acc) => (
@@ -356,7 +376,7 @@ export default function AccountStatement({ org, onPrintReport }) {
 
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1.5">
-              من تاريخ
+              {t('من تاريخ', 'From date')}
             </label>
             <input
               type="date"
@@ -368,7 +388,7 @@ export default function AccountStatement({ org, onPrintReport }) {
 
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1.5">
-              إلى تاريخ
+              {t('إلى تاريخ', 'To date')}
             </label>
             <input
               type="date"
@@ -383,47 +403,47 @@ export default function AccountStatement({ org, onPrintReport }) {
       <section className="account-statement-print-area space-y-6">
         <ReportPrintHeader
           org={org}
-          title="كشف دفتر الأستاذ العام"
-          period={`${dateFrom || 'من بداية السجل'} — ${dateTo || 'حتى تاريخه'}`}
-          branch="جميع الفروع"
-          detail={`الحساب: ${transactions?.accountLabel || 'جميع الحسابات'}`}
+          title={t('كشف دفتر الأستاذ العام', 'General ledger statement')}
+          period={`${dateFrom ? formatDate(dateFrom, language) : t('من بداية السجل', 'From beginning')} — ${dateTo ? formatDate(dateTo, language) : t('حتى تاريخه', 'To date')}`}
+          branch={t('جميع الفروع', 'All branches')}
+          detail={`${t('الحساب:', 'Account:')} ${transactions?.accountLabel || t('جميع الحسابات', 'All accounts')}`}
         />
 
       {/* ملخص أرصدة الحساب المختار */}
       {transactions?.account && !loadingLedger && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm">
-            <div className="text-xs font-semibold text-slate-500 mb-1">الرصيد الافتتاحي للفترة</div>
+            <div className="text-xs font-semibold text-slate-500 mb-1">{t('الرصيد الافتتاحي للفترة', 'Opening balance')}</div>
             <div className="text-xl font-extrabold font-mono text-slate-800">
-              {transactions.openingBalance.toFixed(2)} <span className="text-xs font-sans">ر.س</span>
+              {formatNumber(transactions.openingBalance, language)} <span className="text-xs font-sans">{t('ر.س', 'SAR')}</span>
             </div>
           </div>
 
           <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm">
             <div className="flex items-center justify-between text-xs font-semibold text-slate-500 mb-1">
-              <span>إجمالي الحركات المدينة</span>
+              <span>{t('إجمالي الحركات المدينة', 'Total debits')}</span>
               <ArrowDownLeft className="w-4 h-4 text-emerald-600" />
             </div>
             <div className="text-xl font-extrabold font-mono text-emerald-700">
-              {transactions.totalDebit.toFixed(2)} <span className="text-xs font-sans">ر.س</span>
+              {formatNumber(transactions.totalDebit, language)} <span className="text-xs font-sans">{t('ر.س', 'SAR')}</span>
             </div>
           </div>
 
           <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm">
             <div className="flex items-center justify-between text-xs font-semibold text-slate-500 mb-1">
-              <span>إجمالي الحركات الدائنة</span>
+              <span>{t('إجمالي الحركات الدائنة', 'Total credits')}</span>
               <ArrowUpRight className="w-4 h-4 text-rose-600" />
             </div>
             <div className="text-xl font-extrabold font-mono text-rose-700">
-              {transactions.totalCredit.toFixed(2)} <span className="text-xs font-sans">ر.س</span>
+              {formatNumber(transactions.totalCredit, language)} <span className="text-xs font-sans">{t('ر.س', 'SAR')}</span>
             </div>
           </div>
 
           <div className="bg-indigo-600 rounded-2xl p-5 text-white shadow-sm">
-            <div className="text-xs font-semibold text-indigo-100 mb-1">الرصيد الختامي الحالي</div>
+            <div className="text-xs font-semibold text-indigo-100 mb-1">{t('الرصيد الختامي الحالي', 'Current closing balance')}</div>
             <div className="text-xl font-extrabold font-mono">
-              {transactions.closingBalance.toFixed(2)}{' '}
-              <span className="text-xs font-sans text-indigo-200">ر.س</span>
+              {formatNumber(transactions.closingBalance, language)}{' '}
+              <span className="text-xs font-sans text-indigo-200">{t('ر.س', 'SAR')}</span>
             </div>
           </div>
         </div>
@@ -432,29 +452,29 @@ export default function AccountStatement({ org, onPrintReport }) {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm">
             <div className="flex items-center justify-between text-xs font-semibold text-slate-500 mb-1">
-              <span>إجمالي الحركات المدينة</span>
+              <span>{t('إجمالي الحركات المدينة', 'Total debits')}</span>
               <ArrowDownLeft className="w-4 h-4 text-emerald-600" />
             </div>
             <div className="text-xl font-extrabold font-mono text-emerald-700">
-              {transactions.totalDebit.toFixed(2)} <span className="text-xs font-sans">ر.س</span>
+              {formatNumber(transactions.totalDebit, language)} <span className="text-xs font-sans">{t('ر.س', 'SAR')}</span>
             </div>
           </div>
           <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm">
             <div className="flex items-center justify-between text-xs font-semibold text-slate-500 mb-1">
-              <span>إجمالي الحركات الدائنة</span>
+              <span>{t('إجمالي الحركات الدائنة', 'Total credits')}</span>
               <ArrowUpRight className="w-4 h-4 text-rose-600" />
             </div>
             <div className="text-xl font-extrabold font-mono text-rose-700">
-              {transactions.totalCredit.toFixed(2)} <span className="text-xs font-sans">ر.س</span>
+              {formatNumber(transactions.totalCredit, language)} <span className="text-xs font-sans">{t('ر.س', 'SAR')}</span>
             </div>
           </div>
           <div className="bg-indigo-600 rounded-2xl p-5 text-white shadow-sm">
             <div className="text-xs font-semibold text-indigo-100 mb-1">
-              صافي الحركة (مدين − دائن)
+              {t('صافي الحركة (مدين − دائن)', 'Net movement (debit − credit)')}
             </div>
             <div className="text-xl font-extrabold font-mono">
-              {transactions.netMovement.toFixed(2)}{' '}
-              <span className="text-xs font-sans text-indigo-200">ر.س</span>
+              {formatNumber(transactions.netMovement, language)}{' '}
+              <span className="text-xs font-sans text-indigo-200">{t('ر.س', 'SAR')}</span>
             </div>
           </div>
         </div>
@@ -466,14 +486,14 @@ export default function AccountStatement({ org, onPrintReport }) {
           <div className="flex items-center gap-2">
             <FileSpreadsheet className="w-5 h-5 text-indigo-600" />
             <h3 className="font-bold text-slate-800 text-sm">
-              سجل الحركات التفصيلي:{' '}
+              {t('سجل الحركات التفصيلي:', 'Detailed transaction history:')}{' '}
               <span className="text-indigo-700">
                 {transactions?.accountLabel || ''}
               </span>
             </h3>
           </div>
           <span className="text-xs text-slate-500 font-semibold">
-            عدد الحركات: {transactions?.rows?.length || 0}
+            {t('عدد الحركات:', 'Transactions:')} {transactions?.rows?.length || 0}
           </span>
         </div>
 
@@ -484,27 +504,27 @@ export default function AccountStatement({ org, onPrintReport }) {
         ) : loadingLedger ? (
           <div className="p-12 flex items-center justify-center text-slate-500 gap-2 text-sm">
             <Loader2 className="w-5 h-5 animate-spin text-indigo-600" />
-            <span>جاري استخراج كشف الحساب...</span>
+            <span>{t('جاري استخراج كشف الحساب...', 'Loading account statement...')}</span>
           </div>
         ) : !transactions?.rows || transactions.rows.length === 0 ? (
           <div className="p-12 text-center text-slate-400 text-sm flex flex-col items-center gap-2">
             <Search className="w-6 h-6 text-slate-300" />
-            <span>لا توجد حركات مسجلة على هذا الحساب في الفترة المحددة.</span>
+            <span>{t('لا توجد حركات مسجلة على هذا الحساب في الفترة المحددة.', 'No transactions found for this account in the selected period.')}</span>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-right text-sm">
               <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200 text-xs">
                 <tr>
-                  {transactions.isAllAccounts && <th className="py-3.5 px-5">الحساب</th>}
-                  <th className="py-3.5 px-5">التاريخ</th>
-                  <th className="py-3.5 px-5">رقم القيد</th>
-                  <th className="py-3.5 px-5">الفرع</th>
-                  <th className="py-3.5 px-5">البيان التفصيلي</th>
-                  <th className="py-3.5 px-5">مدين (+)</th>
-                  <th className="py-3.5 px-5">دائن (-)</th>
+                  {transactions.isAllAccounts && <th className="py-3.5 px-5">{t('الحساب', 'Account')}</th>}
+                  <th className="py-3.5 px-5">{t('التاريخ', 'Date')}</th>
+                  <th className="py-3.5 px-5">{t('رقم القيد', 'Entry number')}</th>
+                  <th className="py-3.5 px-5">{t('الفرع', 'Branch')}</th>
+                  <th className="py-3.5 px-5">{t('البيان التفصيلي', 'Description')}</th>
+                  <th className="py-3.5 px-5">{t('مدين (+)', 'Debit (+)')}</th>
+                  <th className="py-3.5 px-5">{t('دائن (-)', 'Credit (-)')}</th>
                   <th className="py-3.5 px-5">
-                    {transactions.isAllAccounts ? 'الرصيد التراكمي للحساب' : 'الرصيد التراكمي'}
+                    {transactions.isAllAccounts ? t('الرصيد التراكمي للحساب', 'Account running balance') : t('الرصيد التراكمي', 'Running balance')}
                   </th>
                 </tr>
               </thead>
@@ -517,7 +537,7 @@ export default function AccountStatement({ org, onPrintReport }) {
                       </td>
                     )}
                     <td className="py-3 px-5 font-mono text-xs text-slate-600">
-                      {row.entryDate}
+                      {formatDate(row.entryDate, language)}
                     </td>
                     <td className="py-3 px-5 font-mono text-xs font-bold text-indigo-700">
                       {row.entryNumber}
@@ -525,13 +545,13 @@ export default function AccountStatement({ org, onPrintReport }) {
                     <td className="py-3 px-5 text-xs text-slate-600">{row.branchName}</td>
                     <td className="py-3 px-5 text-slate-800">{row.memo}</td>
                     <td className="py-3 px-5 font-mono text-emerald-700 font-semibold">
-                      {row.debit > 0 ? row.debit.toFixed(2) : '0.00'}
+                      {formatNumber(row.debit > 0 ? row.debit : 0, language)}
                     </td>
                     <td className="py-3 px-5 font-mono text-rose-700 font-semibold">
-                      {row.credit > 0 ? row.credit.toFixed(2) : '0.00'}
+                      {formatNumber(row.credit > 0 ? row.credit : 0, language)}
                     </td>
                     <td className="py-3 px-5 font-mono font-extrabold text-slate-900 bg-slate-50/60">
-                      {row.runningBalance.toFixed(2)} ر.س
+                      {formatNumber(row.runningBalance, language)} {t('ر.س', 'SAR')}
                     </td>
                   </tr>
                 ))}

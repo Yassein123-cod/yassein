@@ -183,6 +183,12 @@
   border-bottom: 1px solid #64748b;
 }
 
+.journal-print-paper[dir='ltr'] .journal-print-table th,
+.journal-print-paper[dir='ltr'] .journal-print-table td,
+.journal-print-paper[dir='ltr'] .journal-print-description {
+  text-align: left;
+}
+
 @page journalEntry {
   size: A4 landscape;
   margin: 14mm;

@@ -1,17 +1,20 @@
 import React, { useState } from 'react';
 import { Building2, CheckCircle2, Save } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { useLanguage } from '../i18n/LanguageContext';
 
 const DEFAULT_ORGANIZATION_ADDRESS = 'المملكة العربية السعودية';
 
 export default function OrganizationSettings({ org, onOrganizationUpdated }) {
+  const { language, t } = useLanguage();
+  const dir = language === 'ar' ? 'rtl' : 'ltr';
   const [name, setName] = useState(org.name || '');
   const [vatNumber, setVatNumber] = useState(org.vat_number || '');
   const [commercialRegistration, setCommercialRegistration] = useState(
     org.commercial_registration_number || ''
   );
   const [nationalAddress, setNationalAddress] = useState(
-    org.national_address || DEFAULT_ORGANIZATION_ADDRESS
+    org.national_address || ''
   );
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -24,12 +27,12 @@ export default function OrganizationSettings({ org, onOrganizationUpdated }) {
 
     const normalizedVat = vatNumber.trim();
     if (normalizedVat && !/^\d{15}$/.test(normalizedVat)) {
-      setErrorMsg('يجب أن يتكون الرقم الضريبي من 15 رقماً بالضبط.');
+      setErrorMsg(t('يجب أن يتكون الرقم الضريبي من 15 رقماً بالضبط.', 'The VAT number must contain exactly 15 digits.'));
       return;
     }
 
     if (!name.trim()) {
-      setErrorMsg('اسم المنشأة مطلوب.');
+      setErrorMsg(t('اسم المنشأة مطلوب.', 'Organization name is required.'));
       return;
     }
 
@@ -51,23 +54,23 @@ export default function OrganizationSettings({ org, onOrganizationUpdated }) {
       onOrganizationUpdated(data);
       setSaved(true);
     } catch (error) {
-      setErrorMsg(error.message || 'تعذر حفظ بيانات المنشأة.');
+      setErrorMsg(error.message || t('تعذر حفظ بيانات المنشأة.', 'Unable to save organization details.'));
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <section className="mx-auto max-w-3xl space-y-5">
+    <section className="mx-auto max-w-3xl space-y-5" dir={dir}>
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <div className="mb-6 flex items-start gap-3">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#0B2545] text-white">
             <Building2 className="h-5 w-5" />
           </div>
           <div>
-            <h2 className="text-lg font-bold text-slate-900">إعدادات المنشأة والضريبة</h2>
+            <h2 className="text-lg font-bold text-slate-900">{t('إعدادات المنشأة والضريبة', 'Organization and Tax Settings')}</h2>
             <p className="mt-1 text-sm text-slate-500">
-              تُحفظ البيانات مباشرة في سجل المنشأة وتُستخدم في الفواتير ورمز QR.
+              {t('تُحفظ البيانات مباشرة في سجل المنشأة وتُستخدم في الفواتير ورمز QR.', 'These details are saved to the organization record and used on invoices and QR codes.')}
             </p>
           </div>
         </div>
@@ -80,14 +83,14 @@ export default function OrganizationSettings({ org, onOrganizationUpdated }) {
         {saved && (
           <div role="status" className="mb-5 flex items-center gap-2 rounded-xl border border-green-200 bg-green-50 p-3 text-sm font-semibold text-green-800">
             <CheckCircle2 className="h-4 w-4" />
-            تم حفظ بيانات المنشأة بنجاح.
+            {t('تم حفظ بيانات المنشأة بنجاح.', 'Organization details saved successfully.')}
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-5">
           <div>
             <label htmlFor="organization-name" className="mb-1.5 block text-sm font-semibold text-slate-700">
-              الاسم التجاري للمنشأة
+              {t('الاسم التجاري للمنشأة', 'Organization Trading Name')}
             </label>
             <input
               id="organization-name"
@@ -102,7 +105,7 @@ export default function OrganizationSettings({ org, onOrganizationUpdated }) {
           <div className="grid gap-5 md:grid-cols-2">
             <div>
               <label htmlFor="organization-vat" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                الرقم الضريبي (15 رقماً)
+                {t('الرقم الضريبي (15 رقماً)', 'VAT Number (15 digits)')}
               </label>
               <input
                 id="organization-vat"
@@ -120,7 +123,7 @@ export default function OrganizationSettings({ org, onOrganizationUpdated }) {
 
             <div>
               <label htmlFor="organization-cr" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                رقم السجل التجاري
+                {t('رقم السجل التجاري', 'Commercial Registration Number')}
               </label>
               <input
                 id="organization-cr"
@@ -134,18 +137,18 @@ export default function OrganizationSettings({ org, onOrganizationUpdated }) {
 
           <div>
             <label htmlFor="organization-address" className="mb-1.5 block text-sm font-semibold text-slate-700">
-              عنوان المنشأة / الفرع
+              {t('عنوان المنشأة / الفرع', 'Organization / Branch Address')}
             </label>
             <textarea
               id="organization-address"
               rows={3}
               value={nationalAddress}
               onChange={(event) => setNationalAddress(event.target.value)}
-              placeholder={DEFAULT_ORGANIZATION_ADDRESS}
+              placeholder={t(DEFAULT_ORGANIZATION_ADDRESS, 'Kingdom of Saudi Arabia')}
               className="w-full resize-y rounded-xl border border-slate-300 px-3.5 py-3 text-sm outline-none focus:border-[#15803D] focus:ring-2 focus:ring-green-100"
             />
             <p className="mt-1.5 text-xs text-slate-500">
-              أدخل العنوان التفصيلي للمنشأة أو الفرع؛ سيُحفظ العنوان الافتراضي إذا تُرك الحقل فارغاً.
+              {t('أدخل العنوان التفصيلي للمنشأة أو الفرع؛ سيُحفظ العنوان الافتراضي إذا تُرك الحقل فارغاً.', 'Enter the full organization or branch address. The default address is saved if this field is left empty.')}
             </p>
           </div>
 
@@ -156,7 +159,7 @@ export default function OrganizationSettings({ org, onOrganizationUpdated }) {
               className="inline-flex items-center gap-2 rounded-xl bg-[#15803D] px-5 py-3 text-sm font-bold text-white transition hover:bg-green-800 disabled:cursor-wait disabled:opacity-60"
             >
               <Save className="h-4 w-4" />
-              {saving ? 'جاري الحفظ...' : 'حفظ بيانات المنشأة'}
+              {saving ? t('جاري الحفظ...', 'Saving...') : t('حفظ بيانات المنشأة', 'Save Organization Details')}
             </button>
           </div>
         </form>

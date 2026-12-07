@@ -1,13 +1,17 @@
 import React, { useState } from 'react';
-import { Building2, Sparkles, ArrowLeft, Loader2, LogOut } from 'lucide-react';
+import { Building2, Sparkles, ArrowLeft, ArrowRight, Loader2, LogOut } from 'lucide-react';
 import { createWorkspaceTenant } from '../services/onboardingService';
 import { supabase } from '../lib/supabase';
+import { useLanguage } from '../i18n/LanguageContext';
+import LanguageToggle from './LanguageToggle';
 
 export default function OnboardingWizard({ authUser, onComplete }) {
+  const { language, t } = useLanguage();
+  const ContinueArrow = language === 'ar' ? ArrowLeft : ArrowRight;
   const [orgName, setOrgName] = useState('');
   const [businessType, setBusinessType] = useState('salon_spa');
   const [ownerName, setOwnerName] = useState(authUser?.user_metadata?.full_name || '');
-  const [city, setCity] = useState('الرياض');
+  const [city, setCity] = useState(() => t('الرياض', 'Riyadh'));
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -26,14 +30,17 @@ export default function OnboardingWizard({ authUser, onComplete }) {
       });
       onComplete(workspace);
     } catch (err) {
-      setErrorMsg(err.message || 'حدث خطأ أثناء تأسيس المنشأة');
+      setErrorMsg(err.message || t('حدث خطأ أثناء تأسيس المنشأة', 'An error occurred while setting up the business'));
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div dir="rtl" className="min-h-screen bg-slate-950 flex items-center justify-center p-6 font-sans">
+    <div dir={language === 'ar' ? 'rtl' : 'ltr'} className="relative min-h-screen bg-slate-950 flex items-center justify-center p-6 font-sans">
+      <div className="absolute top-5" style={{ insetInlineEnd: '1.25rem' }}>
+        <LanguageToggle className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 shadow-sm" />
+      </div>
       <div className="w-full max-w-lg bg-white rounded-3xl shadow-2xl p-8 border border-slate-200">
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-3">
@@ -41,8 +48,8 @@ export default function OnboardingWizard({ authUser, onComplete }) {
               <Building2 className="w-6 h-6" />
             </div>
             <div>
-              <h1 className="text-xl font-extrabold text-slate-900">تأسيس منشأتك في نمط</h1>
-              <p className="text-xs text-slate-500">{authUser?.email}</p>
+              <h1 className="text-xl font-extrabold text-slate-900">{t('تأسيس منشأتك في نمط', 'Set up your business with Namat')}</h1>
+              <p className="text-xs text-slate-500" dir="ltr">{authUser?.email}</p>
             </div>
           </div>
 
@@ -52,7 +59,7 @@ export default function OnboardingWizard({ authUser, onComplete }) {
             className="text-xs text-slate-400 hover:text-rose-600 flex items-center gap-1 cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
-            <span>خروج</span>
+            <span>{t('خروج', 'Log out')}</span>
           </button>
         </div>
 
@@ -64,11 +71,11 @@ export default function OnboardingWizard({ authUser, onComplete }) {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">اسم المنشأة / العلامة التجارية</label>
+            <label className="block text-xs font-bold text-slate-700 mb-1.5">{t('اسم المنشأة / العلامة التجارية', 'Business or brand name')}</label>
             <input
               type="text"
               required
-              placeholder="مثال: صالون الجمال / مؤسسة الرياض التجارية"
+              placeholder={t('مثال: صالون الجمال / مؤسسة الرياض التجارية', 'Example: Beauty Salon / Riyadh Trading Company')}
               value={orgName}
               onChange={(e) => setOrgName(e.target.value)}
               className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
@@ -76,30 +83,30 @@ export default function OnboardingWizard({ authUser, onComplete }) {
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">طبيعة النشاط التجاري</label>
+            <label className="block text-xs font-bold text-slate-700 mb-1.5">{t('طبيعة النشاط التجاري', 'Business type')}</label>
             <select
               value={businessType}
               onChange={(e) => setBusinessType(e.target.value)}
               className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-indigo-500 outline-none"
             >
-              <option value="salon_spa">مراكز العناية والسبا</option>
-              <option value="restaurant_cafe">المطاعم والكافيهات</option>
-              <option value="retail">التجارة والتجزئة</option>
-              <option value="services">الخدمات والمؤسسات</option>
-              <option value="custom">نشاط مخصص</option>
+              <option value="salon_spa">{t('مراكز العناية والسبا', 'Salons and spas')}</option>
+              <option value="restaurant_cafe">{t('المطاعم والكافيهات', 'Restaurants and cafes')}</option>
+              <option value="retail">{t('التجارة والتجزئة', 'Retail')}</option>
+              <option value="services">{t('الخدمات والمؤسسات', 'Services and organizations')}</option>
+              <option value="custom">{t('نشاط مخصص', 'Custom business')}</option>
             </select>
             <p className="mt-1.5 text-[11px] text-slate-500">
-              سنجهّز لك ثلاثة أصناف مبدئية مناسبة لنشاطك، ويمكنك تعديلها لاحقاً.
+              {t('سنجهّز لك ثلاثة أصناف مبدئية مناسبة لنشاطك، ويمكنك تعديلها لاحقاً.', 'We’ll prepare three starter items for your business that you can edit later.')}
             </p>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">اسم المدير / المالك</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">{t('اسم المدير / المالك', 'Manager / owner name')}</label>
               <input
                 type="text"
                 required
-                placeholder="ياسين احمد"
+                placeholder={t('ياسين احمد', 'Yaseen Ahmad')}
                 value={ownerName}
                 onChange={(e) => setOwnerName(e.target.value)}
                 className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
@@ -107,11 +114,11 @@ export default function OnboardingWizard({ authUser, onComplete }) {
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">مدينة الفرع الرئيسي</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">{t('مدينة الفرع الرئيسي', 'Main branch city')}</label>
               <input
                 type="text"
                 required
-                placeholder="الرياض"
+                placeholder={t('الرياض', 'Riyadh')}
                 value={city}
                 onChange={(e) => setCity(e.target.value)}
                 className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
@@ -127,13 +134,13 @@ export default function OnboardingWizard({ authUser, onComplete }) {
             {loading ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span>جاري تجهيز الحسابات والفرع والأصناف...</span>
+                <span>{t('جاري تجهيز الحسابات والفرع والأصناف...', 'Setting up accounts, branch, and items...')}</span>
               </>
             ) : (
               <>
                 <Sparkles className="w-4 h-4" />
-                <span>تجهيز المنشأة والدخول</span>
-                <ArrowLeft className="w-4 h-4" />
+                <span>{t('تجهيز المنشأة والدخول', 'Set up business and continue')}</span>
+                <ContinueArrow className="w-4 h-4" />
               </>
             )}
           </button>

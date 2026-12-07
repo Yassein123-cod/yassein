@@ -12,9 +12,28 @@ import {
   Printer
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { useLanguage } from '../i18n/LanguageContext';
 import ReportPrintHeader from './ReportPrintHeader';
 
+function formatNumber(value, language) {
+  return Number(value || 0).toLocaleString(language === 'ar' ? 'ar-SA' : 'en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  });
+}
+
+function formatDate(value, language) {
+  const date = new Date(`${value}T00:00:00`);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat(language === 'ar' ? 'ar-SA' : 'en-US', {
+    dateStyle: 'medium',
+    calendar: 'gregory',
+    numberingSystem: 'latn'
+  }).format(date);
+}
+
 export default function FinancialReports({ org, onPrintReport }) {
+  const { language, t } = useLanguage();
   const [trialBalance, setTrialBalance] = useState([]);
   const [cashAccounts, setCashAccounts] = useState([]);
   const [summary, setSummary] = useState({
@@ -26,7 +45,7 @@ export default function FinancialReports({ org, onPrintReport }) {
     totalCredit: 0
   });
   const [loading, setLoading] = useState(true);
-  const [reportPeriod, setReportPeriod] = useState('جميع الحركات المسجلة');
+  const [reportPeriod, setReportPeriod] = useState('');
 
   const loadReports = useCallback(async () => {
     setLoading(true);
@@ -55,8 +74,8 @@ export default function FinancialReports({ org, onPrintReport }) {
         .sort();
       setReportPeriod(
         entryDates.length
-          ? `${entryDates[0]} — ${entryDates[entryDates.length - 1]}`
-          : 'لا توجد حركات مسجلة'
+          ? `${formatDate(entryDates[0], language)} — ${formatDate(entryDates[entryDates.length - 1], language)}`
+          : t('لا توجد حركات مسجلة', 'No transactions recorded')
       );
 
       // تجميع الحركات المدينة والدائنة لكل حساب
@@ -124,7 +143,7 @@ export default function FinancialReports({ org, onPrintReport }) {
     } finally {
       setLoading(false);
     }
-  }, [org.id]);
+  }, [org.id, t, language]);
 
   useEffect(() => {
     loadReports();
@@ -133,13 +152,13 @@ export default function FinancialReports({ org, onPrintReport }) {
   const isBalanced = Math.abs(summary.totalDebit - summary.totalCredit) < 0.01;
 
   return (
-    <div className="financial-reports-screen space-y-6">
+    <div className="financial-reports-screen space-y-6" dir={language === 'ar' ? 'rtl' : 'ltr'}>
       {/* شريط العنوان */}
       <div className="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-lg font-bold text-slate-800">التقارير المالية وأرصدة الصناديق</h2>
+          <h2 className="text-lg font-bold text-slate-800">{t('التقارير المالية وأرصدة الصناديق', 'Financial reports and cash balances')}</h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            قراءة لحظية من دفتر الأستاذ العام • تحديث فوري بعد كل فاتورة أو قيد
+            {t('قراءة لحظية من دفتر الأستاذ العام • تحديث فوري بعد كل فاتورة أو قيد', 'Live general ledger data • Updates after every invoice or journal entry')}
           </p>
         </div>
         <button
@@ -147,14 +166,14 @@ export default function FinancialReports({ org, onPrintReport }) {
           className="inline-flex items-center gap-2 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition cursor-pointer"
         >
           <RefreshCw className="w-3.5 h-3.5" />
-          <span>تحديث الأرصدة</span>
+          <span>{t('تحديث الأرصدة', 'Refresh balances')}</span>
         </button>
       </div>
 
       {loading ? (
         <div className="bg-white rounded-2xl p-12 flex items-center justify-center text-slate-500 gap-2 text-sm border border-slate-200/80">
           <Loader2 className="w-5 h-5 animate-spin text-indigo-600" />
-          <span>جاري احتساب الأرصدة وميزان المراجعة...</span>
+          <span>{t('جاري احتساب الأرصدة وميزان المراجعة...', 'Calculating balances and trial balance...')}</span>
         </div>
       ) : (
         <>
@@ -162,41 +181,41 @@ export default function FinancialReports({ org, onPrintReport }) {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm">
               <div className="flex items-center justify-between text-slate-500 text-xs font-semibold mb-2">
-                <span>صافي الإيرادات (بدون الضريبة)</span>
+                <span>{t('صافي الإيرادات (بدون الضريبة)', 'Net revenue (excluding tax)')}</span>
                 <TrendingUp className="w-4 h-4 text-emerald-600" />
               </div>
               <div className="text-2xl font-extrabold font-mono text-slate-900">
-                {summary.totalRevenue.toFixed(2)} <span className="text-xs font-sans text-slate-500">ر.س</span>
+                {formatNumber(summary.totalRevenue, language)} <span className="text-xs font-sans text-slate-500">{t('ر.س', 'SAR')}</span>
               </div>
             </div>
 
             <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm">
               <div className="flex items-center justify-between text-slate-500 text-xs font-semibold mb-2">
-                <span>ضريبة القيمة المضافة المستحقة (15%)</span>
+                <span>{t('ضريبة القيمة المضافة المستحقة (15%)', 'VAT payable (15%)')}</span>
                 <Receipt className="w-4 h-4 text-amber-600" />
               </div>
               <div className="text-2xl font-extrabold font-mono text-amber-700">
-                {summary.totalVat.toFixed(2)} <span className="text-xs font-sans text-slate-500">ر.س</span>
+                {formatNumber(summary.totalVat, language)} <span className="text-xs font-sans text-slate-500">{t('ر.س', 'SAR')}</span>
               </div>
             </div>
 
             <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm">
               <div className="flex items-center justify-between text-slate-500 text-xs font-semibold mb-2">
-                <span>إجمالي المصروفات</span>
+                <span>{t('إجمالي المصروفات', 'Total expenses')}</span>
                 <BarChart3 className="w-4 h-4 text-rose-600" />
               </div>
               <div className="text-2xl font-extrabold font-mono text-slate-900">
-                {summary.totalExpenses.toFixed(2)} <span className="text-xs font-sans text-slate-500">ر.س</span>
+                {formatNumber(summary.totalExpenses, language)} <span className="text-xs font-sans text-slate-500">{t('ر.س', 'SAR')}</span>
               </div>
             </div>
 
             <div className="bg-indigo-600 rounded-2xl p-5 text-white shadow-sm">
               <div className="flex items-center justify-between text-indigo-100 text-xs font-semibold mb-2">
-                <span>صافي الربح التشغيلي</span>
+                <span>{t('صافي الربح التشغيلي', 'Net operating profit')}</span>
                 <Scale className="w-4 h-4 text-white" />
               </div>
               <div className="text-2xl font-extrabold font-mono">
-                {summary.netProfit.toFixed(2)} <span className="text-xs font-sans text-indigo-200">ر.س</span>
+                {formatNumber(summary.netProfit, language)} <span className="text-xs font-sans text-indigo-200">{t('ر.س', 'SAR')}</span>
               </div>
             </div>
           </div>
@@ -204,9 +223,9 @@ export default function FinancialReports({ org, onPrintReport }) {
           <section className="income-statement-report print-report-area bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
             <div className="p-6 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 className="font-bold text-slate-800">قائمة الدخل</h3>
+                <h3 className="font-bold text-slate-800">{t('قائمة الدخل', 'Income statement')}</h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  ملخص الإيرادات والمصروفات وصافي الربح من القيود المرحلة
+                  {t('ملخص الإيرادات والمصروفات وصافي الربح من القيود المرحلة', 'Summary of revenue, expenses, and net profit from posted journal entries')}
                 </p>
               </div>
               <button
@@ -215,37 +234,37 @@ export default function FinancialReports({ org, onPrintReport }) {
                 className="report-print-controls inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white transition hover:bg-slate-800"
               >
                 <Printer className="h-4 w-4" />
-                <span>طباعة التقرير</span>
+                <span>{t('طباعة التقرير', 'Print report')}</span>
               </button>
             </div>
             <div className="p-6">
               <ReportPrintHeader
                 org={org}
-                title="قائمة الدخل"
+                title={t('قائمة الدخل', 'Income statement')}
                 period={reportPeriod}
-                branch="جميع الفروع"
+                branch={t('جميع الفروع', 'All branches')}
               />
               <table className="w-full text-right text-sm">
                 <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200 text-xs">
                   <tr>
-                    <th className="py-3 px-5">البند</th>
-                    <th className="py-3 px-5">المبلغ (ر.س)</th>
+                    <th className="py-3 px-5">{t('البند', 'Item')}</th>
+                    <th className="py-3 px-5">{t('المبلغ (ر.س)', 'Amount (SAR)')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr>
-                    <td className="py-3 px-5">إجمالي الإيرادات</td>
-                    <td className="py-3 px-5 font-mono">{summary.totalRevenue.toFixed(2)}</td>
+                    <td className="py-3 px-5">{t('إجمالي الإيرادات', 'Total revenue')}</td>
+                    <td className="py-3 px-5 font-mono">{formatNumber(summary.totalRevenue, language)}</td>
                   </tr>
                   <tr>
-                    <td className="py-3 px-5">إجمالي المصروفات</td>
-                    <td className="py-3 px-5 font-mono">{summary.totalExpenses.toFixed(2)}</td>
+                    <td className="py-3 px-5">{t('إجمالي المصروفات', 'Total expenses')}</td>
+                    <td className="py-3 px-5 font-mono">{formatNumber(summary.totalExpenses, language)}</td>
                   </tr>
                 </tbody>
                 <tfoot className="bg-slate-900 text-white font-bold">
                   <tr>
-                    <td className="py-3 px-5">صافي الربح</td>
-                    <td className="py-3 px-5 font-mono">{summary.netProfit.toFixed(2)}</td>
+                    <td className="py-3 px-5">{t('صافي الربح', 'Net profit')}</td>
+                    <td className="py-3 px-5 font-mono">{formatNumber(summary.netProfit, language)}</td>
                   </tr>
                 </tfoot>
               </table>
@@ -256,7 +275,7 @@ export default function FinancialReports({ org, onPrintReport }) {
           <div id="cash-balances" className="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6 scroll-mt-24">
             <div className="flex items-center gap-2 mb-4">
               <Wallet className="w-5 h-5 text-indigo-600" />
-              <h3 className="font-bold text-slate-800">أرصدة الصناديق المستقلة والبنوك (السيولة اللحظية)</h3>
+              <h3 className="font-bold text-slate-800">{t('أرصدة الصناديق المستقلة والبنوك (السيولة اللحظية)', 'Independent cash and bank balances (live liquidity)')}</h3>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -271,9 +290,9 @@ export default function FinancialReports({ org, onPrintReport }) {
                   </div>
                   <div className="text-left">
                     <div className="font-mono font-extrabold text-base text-slate-900">
-                      {acc.netBalance.toFixed(2)}
+                      {formatNumber(acc.netBalance, language)}
                     </div>
-                    <div className="text-[11px] text-slate-500">ر.س</div>
+                    <div className="text-[11px] text-slate-500">{t('ر.س', 'SAR')}</div>
                   </div>
                 </div>
               ))}
@@ -284,9 +303,9 @@ export default function FinancialReports({ org, onPrintReport }) {
           <div id="trial-balance" className="trial-balance-report print-report-area bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden scroll-mt-24">
             <div className="p-6 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 className="font-bold text-slate-800">ميزان المراجعة (Trial Balance)</h3>
+                <h3 className="font-bold text-slate-800">{t('ميزان المراجعة (Trial Balance)', 'Trial balance')}</h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  ملخص إجمالي الحركات المدينة والدائنة والأرصدة الختامية لجميع الحسابات
+                  {t('ملخص إجمالي الحركات المدينة والدائنة والأرصدة الختامية لجميع الحسابات', 'Summary of total debits, credits, and closing balances for all accounts')}
                 </p>
               </div>
 
@@ -296,18 +315,18 @@ export default function FinancialReports({ org, onPrintReport }) {
                 className="report-print-controls inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white transition hover:bg-slate-800"
               >
                 <Printer className="h-4 w-4" />
-                <span>طباعة التقرير</span>
+                <span>{t('طباعة التقرير', 'Print report')}</span>
               </button>
 
               {isBalanced ? (
                 <span className="inline-flex items-center gap-1.5 text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1.5 rounded-xl">
                   <CheckCircle2 className="w-4 h-4" />
-                  <span>ميزان المراجعة متوازن 100%</span>
+                  <span>{t('ميزان المراجعة متوازن 100%', 'Trial balance is fully balanced')}</span>
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1.5 text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200 px-3 py-1.5 rounded-xl">
                   <AlertCircle className="w-4 h-4" />
-                  <span>يوجد فرق في الميزان</span>
+                  <span>{t('يوجد فرق في الميزان', 'Trial balance is out of balance')}</span>
                 </span>
               )}
             </div>
@@ -315,9 +334,9 @@ export default function FinancialReports({ org, onPrintReport }) {
             <div className="px-6 pt-5">
               <ReportPrintHeader
                 org={org}
-                title="ميزان المراجعة"
+                title={t('ميزان المراجعة', 'Trial balance')}
                 period={reportPeriod}
-                branch="جميع الفروع"
+                branch={t('جميع الفروع', 'All branches')}
               />
             </div>
 
@@ -325,12 +344,12 @@ export default function FinancialReports({ org, onPrintReport }) {
               <table className="w-full text-right text-sm">
                 <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200 text-xs">
                   <tr>
-                    <th className="py-3.5 px-6">رمز الحساب</th>
-                    <th className="py-3.5 px-6">اسم الحساب</th>
-                    <th className="py-3.5 px-6">إجمالي مدين</th>
-                    <th className="py-3.5 px-6">إجمالي دائن</th>
-                    <th className="py-3.5 px-6">الرصيد الختامي</th>
-                    <th className="py-3.5 px-6">طبيعة الرصيد</th>
+                    <th className="py-3.5 px-6">{t('رمز الحساب', 'Account code')}</th>
+                    <th className="py-3.5 px-6">{t('اسم الحساب', 'Account name')}</th>
+                    <th className="py-3.5 px-6">{t('إجمالي مدين', 'Total debit')}</th>
+                    <th className="py-3.5 px-6">{t('إجمالي دائن', 'Total credit')}</th>
+                    <th className="py-3.5 px-6">{t('الرصيد الختامي', 'Closing balance')}</th>
+                    <th className="py-3.5 px-6">{t('طبيعة الرصيد', 'Balance type')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -343,21 +362,21 @@ export default function FinancialReports({ org, onPrintReport }) {
                       >
                         <td className="py-3 px-6 font-mono text-xs text-indigo-700">{row.code}</td>
                         <td className="py-3 px-6 text-slate-800">{row.name_ar}</td>
-                        <td className="py-3 px-6 font-mono">{row.debit.toFixed(2)}</td>
-                        <td className="py-3 px-6 font-mono">{row.credit.toFixed(2)}</td>
+                        <td className="py-3 px-6 font-mono">{formatNumber(row.debit, language)}</td>
+                        <td className="py-3 px-6 font-mono">{formatNumber(row.credit, language)}</td>
                         <td className="py-3 px-6 font-mono font-bold text-slate-900">
-                          {Math.abs(row.netBalance).toFixed(2)}
+                          {formatNumber(Math.abs(row.netBalance), language)}
                         </td>
                         <td className="py-3 px-6 text-xs">
                           {row.netBalance === 0
-                            ? 'متوازن'
+                            ? t('متوازن', 'Balanced')
                             : row.isDebitNature
                             ? row.netBalance > 0
-                              ? 'مدين'
-                              : 'دائن'
+                              ? t('مدين', 'Debit')
+                              : t('دائن', 'Credit')
                             : row.netBalance > 0
-                            ? 'دائن'
-                            : 'مدين'}
+                            ? t('دائن', 'Credit')
+                            : t('مدين', 'Debit')}
                         </td>
                       </tr>
                     );
@@ -365,15 +384,15 @@ export default function FinancialReports({ org, onPrintReport }) {
                 </tbody>
                 <tfoot className="bg-slate-900 text-white font-bold text-xs">
                   <tr>
-                    <td colSpan="2" className="py-3.5 px-6">الإجمالي العام لميزان المراجعة</td>
+                    <td colSpan="2" className="py-3.5 px-6">{t('الإجمالي العام لميزان المراجعة', 'Trial balance grand total')}</td>
                     <td className="py-3.5 px-6 font-mono text-emerald-400">
-                      {summary.totalDebit.toFixed(2)} ر.س
+                      {formatNumber(summary.totalDebit, language)} {t('ر.س', 'SAR')}
                     </td>
                     <td className="py-3.5 px-6 font-mono text-emerald-400">
-                      {summary.totalCredit.toFixed(2)} ر.س
+                      {formatNumber(summary.totalCredit, language)} {t('ر.س', 'SAR')}
                     </td>
                     <td colSpan="2" className="py-3.5 px-6 text-slate-300">
-                      الفرق: {(summary.totalDebit - summary.totalCredit).toFixed(2)}
+                      {t('الفرق:', 'Difference:')} {formatNumber(summary.totalDebit - summary.totalCredit, language)}
                     </td>
                   </tr>
                 </tfoot>

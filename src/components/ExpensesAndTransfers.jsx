@@ -9,6 +9,7 @@ import {
   Printer
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { useLanguage } from '../i18n/LanguageContext';
 import {
   createExpenseVoucherAndEntry,
   createCashTransferEntry,
@@ -17,6 +18,20 @@ import {
 import VoucherPrintModal from './VoucherPrintModal';
 
 export default function ExpensesAndTransfers({ org, activeBranch }) {
+  const { language, t } = useLanguage();
+  const dir = language === 'ar' ? 'rtl' : 'ltr';
+  const locale = language === 'ar' ? 'ar-SA' : 'en-US';
+  const formatCurrency = (value) => new Intl.NumberFormat(locale, {
+    style: 'currency',
+    currency: 'SAR',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  }).format(Number(value || 0));
+  const formatDate = (value) => {
+    if (!value) return '—';
+    const date = new Date(`${value}T00:00:00`);
+    return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(date);
+  };
   const [mode, setMode] = useState('expense'); // 'expense' | 'transfer'
   const [expenseAccounts, setExpenseAccounts] = useState([]);
   const [liquidityAccounts, setLiquidityAccounts] = useState([]);
@@ -51,11 +66,11 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
       setVoucherError('');
     } catch (error) {
       setVouchers([]);
-      setVoucherError(error.message || 'تعذر تحميل سجل السندات الصادرة.');
+      setVoucherError(error.message || t('تعذر تحميل سجل السندات الصادرة.', 'Unable to load issued vouchers.'));
     } finally {
       setLoadingVouchers(false);
     }
-  }, [org.id]);
+  }, [org.id, t]);
 
   const loadAccounts = useCallback(async () => {
     setLoadingAccounts(true);
@@ -114,7 +129,7 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
       .catch((error) => {
         if (!active) return;
         setVouchers([]);
-        setVoucherError(error.message || 'تعذر تحميل سجل السندات الصادرة.');
+        setVoucherError(error.message || t('تعذر تحميل سجل السندات الصادرة.', 'Unable to load issued vouchers.'));
       })
       .finally(() => {
         if (active) setLoadingVouchers(false);
@@ -123,7 +138,7 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
     return () => {
       active = false;
     };
-  }, [org.id]);
+  }, [org.id, t]);
 
   const handleExpenseSubmit = async (e) => {
     e.preventDefault();
@@ -147,17 +162,19 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
       loadVouchers();
       setSuccessInfo({
         type: 'expense',
-        title: `تم إصدار سند الصرف ${res.journalEntry.entry_number} وترحيل القيد المزدوج تلقائياً!`,
-        line1: `• الطرف المدين: ${res.expenseAccountName} بصافي ${res.netExpense.toFixed(2)} ر.س ${
-          res.vatAmount > 0 ? `+ ضريبة مدخلات ${res.vatAmount.toFixed(2)} ر.س` : '(بدون ضريبة)'
-        }`,
-        line2: `• الطرف الدائن (الصرف من): ${res.paymentAccountName} بإجمالي ${res.totalAmount.toFixed(2)} ر.س`
+        title: t(`تم إصدار سند الصرف ${res.journalEntry.entry_number} وترحيل القيد المزدوج تلقائياً!`, `Expense voucher ${res.journalEntry.entry_number} was issued and the journal entry posted automatically.`),
+        line1: t(`• الطرف المدين: ${res.expenseAccountName} بصافي ${formatCurrency(res.netExpense)} ${
+          res.vatAmount > 0 ? `+ ضريبة مدخلات ${formatCurrency(res.vatAmount)}` : '(بدون ضريبة)'
+        }`, `• Debit: ${res.expenseAccountName}, net ${formatCurrency(res.netExpense)} ${
+          res.vatAmount > 0 ? `+ input VAT ${formatCurrency(res.vatAmount)}` : '(no VAT)'
+        }`),
+        line2: t(`• الطرف الدائن (الصرف من): ${res.paymentAccountName} بإجمالي ${formatCurrency(res.totalAmount)}`, `• Credit (paid from): ${res.paymentAccountName}, total ${formatCurrency(res.totalAmount)}`)
       });
 
       setAmount('');
       setDescription('');
     } catch (err) {
-      setErrorMsg(err.message || 'حدث خطأ أثناء تسجيل سند الصرف');
+      setErrorMsg(err.message || t('حدث خطأ أثناء تسجيل سند الصرف', 'An error occurred while recording the expense voucher.'));
     } finally {
       setSubmitting(false);
     }
@@ -184,15 +201,15 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
       loadVouchers();
       setSuccessInfo({
         type: 'transfer',
-        title: `تم تنفيذ التحويل النقدي ${res.journalEntry.entry_number} وترحيله إلى دفتر الأستاذ!`,
-        line1: `• الحساب المستلِم (مدين): ${res.toAccName} بمبلغ ${res.amount.toFixed(2)} ر.س`,
-        line2: `• الحساب المحوِّل (دائن): ${res.fromAccName} بمبلغ ${res.amount.toFixed(2)} ر.س`
+        title: t(`تم تنفيذ التحويل النقدي ${res.journalEntry.entry_number} وترحيله إلى دفتر الأستاذ!`, `Cash transfer ${res.journalEntry.entry_number} was completed and posted to the ledger.`),
+        line1: t(`• الحساب المستلِم (مدين): ${res.toAccName} بمبلغ ${formatCurrency(res.amount)}`, `• Receiving account (debit): ${res.toAccName}, amount ${formatCurrency(res.amount)}`),
+        line2: t(`• الحساب المحوِّل (دائن): ${res.fromAccName} بمبلغ ${formatCurrency(res.amount)}`, `• Transferring account (credit): ${res.fromAccName}, amount ${formatCurrency(res.amount)}`)
       });
 
       setTransferAmount('');
       setTransferNotes('');
     } catch (err) {
-      setErrorMsg(err.message || 'حدث خطأ أثناء تسجيل التحويل النقدي');
+      setErrorMsg(err.message || t('حدث خطأ أثناء تسجيل التحويل النقدي', 'An error occurred while recording the cash transfer.'));
     } finally {
       setSubmitting(false);
     }
@@ -203,13 +220,13 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
   const previewVat = hasVat ? numericAmount - previewNet : 0;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" dir={dir}>
       {/* الترويسة وأزرار التبديل */}
       <div className="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-lg font-bold text-slate-800">سندات الصرف والتحويلات النقدية</h2>
+          <h2 className="text-lg font-bold text-slate-800">{t('سندات الصرف والتحويلات النقدية', 'Expenses and Cash Transfers')}</h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            إثبات المصروفات التشغيلية وتوريد الكاش بين الصناديق والبنوك بقيود مزدوجة آلية • الفرع النشط:{' '}
+            {t('إثبات المصروفات التشغيلية وتوريد الكاش بين الصناديق والبنوك بقيود مزدوجة آلية • الفرع النشط:', 'Record operating expenses and transfer cash between accounts with automatic double-entry posting • Active branch:')}{' '}
             <span className="font-bold text-indigo-600">{activeBranch.name}</span>
           </p>
         </div>
@@ -229,7 +246,7 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
             }`}
           >
             <Receipt className="w-4 h-4" />
-            <span>سند صرف / مصروف</span>
+            <span>{t('سند صرف / مصروف', 'Expense Voucher')}</span>
           </button>
 
           <button
@@ -246,7 +263,7 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
             }`}
           >
             <ArrowLeftRight className="w-4 h-4" />
-            <span>تحويل نقدي / توريد للبنك</span>
+            <span>{t('تحويل نقدي / توريد للبنك', 'Cash Transfer / Bank Deposit')}</span>
           </button>
         </div>
       </div>
@@ -274,7 +291,7 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
       {loadingAccounts ? (
         <div className="bg-white rounded-2xl p-12 flex items-center justify-center text-slate-500 gap-2 text-sm border border-slate-200/80">
           <Loader2 className="w-5 h-5 animate-spin text-indigo-600" />
-          <span>جاري تحميل الحسابات المالية...</span>
+          <span>{t('جاري تحميل الحسابات المالية...', 'Loading financial accounts...')}</span>
         </div>
       ) : mode === 'expense' ? (
         /* نموذج سند الصرف */
@@ -285,7 +302,7 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                بند المصروف (الطرف المدين)
+                {t('بند المصروف (الطرف المدين)', 'Expense Category (Debit)')}
               </label>
               <select
                 required
@@ -303,7 +320,7 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
 
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                حساب السداد (الصندوق أو البنك - الطرف الدائن)
+                {t('حساب السداد (الصندوق أو البنك - الطرف الدائن)', 'Payment Account (Cash or Bank - Credit)')}
               </label>
               <select
                 required
@@ -321,14 +338,14 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
 
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                المبلغ المدفوع (ر.س)
+                {t('المبلغ المدفوع (ر.س)', 'Amount Paid (SAR)')}
               </label>
               <input
                 type="number"
                 step="0.01"
                 min="0.01"
                 required
-                placeholder="مثال: 1150.00"
+                placeholder={t('مثال: 1150.00', 'e.g. 1150.00')}
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono focus:ring-2 focus:ring-indigo-500 outline-none"
@@ -337,7 +354,7 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
 
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                تاريخ السند
+                {t('تاريخ السند', 'Voucher Date')}
               </label>
               <input
                 type="date"
@@ -350,12 +367,12 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
 
             <div className="md:col-span-2">
               <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                البيان / تفاصيل المصروف
+                {t('البيان / تفاصيل المصروف', 'Description / Expense Details')}
               </label>
               <input
                 type="text"
                 required
-                placeholder="مثال: سداد فاتورة كهرباء شهر نوفمبر / شراء مستلزمات تشغيلية..."
+                placeholder={t('مثال: سداد فاتورة كهرباء شهر نوفمبر / شراء مستلزمات تشغيلية...', 'e.g. November electricity bill / operating supplies...')}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
@@ -373,17 +390,17 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
                 className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500"
               />
               <span className="text-xs font-bold text-slate-700">
-                المبلغ شامل ضريبة القيمة المضافة (15% ضريبة مدخلات قابلة للاسترداد)
+                {t('المبلغ شامل ضريبة القيمة المضافة (15% ضريبة مدخلات قابلة للاسترداد)', 'Amount includes VAT (15% recoverable input tax)')}
               </span>
             </label>
 
             {numericAmount > 0 && (
               <div className="flex items-center gap-4 text-xs font-mono">
                 <span className="text-slate-600">
-                  صافي المصروف: <strong className="text-slate-900">{previewNet.toFixed(2)} ر.س</strong>
+                  {t('صافي المصروف:', 'Net expense:')} <strong className="text-slate-900">{formatCurrency(previewNet)}</strong>
                 </span>
                 <span className="text-amber-700">
-                  الضريبة (15%): <strong>{previewVat.toFixed(2)} ر.س</strong>
+                  {t('الضريبة (15%):', 'VAT (15%):')} <strong>{formatCurrency(previewVat)}</strong>
                 </span>
               </div>
             )}
@@ -396,7 +413,7 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
               className="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 text-white text-sm font-bold rounded-xl shadow-sm flex items-center gap-2 transition cursor-pointer"
             >
               <Banknote className="w-4 h-4" />
-              <span>{submitting ? 'جاري الترحيل...' : 'حفظ سند الصرف وترحيل القيد'}</span>
+              <span>{submitting ? t('جاري الترحيل...', 'Posting...') : t('حفظ سند الصرف وترحيل القيد', 'Save Expense Voucher and Post Entry')}</span>
             </button>
           </div>
         </form>
@@ -409,7 +426,7 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                من حساب (الصندوق المحوِّل - دائن)
+                {t('من حساب (الصندوق المحوِّل - دائن)', 'From Account (Transferring Account - Credit)')}
               </label>
               <select
                 required
@@ -427,7 +444,7 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
 
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                إلى حساب (البنك أو الصندوق المستلِم - مدين)
+                {t('إلى حساب (البنك أو الصندوق المستلِم - مدين)', 'To Account (Receiving Bank or Cash - Debit)')}
               </label>
               <select
                 required
@@ -445,14 +462,14 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
 
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                مبلغ التحويل / الإيداع (ر.س)
+                {t('مبلغ التحويل / الإيداع (ر.س)', 'Transfer / Deposit Amount (SAR)')}
               </label>
               <input
                 type="number"
                 step="0.01"
                 min="0.01"
                 required
-                placeholder="مثال: 200.00"
+                placeholder={t('مثال: 200.00', 'e.g. 200.00')}
                 value={transferAmount}
                 onChange={(e) => setTransferAmount(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono focus:ring-2 focus:ring-indigo-500 outline-none"
@@ -461,7 +478,7 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
 
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                تاريخ التحويل
+                {t('تاريخ التحويل', 'Transfer Date')}
               </label>
               <input
                 type="date"
@@ -474,11 +491,11 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
 
             <div className="md:col-span-2">
               <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                ملاحظات / رقم إيصال الإيداع البنكي
+                {t('ملاحظات / رقم إيصال الإيداع البنكي', 'Notes / Bank Deposit Receipt Number')}
               </label>
               <input
                 type="text"
-                placeholder="مثال: إيداع مبيعات الكاش اليومية في حساب البنك..."
+                placeholder={t('مثال: إيداع مبيعات الكاش اليومية في حساب البنك...', 'e.g. Deposit daily cash sales into the bank account...')}
                 value={transferNotes}
                 onChange={(e) => setTransferNotes(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
@@ -493,7 +510,7 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
               className="px-6 py-3 bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 text-white text-sm font-bold rounded-xl shadow-sm flex items-center gap-2 transition cursor-pointer"
             >
               <Building className="w-4 h-4" />
-              <span>{submitting ? 'جاري التنفيذ...' : 'تنفيذ التحويل وترحيل القيد'}</span>
+              <span>{submitting ? t('جاري التنفيذ...', 'Processing...') : t('تنفيذ التحويل وترحيل القيد', 'Complete Transfer and Post Entry')}</span>
             </button>
           </div>
         </form>
@@ -501,8 +518,8 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
 
       <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
         <div className="border-b border-slate-100 p-5">
-          <h3 className="text-base font-bold text-slate-800">سجل السندات الصادرة</h3>
-          <p className="mt-1 text-xs text-slate-500">سندات الصرف والتحويل المسجلة لهذه المنشأة</p>
+          <h3 className="text-base font-bold text-slate-800">{t('سجل السندات الصادرة', 'Issued Vouchers')}</h3>
+          <p className="mt-1 text-xs text-slate-500">{t('سندات الصرف والتحويل المسجلة لهذه المنشأة', 'Expense and transfer vouchers recorded for this organization.')}</p>
         </div>
         {voucherError && (
           <div role="alert" className="border-b border-rose-100 bg-rose-50 p-4 text-sm text-rose-700">
@@ -512,19 +529,19 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
         {loadingVouchers ? (
           <div className="flex items-center justify-center gap-2 p-8 text-sm text-slate-500">
             <Loader2 className="h-4 w-4 animate-spin text-indigo-600" />
-            جاري تحميل السجل...
+            {t('جاري تحميل السجل...', 'Loading records...')}
           </div>
         ) : vouchers.length ? (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[700px] text-right text-sm">
+            <table className="w-full min-w-[700px] text-start text-sm">
               <thead className="bg-slate-50 text-xs text-slate-500">
                 <tr>
-                  <th className="px-5 py-3 font-bold">رقم السند</th>
-                  <th className="px-5 py-3 font-bold">النوع</th>
-                  <th className="px-5 py-3 font-bold">التاريخ</th>
-                  <th className="px-5 py-3 font-bold">الفرع</th>
-                  <th className="px-5 py-3 font-bold">المبلغ</th>
-                  <th className="px-5 py-3 font-bold">الإجراء</th>
+                  <th className="px-5 py-3 font-bold">{t('رقم السند', 'Voucher Number')}</th>
+                  <th className="px-5 py-3 font-bold">{t('النوع', 'Type')}</th>
+                  <th className="px-5 py-3 font-bold">{t('التاريخ', 'Date')}</th>
+                  <th className="px-5 py-3 font-bold">{t('الفرع', 'Branch')}</th>
+                  <th className="px-5 py-3 font-bold">{t('المبلغ', 'Amount')}</th>
+                  <th className="px-5 py-3 font-bold">{t('الإجراء', 'Action')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -534,12 +551,12 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
                       {voucher.voucherNumber}
                     </td>
                     <td className="px-5 py-3">
-                      {voucher.type === 'transfer' ? 'تحويل نقدي' : 'سند صرف'}
+                      {voucher.type === 'transfer' ? t('تحويل نقدي', 'Cash Transfer') : t('سند صرف', 'Expense Voucher')}
                     </td>
-                    <td className="px-5 py-3">{voucher.entryDate}</td>
+                    <td className="px-5 py-3">{formatDate(voucher.entryDate)}</td>
                     <td className="px-5 py-3">{voucher.branchName}</td>
                     <td className="px-5 py-3 font-semibold">
-                      {Number(voucher.amount || 0).toFixed(2)} ر.س
+                      {formatCurrency(voucher.amount)}
                     </td>
                     <td className="px-5 py-3">
                       <button
@@ -548,7 +565,7 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
                         className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 px-3 py-2 text-xs font-bold text-indigo-700 transition hover:bg-indigo-50"
                       >
                         <Printer className="h-3.5 w-3.5" />
-                        عرض / طباعة
+                        {t('عرض / طباعة', 'View / Print')}
                       </button>
                     </td>
                   </tr>
@@ -557,7 +574,7 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
             </table>
           </div>
         ) : (
-          <p className="p-8 text-center text-sm text-slate-500">لا توجد سندات صادرة حتى الآن.</p>
+          <p className="p-8 text-center text-sm text-slate-500">{t('لا توجد سندات صادرة حتى الآن.', 'No vouchers have been issued yet.')}</p>
         )}
       </section>
 

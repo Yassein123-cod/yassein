@@ -16,8 +16,18 @@ import { createPosInvoiceAndEntry } from '../services/posService';
 import { calculatePosTotals } from '../services/posCalculations';
 import { supabase } from '../lib/supabase';
 import PosReceiptModal from './PosReceiptModal';
+import { useLanguage } from '../i18n/LanguageContext';
 
 export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
+  const { language, t } = useLanguage();
+  const dir = language === 'ar' ? 'rtl' : 'ltr';
+  const locale = language === 'ar' ? 'ar-SA' : 'en-US';
+  const formatCurrency = (value) => new Intl.NumberFormat(locale, {
+    style: 'currency',
+    currency: 'SAR',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  }).format(Number(value || 0));
   const [catalog, setCatalog] = useState([]);
   const [loadingCatalog, setLoadingCatalog] = useState(true);
   const [catalogError, setCatalogError] = useState('');
@@ -53,7 +63,7 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
         if (active) setCatalog(items);
       })
       .catch((error) => {
-        if (active) setCatalogError(error.message || 'تعذر تحميل أصناف نقطة البيع.');
+        if (active) setCatalogError(error.message || t('تعذر تحميل أصناف نقطة البيع.', 'Unable to load point-of-sale items.'));
       })
       .finally(() => {
         if (active) setLoadingCatalog(false);
@@ -62,7 +72,7 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
     return () => {
       active = false;
     };
-  }, [queryCatalog]);
+  }, [queryCatalog, t]);
 
   const refreshCatalog = async () => {
     setLoadingCatalog(true);
@@ -70,7 +80,7 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
     try {
       setCatalog(await queryCatalog());
     } catch (error) {
-      setCatalogError(error.message || 'تعذر تحميل أصناف نقطة البيع.');
+      setCatalogError(error.message || t('تعذر تحميل أصناف نقطة البيع.', 'Unable to load point-of-sale items.'));
     } finally {
       setLoadingCatalog(false);
     }
@@ -131,22 +141,22 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
       setCart([]);
       if (onInvoiceCreated) onInvoiceCreated();
     } catch (err) {
-      setErrorMsg(err.message || 'حدث خطأ أثناء إصدار الفاتورة والقيد');
+      setErrorMsg(err.message || t('حدث خطأ أثناء إصدار الفاتورة والقيد', 'An error occurred while issuing the invoice and journal entry.'));
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6" dir={dir}>
       {/* القسم الأيمن: الأصناف والخدمات */}
       <div className="lg:col-span-2 space-y-6">
         <div className="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6">
           <div className="flex items-center justify-between mb-4">
             <div>
-              <h2 className="text-lg font-bold text-slate-800">نقطة البيع السريعة (POS)</h2>
+              <h2 className="text-lg font-bold text-slate-800">{t('نقطة البيع السريعة (POS)', 'Point of Sale (POS)')}</h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                الأسعار حسب إعداد الضريبة لكل صنف • الفرع النشط:{' '}
+                {t('الأسعار حسب إعداد الضريبة لكل صنف • الفرع النشط:', 'Prices reflect each item tax setting • Active branch:')}{' '}
                 <span className="font-bold text-indigo-600">{activeBranch.name}</span>
               </p>
             </div>
@@ -160,17 +170,17 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
                 onClick={refreshCatalog}
                 className="mt-2 font-bold underline"
               >
-                إعادة المحاولة
+                {t('إعادة المحاولة', 'Retry')}
               </button>
             </div>
           ) : loadingCatalog ? (
             <div className="flex items-center justify-center gap-2 py-12 text-sm text-slate-500">
               <Loader2 className="h-5 w-5 animate-spin text-indigo-600" />
-              جاري تحميل أصناف المنشأة...
+              {t('جاري تحميل أصناف المنشأة...', 'Loading organization items...')}
             </div>
           ) : catalog.length === 0 ? (
             <div className="rounded-xl border border-dashed border-slate-300 py-10 text-center text-sm text-slate-500">
-              لا توجد أصناف مفعّلة. أضف المنتجات والخدمات من قائمة الإدارة أولاً.
+              {t('لا توجد أصناف مفعّلة. أضف المنتجات والخدمات من قائمة الإدارة أولاً.', 'No active items. Add products and services from the management screen first.')}
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3">
@@ -179,7 +189,7 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
                   key={item.id}
                   type="button"
                   onClick={() => addToCart(item)}
-                  className="group flex cursor-pointer flex-col justify-between gap-3 rounded-xl border border-slate-200 p-4 text-right transition hover:border-indigo-600 hover:bg-indigo-50/40"
+                  className="group flex cursor-pointer flex-col justify-between gap-3 rounded-xl border border-slate-200 p-4 text-start transition hover:border-indigo-600 hover:bg-indigo-50/40"
                 >
                   <div className="font-bold text-sm text-slate-800 group-hover:text-indigo-700">
                     {item.name_ar}
@@ -187,10 +197,10 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
                   <div className="flex items-center justify-between gap-2">
                     <span>
                       <span className="block font-mono text-sm font-bold text-indigo-600">
-                        {item.sale_price.toFixed(2)} ر.س
+                        {formatCurrency(item.sale_price)}
                       </span>
                       <span className="mt-1 block text-[10px] text-slate-500">
-                        {item.tax_rate > 0 ? `شامل ضريبة ${item.tax_rate}%` : 'معفى من الضريبة'}
+                        {item.tax_rate > 0 ? t(`شامل ضريبة ${item.tax_rate}%`, `Includes ${item.tax_rate}% tax`) : t('معفى من الضريبة', 'Tax exempt')}
                       </span>
                     </span>
                     <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-100 transition group-hover:bg-indigo-600 group-hover:text-white">
@@ -206,7 +216,7 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
           <form onSubmit={handleAddCustomItem} className="mt-6 pt-5 border-t border-slate-100 flex flex-wrap gap-3">
             <input
               type="text"
-              placeholder="إضافة خدمة أو صنف مخصص..."
+              placeholder={t('إضافة خدمة أو صنف مخصص...', 'Add a custom service or item...')}
               value={customName}
               onChange={(e) => setCustomName(e.target.value)}
               className="flex-1 min-w-[180px] px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
@@ -215,7 +225,7 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
               type="number"
               step="0.01"
               min="1"
-              placeholder="سعر البيع شامل الضريبة"
+              placeholder={t('سعر البيع شامل الضريبة', 'Tax-inclusive sale price')}
               value={customPrice}
               onChange={(e) => setCustomPrice(e.target.value)}
               className="w-40 px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
@@ -224,7 +234,7 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
               type="submit"
               className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold rounded-xl transition cursor-pointer"
             >
-              إضافة للفاتورة
+              {t('إضافة للفاتورة', 'Add to Invoice')}
             </button>
           </form>
         </div>
@@ -238,14 +248,14 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
               </div>
               <div className="space-y-1 text-sm">
                 <div className="font-bold text-emerald-900 text-base">
-                  تم إصدار الفاتورة {lastReceipt.invoice.invoice_number} وترحيل القيد المحاسبي {lastReceipt.journalEntry.entry_number} تلقائياً!
+                  {t(`تم إصدار الفاتورة ${lastReceipt.invoice.invoice_number} وترحيل القيد المحاسبي ${lastReceipt.journalEntry.entry_number} تلقائياً!`, `Invoice ${lastReceipt.invoice.invoice_number} was issued and journal entry ${lastReceipt.journalEntry.entry_number} posted automatically!`)}
                 </div>
                 <div className="text-emerald-800">
-                  • الحساب المدين (التحصيل): <span className="font-bold">{lastReceipt.debitAccountName}</span> بمبلغ{' '}
-                  <span className="font-mono font-bold">{Number(lastReceipt.invoice.total_amount).toFixed(2)} ر.س</span>
+                  {t('• الحساب المدين (التحصيل):', '• Debit account (collection):')} <span className="font-bold">{lastReceipt.debitAccountName}</span> {t('بمبلغ', 'amounting to')}{' '}
+                  <span className="font-mono font-bold">{formatCurrency(lastReceipt.invoice.total_amount)}</span>
                 </div>
                 <div className="text-emerald-700 text-xs">
-                  • تم إثبات الإيراد الصافي ({Number(lastReceipt.invoice.subtotal).toFixed(2)} ر.س) وضريبة القيمة المضافة ({Number(lastReceipt.invoice.vat_amount).toFixed(2)} ر.س) في دفتر الأستاذ.
+                  {t(`• تم إثبات الإيراد الصافي (${formatCurrency(lastReceipt.invoice.subtotal)}) وضريبة القيمة المضافة (${formatCurrency(lastReceipt.invoice.vat_amount)}) في دفتر الأستاذ.`, `• Net revenue (${formatCurrency(lastReceipt.invoice.subtotal)}) and VAT (${formatCurrency(lastReceipt.invoice.vat_amount)}) were recorded in the ledger.`)}
                 </div>
               </div>
             </div>
@@ -255,7 +265,7 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
               className="inline-flex items-center gap-2 rounded-xl border border-emerald-300 bg-white px-4 py-2.5 text-sm font-bold text-emerald-800 transition hover:bg-emerald-100"
             >
               <Eye className="h-4 w-4" />
-              معاينة آخر فاتورة
+              {t('معاينة آخر فاتورة', 'Preview Latest Invoice')}
             </button>
           </div>
         )}
@@ -266,7 +276,7 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
         <div>
           <div className="flex items-center gap-2 pb-4 border-b border-slate-100">
             <ShoppingCart className="w-5 h-5 text-indigo-600" />
-            <h3 className="font-bold text-slate-800">فاتورة ضريبية مبسطة</h3>
+            <h3 className="font-bold text-slate-800">{t('فاتورة ضريبية مبسطة', 'Simplified Tax Invoice')}</h3>
           </div>
 
           {errorMsg && (
@@ -277,7 +287,7 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
 
           {cart.length === 0 ? (
             <div className="py-12 text-center text-slate-400 text-sm">
-              اختر خدمة أو منتجاً من القائمة لبدء الفاتورة
+              {t('اختر خدمة أو منتجاً من القائمة لبدء الفاتورة', 'Select a service or product to start an invoice.')}
             </div>
           ) : (
             <div className="divide-y divide-slate-100 my-3 max-h-64 overflow-y-auto">
@@ -286,10 +296,10 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
                   <div className="min-w-0">
                     <div className="font-semibold text-sm text-slate-800 truncate">{item.name_ar}</div>
                     <div className="text-xs text-slate-500 font-mono">
-                      {item.sale_price.toFixed(2)} × {item.qty}
+                      {formatCurrency(item.sale_price)} × {item.qty}
                     </div>
                     <div className="mt-1 text-[10px] text-slate-400">
-                      {item.tax_rate > 0 ? `شامل ضريبة ${item.tax_rate}%` : 'معفى من الضريبة'}
+                      {item.tax_rate > 0 ? t(`شامل ضريبة ${item.tax_rate}%`, `Includes ${item.tax_rate}% tax`) : t('معفى من الضريبة', 'Tax exempt')}
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -325,22 +335,22 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
         <div className="pt-4 border-t border-slate-200 space-y-4">
           <div className="space-y-1.5 text-sm">
             <div className="flex justify-between text-slate-600">
-              <span>المجموع قبل الضريبة:</span>
-              <span className="font-mono">{subtotal.toFixed(2)} ر.س</span>
+              <span>{t('المجموع قبل الضريبة:', 'Subtotal:')}</span>
+              <span className="font-mono">{formatCurrency(subtotal)}</span>
             </div>
             <div className="flex justify-between text-slate-600">
-              <span>ضريبة القيمة المضافة (15%):</span>
-              <span className="font-mono">{vatAmount.toFixed(2)} ر.س</span>
+              <span>{t('ضريبة القيمة المضافة (15%):', 'VAT (15%):')}</span>
+              <span className="font-mono">{formatCurrency(vatAmount)}</span>
             </div>
             <div className="flex justify-between font-extrabold text-base text-slate-900 pt-2 border-t border-slate-100">
-              <span>الإجمالي شامل الضريبة:</span>
-              <span className="font-mono text-indigo-600">{totalAmount.toFixed(2)} ر.س</span>
+              <span>{t('الإجمالي شامل الضريبة:', 'Total incl. tax:')}</span>
+              <span className="font-mono text-indigo-600">{formatCurrency(totalAmount)}</span>
             </div>
           </div>
 
           {/* وسيلة الدفع */}
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-2">وسيلة الدفع (توجيه القيد الآلي)</label>
+            <label className="block text-xs font-bold text-slate-700 mb-2">{t('وسيلة الدفع (توجيه القيد الآلي)', 'Payment Method (Automatic Journal Routing)')}</label>
             <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
@@ -352,7 +362,7 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
                 }`}
               >
                 <Banknote className="w-4 h-4" />
-                <span>نقدي (كاش)</span>
+                <span>{t('نقدي (كاش)', 'Cash')}</span>
               </button>
 
               <button
@@ -365,7 +375,7 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
                 }`}
               >
                 <CreditCard className="w-4 h-4" />
-                <span>شبكة / مدى</span>
+                <span>{t('شبكة / مدى', 'Card / Mada')}</span>
               </button>
 
               <button
@@ -378,7 +388,7 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
                 }`}
               >
                 <Clock className="w-4 h-4" />
-                <span>تابي / تمارا</span>
+                <span>{t('تابي / تمارا', 'Tabby / Tamara')}</span>
               </button>
             </div>
           </div>
@@ -390,7 +400,7 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
             className="w-full py-3.5 bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 text-white font-bold rounded-xl shadow-md flex items-center justify-center gap-2 transition cursor-pointer"
           >
             <Receipt className="w-5 h-5" />
-            <span>{submitting ? 'جاري إصدار الفاتورة والقيد...' : 'إصدار الفاتورة وترحيل القيد'}</span>
+            <span>{submitting ? t('جاري إصدار الفاتورة والقيد...', 'Issuing invoice and posting entry...') : t('إصدار الفاتورة وترحيل القيد', 'Issue Invoice and Post Entry')}</span>
           </button>
         </div>
       </div>

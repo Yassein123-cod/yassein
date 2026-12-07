@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   ArrowLeft,
+  ArrowRight,
   BarChart3,
   Check,
   FileCheck2,
@@ -14,63 +15,84 @@ import {
   Wallet,
   X
 } from 'lucide-react';
+import { useLanguage } from '../i18n/LanguageContext';
+import LanguageToggle from './LanguageToggle';
 import './LandingPage.css';
 
 const FEATURES = [
   {
     icon: ShoppingCart,
     title: 'نقاط بيع سريعة',
-    description: 'أصدر فواتير المبيعات وأدر المنتجات والخدمات وطرق الدفع من شاشة POS بسيطة.'
+    titleEn: 'Fast point of sale',
+    description: 'أصدر فواتير المبيعات وأدر المنتجات والخدمات وطرق الدفع من شاشة POS بسيطة.',
+    descriptionEn: 'Create sales invoices and manage products, services, and payment methods from a simple POS screen.'
   },
   {
     icon: FileCheck2,
     title: 'فواتير ضريبية مبسطة',
-    description: 'أصدر فاتورة واضحة مع ضريبة القيمة المضافة ورمز QR للفوترة الإلكترونية.'
+    titleEn: 'Simple tax invoices',
+    description: 'أصدر فاتورة واضحة مع ضريبة القيمة المضافة ورمز QR للفوترة الإلكترونية.',
+    descriptionEn: 'Create clear invoices with VAT and a QR code for e-invoicing.'
   },
   {
     icon: BarChart3,
     title: 'ترحيل محاسبي تلقائي',
-    description: 'رحّل قيود المبيعات تلقائياً، وتابع الحسابات وميزان المراجعة من لوحة واحدة.'
+    titleEn: 'Automatic accounting entries',
+    description: 'رحّل قيود المبيعات تلقائياً، وتابع الحسابات وميزان المراجعة من لوحة واحدة.',
+    descriptionEn: 'Post sales entries automatically and track accounts and the trial balance from one dashboard.'
   },
   {
     icon: GitBranch,
     title: 'فروع وصناديق مستقلة',
-    description: 'تابع الفروع والصناديق المرتبطة بها واعرف أرصدة السيولة بسهولة.'
+    titleEn: 'Independent branches and cash drawers',
+    description: 'تابع الفروع والصناديق المرتبطة بها واعرف أرصدة السيولة بسهولة.',
+    descriptionEn: 'Track branches and their cash drawers, and check balances with ease.'
   }
 ];
 
 const INDUSTRIES = [
-  { icon: Store, title: 'مراكز العناية والسبا', description: 'إدارة الخدمات والمواعيد والمبيعات اليومية.' },
-  { icon: Wallet, title: 'المطاعم والكافيهات', description: 'نقطة بيع عملية للأصناف والطلبات والتحصيل.' },
-  { icon: ShoppingCart, title: 'التجارة والتجزئة', description: 'إصدار الفواتير ومتابعة المبيعات والدفعات.' },
-  { icon: Landmark, title: 'الخدمات والمؤسسات', description: 'تنظيم الإيرادات والمصروفات والحسابات.' }
+  { icon: Store, title: 'مراكز العناية والسبا', titleEn: 'Salons and spas', description: 'إدارة الخدمات والمواعيد والمبيعات اليومية.', descriptionEn: 'Manage services, appointments, and daily sales.' },
+  { icon: Wallet, title: 'المطاعم والكافيهات', titleEn: 'Restaurants and cafes', description: 'نقطة بيع عملية للأصناف والطلبات والتحصيل.', descriptionEn: 'A practical POS for items, orders, and payments.', },
+  { icon: ShoppingCart, title: 'التجارة والتجزئة', titleEn: 'Retail and commerce', description: 'إصدار الفواتير ومتابعة المبيعات والدفعات.', descriptionEn: 'Issue invoices and track sales and payments.' },
+  { icon: Landmark, title: 'الخدمات والمؤسسات', titleEn: 'Services and organizations', description: 'تنظيم الإيرادات والمصروفات والحسابات.', descriptionEn: 'Organize revenue, expenses, and accounts.' }
 ];
 
 const PLANS = [
   {
     name: 'التجريبية',
+    nameEn: 'Starter',
     price: 'مجانية',
+    priceEn: 'Free',
     description: 'ابدأ باكتشاف أدوات نمط وإدارة عمليات منشأتك.',
-    features: ['نقطة بيع وفواتير', 'تقارير وأرصدة', 'إدارة فرع'],
+    descriptionEn: 'Explore Namat tools and manage your business operations.',
+    features: [['نقطة بيع وفواتير', 'POS and invoices'], ['تقارير وأرصدة', 'Reports and balances'], ['إدارة فرع', 'Branch management']],
     featured: false
   },
   {
     name: 'الأعمال',
+    nameEn: 'Business',
     price: 'تواصل معنا',
+    priceEn: 'Contact us',
     description: 'أدوات عملية للمنشآت التي تريد تنظيم حساباتها ومبيعاتها.',
-    features: ['كل مميزات التجريبية', 'قيود ومصروفات', 'تقارير مالية'],
+    descriptionEn: 'Practical tools for businesses looking to organize accounts and sales.',
+    features: [['كل مميزات التجريبية', 'Everything in Starter'], ['قيود ومصروفات', 'Journal entries and expenses'], ['تقارير مالية', 'Financial reports']],
     featured: true
   },
   {
     name: 'الفروع المتعددة',
+    nameEn: 'Multi-branch',
     price: 'تواصل معنا',
+    priceEn: 'Contact us',
     description: 'متابعة مركزية لفروع متعددة وصناديق مستقلة.',
-    features: ['كل مميزات الأعمال', 'إدارة عدة فروع', 'أرصدة الصناديق'],
+    descriptionEn: 'Centralized management for multiple branches and independent cash drawers.',
+    features: [['كل مميزات الأعمال', 'Everything in Business'], ['إدارة عدة فروع', 'Multiple branch management'], ['أرصدة الصناديق', 'Cash drawer balances']],
     featured: false
   }
 ];
 
 export default function LandingPage({ onLogin, onSignUp }) {
+  const { language, t } = useLanguage();
+  const DirectionArrow = language === 'ar' ? ArrowLeft : ArrowRight;
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const goToAuth = (mode) => {
@@ -82,48 +104,49 @@ export default function LandingPage({ onLogin, onSignUp }) {
   const closeMobileMenu = () => setMobileMenuOpen(false);
 
   return (
-    <div dir="rtl" className="landing-page">
+    <div dir={language === 'ar' ? 'rtl' : 'ltr'} className="landing-page">
       <header className="landing-header">
         <div className="landing-header-inner">
           <a className="landing-brand" href="#home" onClick={closeMobileMenu}>
             <span className="landing-brand-mark">
-              <img src="/logo.png" alt="شعار نظام نمط" />
+              <img src="/logo.png" alt={t('شعار نظام نمط', 'Namat system logo')} />
             </span>
             <span className="landing-brand-copy">
-              <strong>نظام نمط السحابي</strong>
-              <small>Namat ERP</small>
+              <strong>{t('نظام نمط السحابي', 'Namat Cloud ERP')}</strong>
+              <small>{t('نمط ERP', 'Namat ERP')}</small>
             </span>
           </a>
 
-          <nav className={`landing-nav${mobileMenuOpen ? ' is-open' : ''}`} aria-label="التنقل الرئيسي">
-            <a href="#features" onClick={closeMobileMenu}>المزايا</a>
-            <a href="#industries" onClick={closeMobileMenu}>مجالات العمل</a>
-            <a href="#pricing" onClick={closeMobileMenu}>الباقات والأسعار</a>
+          <nav className={`landing-nav${mobileMenuOpen ? ' is-open' : ''}`} aria-label={t('التنقل الرئيسي', 'Main navigation')}>
+            <a href="#features" onClick={closeMobileMenu}>{t('المزايا', 'Features')}</a>
+            <a href="#industries" onClick={closeMobileMenu}>{t('مجالات العمل', 'Industries')}</a>
+            <a href="#pricing" onClick={closeMobileMenu}>{t('الباقات والأسعار', 'Plans and pricing')}</a>
             <div className="landing-mobile-actions">
               <button type="button" className="landing-login-link" onClick={() => goToAuth('login')}>
-                تسجيل الدخول
+                {t('تسجيل الدخول', 'Log in')}
               </button>
               <button type="button" className="landing-primary-button" onClick={() => goToAuth('signup')}>
-                ابدأ الاستخدام مجاناً
-                <ArrowLeft size={16} />
+                {t('ابدأ الاستخدام مجاناً', 'Get started for free')}
+                <DirectionArrow size={16} />
               </button>
             </div>
           </nav>
 
           <div className="landing-header-actions">
             <button type="button" className="landing-login-link" onClick={() => goToAuth('login')}>
-              تسجيل الدخول
+              {t('تسجيل الدخول', 'Log in')}
             </button>
             <button type="button" className="landing-primary-button" onClick={() => goToAuth('signup')}>
-              ابدأ الاستخدام مجاناً
-              <ArrowLeft size={16} />
+              {t('ابدأ الاستخدام مجاناً', 'Get started for free')}
+              <DirectionArrow size={16} />
             </button>
           </div>
 
+          <LanguageToggle className="landing-language-toggle" />
           <button
             type="button"
             className="landing-menu-toggle"
-            aria-label={mobileMenuOpen ? 'إغلاق القائمة' : 'فتح القائمة'}
+            aria-label={mobileMenuOpen ? t('إغلاق القائمة', 'Close menu') : t('فتح القائمة', 'Open menu')}
             aria-expanded={mobileMenuOpen}
             onClick={() => setMobileMenuOpen((open) => !open)}
           >
@@ -139,85 +162,84 @@ export default function LandingPage({ onLogin, onSignUp }) {
             <div className="landing-hero-copy">
               <div className="landing-eyebrow">
                 <span className="landing-eyebrow-dot" />
-                إدارة أعمالك تبدأ من هنا
+                {t('إدارة أعمالك تبدأ من هنا', 'Manage your business from here')}
               </div>
-              <h1>نظام محاسبي وفواتير إلكترونية سحابي للشركات والمحلات</h1>
+              <h1>{t('نظام محاسبي وفواتير إلكترونية سحابي للشركات والمحلات', 'Cloud accounting and e-invoicing for businesses and shops')}</h1>
               <p>
-                نظّم مبيعاتك وحساباتك في مكان واحد. ادعم ضريبة القيمة المضافة ورمز QR
-                للفوترة الإلكترونية، وأدر فروعك وصناديقك من أي مكان.
+                {t('نظّم مبيعاتك وحساباتك في مكان واحد. ادعم ضريبة القيمة المضافة ورمز QR للفوترة الإلكترونية، وأدر فروعك وصناديقك من أي مكان.', 'Organize sales and accounts in one place. Support VAT and QR-code e-invoicing, and manage branches and cash drawers from anywhere.')}
               </p>
               <div className="landing-hero-actions">
                 <button type="button" className="landing-primary-button landing-primary-large" onClick={() => goToAuth('signup')}>
-                  ابدأ الاستخدام مجاناً
-                  <ArrowLeft size={18} />
+                  {t('ابدأ الاستخدام مجاناً', 'Get started for free')}
+                  <DirectionArrow size={18} />
                 </button>
                 <a className="landing-secondary-button" href="#features">
-                  اكتشف المزايا
+                  {t('اكتشف المزايا', 'Explore features')}
                 </a>
               </div>
               <div className="landing-hero-assurance">
                 <ShieldCheck size={17} />
-                تجربة سهلة • بياناتك محفوظة بأمان عبر Supabase
+                {t('تجربة سهلة • بياناتك محفوظة بأمان عبر Supabase', 'An easy experience • Your data is securely stored with Supabase')}
               </div>
             </div>
 
-            <div className="landing-hero-visual" aria-label="معاينة لوحة نظام نمط">
+            <div className="landing-hero-visual" aria-label={t('معاينة لوحة نظام نمط', 'Namat dashboard preview')}>
               <div className="landing-orbit landing-orbit-one" />
               <div className="landing-orbit landing-orbit-two" />
               <div className="landing-dashboard-preview">
                 <div className="landing-preview-top">
                   <div className="landing-preview-brand">
                     <span className="landing-preview-logo"><img src="/logo.png" alt="" /></span>
-                    <span><strong>نظام نمط</strong><small>لوحة المنشأة</small></span>
+                    <span><strong>{t('نظام نمط', 'Namat')}</strong><small>{t('لوحة المنشأة', 'Business dashboard')}</small></span>
                   </div>
-                  <span className="landing-preview-status">متصل</span>
+                  <span className="landing-preview-status">{t('متصل', 'Connected')}</span>
                 </div>
                 <div className="landing-preview-welcome">
-                  <small>مرحباً بك في لوحة التحكم</small>
-                  <strong>تابع أعمالك بكل وضوح</strong>
+                  <small>{t('مرحباً بك في لوحة التحكم', 'Welcome to your dashboard')}</small>
+                  <strong>{t('تابع أعمالك بكل وضوح', 'Keep track of your business')}</strong>
                 </div>
                 <div className="landing-preview-metrics">
-                  <div><span>المبيعات</span><strong>نقطة البيع</strong><ShoppingCart size={17} /></div>
-                  <div><span>الحسابات</span><strong>ميزان المراجعة</strong><BarChart3 size={17} /></div>
+                  <div><span>{t('المبيعات', 'Sales')}</span><strong>{t('نقطة البيع', 'Point of sale')}</strong><ShoppingCart size={17} /></div>
+                  <div><span>{t('الحسابات', 'Accounts')}</span><strong>{t('ميزان المراجعة', 'Trial balance')}</strong><BarChart3 size={17} /></div>
                 </div>
                 <div className="landing-preview-invoice">
                   <div className="landing-invoice-icon"><Receipt size={19} /></div>
-                  <div><small>فاتورة ضريبية مبسطة</small><strong>مبيعاتك وقيودك في مكان واحد</strong></div>
+                  <div><small>{t('فاتورة ضريبية مبسطة', 'Simple tax invoice')}</small><strong>{t('مبيعاتك وقيودك في مكان واحد', 'Sales and entries in one place')}</strong></div>
                   <Check size={18} />
                 </div>
                 <div className="landing-preview-footer">
-                  <span><GitBranch size={14} /> فروع متعددة</span>
-                  <span><ShieldCheck size={14} /> رمز QR</span>
-                  <span><Wallet size={14} /> صناديق مستقلة</span>
+                  <span><GitBranch size={14} /> {t('فروع متعددة', 'Multiple branches')}</span>
+                  <span><ShieldCheck size={14} /> {t('رمز QR', 'QR code')}</span>
+                  <span><Wallet size={14} /> {t('صناديق مستقلة', 'Independent cash drawers')}</span>
                 </div>
               </div>
               <div className="landing-float-card landing-float-card-top">
                 <span className="landing-float-icon"><FileCheck2 size={17} /></span>
-                <span><strong>فاتورة إلكترونية</strong><small>جاهزة للطباعة</small></span>
+                <span><strong>{t('فاتورة إلكترونية', 'E-invoice')}</strong><small>{t('جاهزة للطباعة', 'Ready to print')}</small></span>
               </div>
               <div className="landing-float-card landing-float-card-bottom">
                 <span className="landing-float-icon is-gold"><Landmark size={17} /></span>
-                <span><strong>ترحيل محاسبي</strong><small>بشكل تلقائي</small></span>
+                <span><strong>{t('ترحيل محاسبي', 'Accounting entries')}</strong><small>{t('بشكل تلقائي', 'Automatically')}</small></span>
               </div>
             </div>
           </div>
 
           <div className="landing-trust-strip">
-            <div><Check size={17} /> تجربة مجانية</div>
+            <div><Check size={17} /> {t('تجربة مجانية', 'Free trial')}</div>
             <span className="landing-trust-separator" />
-            <div><Check size={17} /> يدعم متطلبات الفوترة الإلكترونية</div>
+            <div><Check size={17} /> {t('يدعم متطلبات الفوترة الإلكترونية', 'Supports e-invoicing requirements')}</div>
             <span className="landing-trust-separator" />
-            <div><Check size={17} /> جاهز للعمل فوراً</div>
+            <div><Check size={17} /> {t('جاهز للعمل فوراً', 'Ready to use right away')}</div>
             <span className="landing-trust-separator" />
-            <div><Check size={17} /> تعدد الفروع</div>
+            <div><Check size={17} /> {t('تعدد الفروع', 'Multiple branches')}</div>
           </div>
         </section>
 
         <section id="features" className="landing-section landing-features-section">
           <div className="landing-section-heading">
-            <span className="landing-section-kicker">كل ما تحتاجه لإدارة يومك</span>
-            <h2>أدوات عملية، في نظام واحد</h2>
-            <p>من أول عملية بيع إلى التقارير المحاسبية، نمط يساعدك على متابعة التفاصيل بثقة.</p>
+            <span className="landing-section-kicker">{t('كل ما تحتاجه لإدارة يومك', 'Everything you need to run your day')}</span>
+            <h2>{t('أدوات عملية، في نظام واحد', 'Practical tools, all in one system')}</h2>
+            <p>{t('من أول عملية بيع إلى التقارير المحاسبية، نمط يساعدك على متابعة التفاصيل بثقة.', 'From the first sale to accounting reports, Namat helps you confidently track every detail.')}</p>
           </div>
           <div className="landing-feature-grid">
             {FEATURES.map((feature, index) => {
@@ -227,9 +249,9 @@ export default function LandingPage({ onLogin, onSignUp }) {
                   <span className={`landing-feature-icon feature-color-${index + 1}`}>
                     <FeatureIcon size={22} />
                   </span>
-                  <h3>{feature.title}</h3>
-                  <p>{feature.description}</p>
-                  <span className="landing-feature-arrow"><ArrowLeft size={17} /></span>
+                  <h3>{t(feature.title, feature.titleEn)}</h3>
+                  <p>{t(feature.description, feature.descriptionEn)}</p>
+                  <span className="landing-feature-arrow"><DirectionArrow size={17} /></span>
                 </article>
               );
             })}
@@ -238,9 +260,9 @@ export default function LandingPage({ onLogin, onSignUp }) {
 
         <section id="industries" className="landing-section landing-industries-section">
           <div className="landing-section-heading">
-            <span className="landing-section-kicker">مصمم لأعمالك</span>
-            <h2>مجالات عمل متنوعة، وتجربة مرنة</h2>
-            <p>اختر نشاطك وابدأ بتنظيم المبيعات والحسابات بما يناسب طبيعة منشأتك.</p>
+            <span className="landing-section-kicker">{t('مصمم لأعمالك', 'Designed for your business')}</span>
+            <h2>{t('مجالات عمل متنوعة، وتجربة مرنة', 'Versatile industries, a flexible experience')}</h2>
+            <p>{t('اختر نشاطك وابدأ بتنظيم المبيعات والحسابات بما يناسب طبيعة منشأتك.', 'Choose your industry and organize sales and accounts to suit your business.')}</p>
           </div>
           <div className="landing-industry-grid">
             {INDUSTRIES.map((industry) => {
@@ -249,10 +271,10 @@ export default function LandingPage({ onLogin, onSignUp }) {
                 <article className="landing-industry-card" key={industry.title}>
                   <span className="landing-industry-icon"><IndustryIcon size={23} /></span>
                   <div>
-                    <h3>{industry.title}</h3>
-                    <p>{industry.description}</p>
+                    <h3>{t(industry.title, industry.titleEn)}</h3>
+                    <p>{t(industry.description, industry.descriptionEn)}</p>
                   </div>
-                  <ArrowLeft className="landing-industry-arrow" size={17} />
+                  <DirectionArrow className="landing-industry-arrow" size={17} />
                 </article>
               );
             })}
@@ -261,20 +283,20 @@ export default function LandingPage({ onLogin, onSignUp }) {
 
         <section id="pricing" className="landing-section landing-pricing-section">
           <div className="landing-section-heading">
-            <span className="landing-section-kicker">خطط مرنة لمنشأتك</span>
-            <h2>ابدأ مجاناً، واختر ما يناسب نموك</h2>
-            <p>ابدأ بالتجربة المجانية، وتواصل معنا لمعرفة تفاصيل باقات الأعمال والفروع المتعددة.</p>
+            <span className="landing-section-kicker">{t('خطط مرنة لمنشأتك', 'Flexible plans for your business')}</span>
+            <h2>{t('ابدأ مجاناً، واختر ما يناسب نموك', 'Start free and choose what fits your growth')}</h2>
+            <p>{t('ابدأ بالتجربة المجانية، وتواصل معنا لمعرفة تفاصيل باقات الأعمال والفروع المتعددة.', 'Start with the free trial, then contact us to learn about Business and Multi-branch plans.')}</p>
           </div>
           <div className="landing-plan-grid">
             {PLANS.map((plan) => (
               <article className={`landing-plan-card${plan.featured ? ' is-featured' : ''}`} key={plan.name}>
-                {plan.featured && <span className="landing-plan-badge">للأعمال</span>}
-                <h3>باقة {plan.name}</h3>
-                <div className="landing-plan-price">{plan.price}</div>
-                <p className="landing-plan-description">{plan.description}</p>
+                {plan.featured && <span className="landing-plan-badge">{t('للأعمال', 'Popular')}</span>}
+                <h3>{t(`باقة ${plan.name}`, `${plan.nameEn} plan`)}</h3>
+                <div className="landing-plan-price">{t(plan.price, plan.priceEn)}</div>
+                <p className="landing-plan-description">{t(plan.description, plan.descriptionEn)}</p>
                 <ul>
-                  {plan.features.map((feature) => (
-                    <li key={feature}><Check size={16} />{feature}</li>
+                  {plan.features.map(([feature, featureEn]) => (
+                    <li key={feature}><Check size={16} />{t(feature, featureEn)}</li>
                   ))}
                 </ul>
                 <button
@@ -282,8 +304,8 @@ export default function LandingPage({ onLogin, onSignUp }) {
                   className={plan.featured ? 'landing-primary-button' : 'landing-plan-secondary'}
                   onClick={() => goToAuth('signup')}
                 >
-                  ابدأ الاستخدام
-                  <ArrowLeft size={16} />
+                  {t('ابدأ الاستخدام', 'Get started')}
+                  <DirectionArrow size={16} />
                 </button>
               </article>
             ))}
@@ -292,12 +314,12 @@ export default function LandingPage({ onLogin, onSignUp }) {
 
         <section className="landing-final-cta">
           <div>
-            <span>ابدأ خطوتك التالية</span>
-            <h2>اجعل إدارة منشأتك أوضح وأسهل مع نمط</h2>
+            <span>{t('ابدأ خطوتك التالية', 'Take your next step')}</span>
+            <h2>{t('اجعل إدارة منشأتك أوضح وأسهل مع نمط', 'Make managing your business clearer and easier with Namat')}</h2>
           </div>
           <button type="button" className="landing-final-button" onClick={() => goToAuth('signup')}>
-            ابدأ الاستخدام مجاناً
-            <ArrowLeft size={17} />
+            {t('ابدأ الاستخدام مجاناً', 'Get started for free')}
+            <DirectionArrow size={17} />
           </button>
         </section>
       </main>
@@ -305,14 +327,14 @@ export default function LandingPage({ onLogin, onSignUp }) {
       <footer className="landing-footer">
         <div className="landing-footer-inner">
           <a className="landing-brand" href="#home">
-            <span className="landing-brand-mark"><img src="/logo.png" alt="شعار نظام نمط" /></span>
+            <span className="landing-brand-mark"><img src="/logo.png" alt={t('شعار نظام نمط', 'Namat system logo')} /></span>
             <span className="landing-brand-copy">
-              <strong>نظام نمط السحابي</strong>
-              <small>Namat ERP</small>
+              <strong>{t('نظام نمط السحابي', 'Namat Cloud ERP')}</strong>
+              <small>{t('نمط ERP', 'Namat ERP')}</small>
             </span>
           </a>
-          <p>حلول محاسبية سحابية تساعد منشأتك على النمو.</p>
-          <span className="landing-footer-copy">© نظام نمط السحابي - Namat ERP</span>
+          <p>{t('حلول محاسبية سحابية تساعد منشأتك على النمو.', 'Cloud accounting solutions to help your business grow.')}</p>
+          <span className="landing-footer-copy">{t('© نظام نمط السحابي - نمط ERP', '© Namat Cloud ERP')}</span>
         </div>
       </footer>
     </div>

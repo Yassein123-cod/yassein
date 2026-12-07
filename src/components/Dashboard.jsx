@@ -33,26 +33,30 @@ import InvoiceHistory from './InvoiceHistory';
 import ItemsManager from './ItemsManager';
 import OrganizationSettings from './OrganizationSettings';
 import { printReport } from './printReport';
+import LanguageToggle from './LanguageToggle';
+import { useLanguage } from '../i18n/LanguageContext';
 import './Dashboard.css';
 
 const ACCOUNT_TYPE_LABELS = {
-  asset: { label: 'أصول', color: 'bg-blue-100 text-blue-700' },
-  liability: { label: 'خصوم', color: 'bg-amber-100 text-amber-700' },
-  equity: { label: 'حقوق ملكية', color: 'bg-purple-100 text-purple-700' },
-  revenue: { label: 'إيرادات', color: 'bg-emerald-100 text-emerald-700' },
-  expense: { label: 'مصروفات', color: 'bg-rose-100 text-rose-700' },
+  asset: { label: 'أصول', labelEn: 'Assets', color: 'bg-blue-100 text-blue-700' },
+  liability: { label: 'خصوم', labelEn: 'Liabilities', color: 'bg-amber-100 text-amber-700' },
+  equity: { label: 'حقوق ملكية', labelEn: 'Equity', color: 'bg-purple-100 text-purple-700' },
+  revenue: { label: 'إيرادات', labelEn: 'Revenue', color: 'bg-emerald-100 text-emerald-700' },
+  expense: { label: 'مصروفات', labelEn: 'Expenses', color: 'bg-rose-100 text-rose-700' },
 };
 
 const NAV_GROUPS = [
   {
     id: 'dashboard',
     title: 'لوحة التحكم',
+    titleEn: 'Dashboard',
     icon: LayoutDashboard,
     items: [
-      { id: 'reports', label: 'التقارير والأرصدة', tab: 'reports', icon: BarChart3 },
+      { id: 'reports', label: 'التقارير والأرصدة', labelEn: 'Reports & balances', tab: 'reports', icon: BarChart3 },
       {
         id: 'trialBalance',
         label: 'ميزان المراجعة',
+        labelEn: 'Trial balance',
         tab: 'reports',
         icon: FileSpreadsheet,
         target: 'trial-balance'
@@ -62,22 +66,25 @@ const NAV_GROUPS = [
   {
     id: 'sales',
     title: 'المبيعات ونقاط البيع',
+    titleEn: 'Sales & point of sale',
     icon: ShoppingCart,
     items: [
-      { id: 'pos', label: 'نقاط البيع (POS)', tab: 'pos', icon: Receipt },
-      { id: 'invoices', label: 'سجل الفواتير الصادرة', tab: 'invoices', icon: FileText },
-      { id: 'items', label: 'المنتجات والخدمات', tab: 'items', icon: Package }
+      { id: 'pos', label: 'نقاط البيع (POS)', labelEn: 'Point of sale (POS)', tab: 'pos', icon: Receipt },
+      { id: 'invoices', label: 'سجل الفواتير الصادرة', labelEn: 'Issued invoices', tab: 'invoices', icon: FileText },
+      { id: 'items', label: 'المنتجات والخدمات', labelEn: 'Products & services', tab: 'items', icon: Package }
     ]
   },
   {
     id: 'finance',
     title: 'المالية والصناديق',
+    titleEn: 'Finance & cash',
     icon: Wallet,
     items: [
-      { id: 'expenses', label: 'المصروفات والتحويلات', tab: 'expenses', icon: Receipt },
+      { id: 'expenses', label: 'المصروفات والتحويلات', labelEn: 'Expenses & transfers', tab: 'expenses', icon: Receipt },
       {
         id: 'cashBalances',
         label: 'أرصدة الصناديق والبنوك',
+        labelEn: 'Cash & bank balances',
         tab: 'reports',
         icon: Landmark,
         target: 'cash-balances'
@@ -87,33 +94,36 @@ const NAV_GROUPS = [
   {
     id: 'accounting',
     title: 'الحسابات العامة',
+    titleEn: 'Accounting',
     icon: BookOpen,
     items: [
-      { id: 'journal', label: 'القيود اليومية', tab: 'journal', icon: FileText },
-      { id: 'statement', label: 'كشف حساب / الأستاذ العام', tab: 'statement', icon: FileSpreadsheet },
-      { id: 'accounts', label: 'دليل الحسابات الشجري', tab: 'accounts', icon: BookOpen },
-      { id: 'settings', label: 'إعدادات المنشأة والضريبة', tab: 'settings', icon: Settings }
+      { id: 'journal', label: 'القيود اليومية', labelEn: 'Journal entries', tab: 'journal', icon: FileText },
+      { id: 'statement', label: 'كشف حساب / الأستاذ العام', labelEn: 'Account statement / ledger', tab: 'statement', icon: FileSpreadsheet },
+      { id: 'accounts', label: 'دليل الحسابات الشجري', labelEn: 'Chart of accounts', tab: 'accounts', icon: BookOpen },
+      { id: 'settings', label: 'إعدادات المنشأة والضريبة', labelEn: 'Organization & tax settings', tab: 'settings', icon: Settings }
     ]
   },
   {
     id: 'organization',
     title: 'الهيكل التنظيمي',
+    titleEn: 'Organization',
     icon: Building,
     items: [
-      { id: 'branches', label: 'الفروع والصناديق المستقلة', tab: 'branches', icon: GitBranch }
+      { id: 'branches', label: 'الفروع والصناديق المستقلة', labelEn: 'Branches & cash accounts', tab: 'branches', icon: GitBranch }
     ]
   }
 ];
 
 const SUBSCRIPTION_CONTACTS = [
-  { label: 'واتساب السعودية', phone: '+966566796632' },
-  { label: 'واتساب مصر', phone: '+201097725946' }
+  { label: 'واتساب السعودية', labelEn: 'WhatsApp Saudi Arabia', phone: '+966566796632' },
+  { label: 'واتساب مصر', labelEn: 'WhatsApp Egypt', phone: '+201097725946' }
 ];
 
 function SubscriptionPlans({ org, expired, onClose, onSignOut }) {
+  const { t } = useLanguage();
   const plans = [
-    { id: 'monthly', name: 'الباقة الشهرية', duration: 'تجديد شهري' },
-    { id: 'annual', name: 'الباقة السنوية', duration: 'تجديد سنوي' }
+    { id: 'monthly', name: t('الباقة الشهرية', 'Monthly plan'), duration: t('تجديد شهري', 'Monthly renewal') },
+    { id: 'annual', name: t('الباقة السنوية', 'Annual plan'), duration: t('تجديد سنوي', 'Annual renewal') }
   ];
 
   return (
@@ -129,7 +139,7 @@ function SubscriptionPlans({ org, expired, onClose, onSignOut }) {
             type="button"
             className="subscription-close"
             onClick={onClose}
-            aria-label="إغلاق"
+            aria-label={t('إغلاق', 'Close')}
           >
             <X className="h-5 w-5" />
           </button>
@@ -140,12 +150,20 @@ function SubscriptionPlans({ org, expired, onClose, onSignOut }) {
             {expired ? <CalendarDays className="h-6 w-6" /> : <Crown className="h-6 w-6" />}
           </div>
           <h1 id="subscription-title">
-            {expired ? 'انتهت فترتك التجريبية (15 يوماً)' : 'ترقية اشتراك المنشأة'}
+            {expired
+              ? t('انتهت فترتك التجريبية (15 يوماً)', 'Your 15-day trial has ended')
+              : t('ترقية اشتراك المنشأة', 'Upgrade your subscription')}
           </h1>
           <p>
             {expired
-              ? `انتهت الفترة التجريبية لمنشأة ${org.name}. اختر إحدى الباقات للتواصل مع فريق التفعيل.`
-              : `اختر الباقة المناسبة لمنشأة ${org.name} وتواصل معنا لإتمام التفعيل.`}
+              ? t(
+                `انتهت الفترة التجريبية لمنشأة ${org.name}. اختر إحدى الباقات للتواصل مع فريق التفعيل.`,
+                `The trial for ${org.name} has ended. Choose a plan to contact our activation team.`
+              )
+              : t(
+                `اختر الباقة المناسبة لمنشأة ${org.name} وتواصل معنا لإتمام التفعيل.`,
+                `Choose a plan for ${org.name} and contact us to activate it.`
+              )}
           </p>
         </div>
 
@@ -154,13 +172,18 @@ function SubscriptionPlans({ org, expired, onClose, onSignOut }) {
             <article className="subscription-plan-card" key={plan.id}>
               <span className="subscription-plan-duration">{plan.duration}</span>
               <h2>{plan.name}</h2>
-              <div className="subscription-plan-price">تواصل معنا لمعرفة السعر</div>
-              <p>يتم تأكيد تفاصيل الاشتراك والتفعيل مباشرة مع فريقنا.</p>
+              <div className="subscription-plan-price">
+                {t('تواصل معنا لمعرفة السعر', 'Contact us for pricing')}
+              </div>
+              <p>{t('يتم تأكيد تفاصيل الاشتراك والتفعيل مباشرة مع فريقنا.', 'Our team will confirm your subscription and activation details.')}</p>
               <div className="subscription-contact-list">
                 {SUBSCRIPTION_CONTACTS.map((contact) => {
                   const phone = contact.phone.replace(/\D/g, '');
                   const message = encodeURIComponent(
-                    `السلام عليكم، أرغب بتفعيل ${plan.name} لمنشأة ${org.name}.`
+                    t(
+                      `السلام عليكم، أرغب بتفعيل ${plan.name} لمنشأة ${org.name}.`,
+                      `Hello, I would like to activate the ${plan.name} for ${org.name}.`
+                    )
                   );
                   return (
                     <a
@@ -171,7 +194,7 @@ function SubscriptionPlans({ org, expired, onClose, onSignOut }) {
                       className="subscription-whatsapp-link"
                     >
                       <MessageCircle className="h-4 w-4" />
-                      {contact.label}
+                      {t(contact.label, contact.labelEn)}
                     </a>
                   );
                 })}
@@ -183,7 +206,7 @@ function SubscriptionPlans({ org, expired, onClose, onSignOut }) {
         {expired && (
           <button type="button" className="subscription-signout" onClick={onSignOut}>
             <LogOut className="h-4 w-4" />
-            تسجيل الخروج
+            {t('تسجيل الخروج', 'Sign out')}
           </button>
         )}
       </section>
@@ -192,6 +215,7 @@ function SubscriptionPlans({ org, expired, onClose, onSignOut }) {
 }
 
 export default function Dashboard({ workspace, onSignOut }) {
+  const { language, t } = useLanguage();
   const { orgUser } = workspace;
   const [org, setOrg] = useState(workspace.org);
   const [activeBranch, setActiveBranch] = useState(workspace.branch);
@@ -280,7 +304,7 @@ export default function Dashboard({ workspace, onSignOut }) {
     try {
       setAccounts(await loadAccounts());
     } catch (error) {
-      setAccountsError(error.message || 'تعذر تحميل دليل الحسابات.');
+      setAccountsError(error.message || t('تعذر تحميل دليل الحسابات.', 'Unable to load the chart of accounts.'));
     } finally {
       setLoading(false);
     }
@@ -299,7 +323,7 @@ export default function Dashboard({ workspace, onSignOut }) {
         current
       );
     } catch (error) {
-      setBranchesError(error.message || 'تعذر تحميل الفروع.');
+      setBranchesError(error.message || t('تعذر تحميل الفروع.', 'Unable to load branches.'));
     } finally {
       setBranchesLoading(false);
     }
@@ -327,9 +351,9 @@ export default function Dashboard({ workspace, onSignOut }) {
   };
 
   const quickActions = [
-    { label: 'فاتورة مبيعات (POS)', tab: 'pos', icon: ShoppingCart },
-    { label: 'سند صرف / مصروف', tab: 'expenses', icon: Receipt },
-    { label: 'قيد يومي', tab: 'journal', icon: FileText }
+    { label: 'فاتورة مبيعات (POS)', labelEn: 'Sales invoice (POS)', tab: 'pos', icon: ShoppingCart },
+    { label: 'سند صرف / مصروف', labelEn: 'Payment voucher / expense', tab: 'expenses', icon: Receipt },
+    { label: 'قيد يومي', labelEn: 'Journal entry', tab: 'journal', icon: FileText }
   ];
   const hasValidVat = /^\d{15}$/.test(String(org.vat_number || ''));
   const subscriptionExempt =
@@ -344,7 +368,7 @@ export default function Dashboard({ workspace, onSignOut }) {
     !subscriptionExempt && hasTrialEndDate && !trialExpired
       ? Math.max(1, Math.ceil((trialEndsAt - clock.getTime()) / (24 * 60 * 60 * 1000)))
       : null;
-  const formattedClock = new Intl.DateTimeFormat('ar-SA', {
+  const formattedClock = new Intl.DateTimeFormat(language === 'ar' ? 'ar-SA' : 'en-US', {
     dateStyle: 'medium',
     timeStyle: 'short',
     timeZone: 'Asia/Riyadh'
@@ -352,27 +376,27 @@ export default function Dashboard({ workspace, onSignOut }) {
 
   if (trialExpired) {
     return (
-      <div dir="rtl" className="subscription-gate font-sans">
+      <div dir={language === 'ar' ? 'rtl' : 'ltr'} className="subscription-gate font-sans">
         <SubscriptionPlans org={org} expired onSignOut={onSignOut} />
       </div>
     );
   }
 
   return (
-    <div dir="rtl" className="dashboard-shell font-sans">
+    <div dir={language === 'ar' ? 'rtl' : 'ltr'} className="dashboard-shell font-sans">
       <aside className="dashboard-sidebar">
         <div>
           <div className="dashboard-brand">
             <div className="dashboard-brand-logo">
-              <img src="/logo.png" alt="شعار نظام نمط" />
+              <img src="/logo.png" alt={t('شعار نظام نمط', 'Namat logo')} />
             </div>
             <div>
-              <div className="font-bold text-base">نظام نمط السحابي</div>
+              <div className="font-bold text-base">{t('نظام نمط السحابي', 'Namat Cloud ERP')}</div>
               <div className="text-xs text-slate-400">Namat ERP</div>
             </div>
           </div>
 
-          <nav className="dashboard-nav" aria-label="القائمة الرئيسية">
+          <nav className="dashboard-nav" aria-label={t('القائمة الرئيسية', 'Main navigation')}>
             {NAV_GROUPS.map((group) => {
               const GroupIcon = group.icon;
               const isOpen = openSidebarGroup === group.id;
@@ -386,7 +410,7 @@ export default function Dashboard({ workspace, onSignOut }) {
                   >
                     <span className="flex items-center gap-3">
                       <GroupIcon className="h-4 w-4 text-[#C59B27]" />
-                      <span>{group.title}</span>
+                      <span>{t(group.title, group.titleEn)}</span>
                     </span>
                     <ChevronDown className={`h-4 w-4 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
                   </button>
@@ -404,7 +428,7 @@ export default function Dashboard({ workspace, onSignOut }) {
                             className={`dashboard-nav-item${isActive ? ' is-active' : ''}`}
                           >
                             <ItemIcon className="h-4 w-4 shrink-0" />
-                            <span>{item.label}</span>
+                            <span>{t(item.label, item.labelEn)}</span>
                           </button>
                         );
                       })}
@@ -418,23 +442,25 @@ export default function Dashboard({ workspace, onSignOut }) {
 
         <button type="button" onClick={onSignOut} className="dashboard-signout">
           <LogOut className="h-4 w-4" />
-          <span>تسجيل الخروج</span>
+          <span>{t('تسجيل الخروج', 'Sign out')}</span>
         </button>
       </aside>
 
       <main className="dashboard-main">
         <header className="dashboard-topbar">
           <div className="dashboard-topbar-org">
-            <div className="text-xs text-white/65">المنشأة</div>
+            <div className="text-xs text-white/65">{t('المنشأة', 'Organization')}</div>
             <h1>{org.name}</h1>
-            <div className="text-xs text-white/75">مرحباً، {orgUser.full_name}</div>
+            <div className="text-xs text-white/75">
+              {t(`مرحباً، ${orgUser.full_name}`, `Welcome, ${orgUser.full_name}`)}
+            </div>
           </div>
 
           <div className="dashboard-topbar-controls">
             <label className="dashboard-branch-picker">
               <GitBranch className="h-4 w-4 text-[#C59B27]" />
-              <span className="dashboard-branch-label">الفرع النشط</span>
-              <span className="sr-only">اختيار الفرع النشط</span>
+              <span className="dashboard-branch-label">{t('الفرع النشط', 'Active branch')}</span>
+              <span className="sr-only">{t('اختيار الفرع النشط', 'Select active branch')}</span>
               <select
                 value={activeBranch?.id || ''}
                 disabled={branchesLoading || branches.length === 0}
@@ -444,7 +470,7 @@ export default function Dashboard({ workspace, onSignOut }) {
                 }}
               >
                 {branches.length === 0 && (
-                  <option value="">{activeBranch?.name || 'لا توجد فروع'}</option>
+                  <option value="">{activeBranch?.name || t('لا توجد فروع', 'No branches available')}</option>
                 )}
                 {branches.map((branch) => (
                   <option key={branch.id} value={branch.id}>
@@ -455,9 +481,11 @@ export default function Dashboard({ workspace, onSignOut }) {
               <ChevronDown className="h-4 w-4 text-white/65" />
             </label>
 
-            <div className="dashboard-clock" aria-label="التاريخ والوقت الحالي">
+            <div className="dashboard-clock" aria-label={t('التاريخ والوقت الحالي', 'Current date and time')}>
               <span>{formattedClock}</span>
             </div>
+
+            <LanguageToggle />
 
             <div className="dashboard-quick-actions">
               <button
@@ -467,7 +495,7 @@ export default function Dashboard({ workspace, onSignOut }) {
                 className="dashboard-quick-trigger"
               >
                 <Plus className="h-5 w-5" />
-                <span>إضافة سريعة</span>
+                <span>{t('إضافة سريعة', 'Quick add')}</span>
               </button>
               {quickMenuOpen && (
                 <div className="dashboard-quick-menu">
@@ -487,7 +515,7 @@ export default function Dashboard({ workspace, onSignOut }) {
                         }}
                       >
                         <ActionIcon className="h-4 w-4 text-[#15803D]" />
-                        {action.label}
+                        {t(action.label, action.labelEn)}
                       </button>
                     );
                   })}
@@ -496,17 +524,21 @@ export default function Dashboard({ workspace, onSignOut }) {
             </div>
           </div>
           {branchesError && (
-            <div role="alert" className="dashboard-header-error">{branchesError}</div>
+            <div role="alert" className="dashboard-header-error">
+              {branchesError || t('تعذر تحميل الفروع.', 'Unable to load branches.')}
+            </div>
           )}
         </header>
-
         <div className="dashboard-content">
           {trialDaysRemaining !== null && (
             <div className="trial-subscription-banner" role="status">
               <div className="trial-subscription-copy">
                 <CalendarDays className="h-5 w-5 shrink-0" />
                 <span>
-                  أنت في الفترة التجريبية المجانية — متبقي {trialDaysRemaining} يوم
+                  {t(
+                    `أنت في الفترة التجريبية المجانية — متبقي ${trialDaysRemaining} يوم`,
+                    `You are on the free trial — ${trialDaysRemaining} days remaining`
+                  )}
                 </span>
               </div>
               <button
@@ -515,7 +547,7 @@ export default function Dashboard({ workspace, onSignOut }) {
                 className="trial-upgrade-button"
               >
                 <Crown className="h-4 w-4" />
-                ترقية الاشتراك
+                {t('ترقية الاشتراك', 'Upgrade subscription')}
               </button>
             </div>
           )}
@@ -523,8 +555,13 @@ export default function Dashboard({ workspace, onSignOut }) {
           {activeTab === 'reports' && !hasValidVat && (
             <div role="alert" className="dashboard-vat-alert">
               <div>
-                <strong>الرقم الضريبي غير مكتمل</strong>
-                <p>أضف الرقم الضريبي المكوّن من 15 رقماً لاكتمال بيانات الفواتير ورمز ZATCA.</p>
+                <strong>{t('الرقم الضريبي غير مكتمل', 'Tax number is incomplete')}</strong>
+                <p>
+                  {t(
+                    'أضف الرقم الضريبي المكوّن من 15 رقماً لاكتمال بيانات الفواتير ورمز ZATCA.',
+                    'Add the 15-digit tax number to complete invoice and ZATCA QR details.'
+                  )}
+                </p>
               </div>
               <button
                 type="button"
@@ -534,7 +571,7 @@ export default function Dashboard({ workspace, onSignOut }) {
                   group: 'accounting'
                 })}
               >
-                إكمال بيانات الرقم الضريبي
+                {t('إكمال بيانات الرقم الضريبي', 'Complete tax details')}
               </button>
             </div>
           )}
@@ -561,34 +598,42 @@ export default function Dashboard({ workspace, onSignOut }) {
           <div className="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
             <div className="p-6 border-b border-slate-100 flex items-center justify-between">
               <div>
-                <h2 className="text-lg font-bold text-slate-800">شجرة الحسابات المولّدة تلقائياً</h2>
-                <p className="text-xs text-slate-500 mt-0.5">تم تجهيز هذا الدليل آلياً بناءً على طبيعة نشاط منشأتك</p>
+                <h2 className="text-lg font-bold text-slate-800">
+                  {t('شجرة الحسابات المولّدة تلقائياً', 'Generated chart of accounts')}
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {t(
+                    'تم تجهيز هذا الدليل آلياً بناءً على طبيعة نشاط منشأتك',
+                    'This chart was generated for your organization’s business type.'
+                  )}
+                </p>
               </div>
               <span className="text-xs font-bold bg-indigo-50 text-indigo-700 px-3 py-1.5 rounded-lg">
-                إجمالي الحسابات: {accounts.length}
+                {t(`إجمالي الحسابات: ${accounts.length}`, `Total accounts: ${accounts.length}`)}
               </span>
             </div>
 
             {loading ? (
               <div className="p-12 flex items-center justify-center text-slate-500 gap-2">
                 <Loader2 className="w-5 h-5 animate-spin text-indigo-600" />
-                <span>جاري تحميل دليل الحسابات من السحابة...</span>
+                <span>{t('جاري تحميل دليل الحسابات من السحابة...', 'Loading chart of accounts...')}</span>
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-right text-sm">
                   <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
                     <tr>
-                      <th className="py-3.5 px-6">رمز الحساب</th>
-                      <th className="py-3.5 px-6">اسم الحساب</th>
-                      <th className="py-3.5 px-6">التصنيف</th>
-                      <th className="py-3.5 px-6">النوع</th>
+                      <th className="py-3.5 px-6">{t('رمز الحساب', 'Account code')}</th>
+                      <th className="py-3.5 px-6">{t('اسم الحساب', 'Account name')}</th>
+                      <th className="py-3.5 px-6">{t('التصنيف', 'Category')}</th>
+                      <th className="py-3.5 px-6">{t('النوع', 'Type')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {accounts.map((acc) => {
                       const typeInfo = ACCOUNT_TYPE_LABELS[acc.account_type] || {
                         label: acc.account_type,
+                        labelEn: acc.account_type,
                         color: 'bg-slate-100 text-slate-700'
                       };
                       const isMainCategory = acc.code.length === 1;
@@ -601,17 +646,22 @@ export default function Dashboard({ workspace, onSignOut }) {
                             <td className="py-3 px-6 font-mono text-[#0B2545]">{acc.code}</td>
                             <td
                               className="py-3 px-6 text-slate-800"
-                              style={{ paddingRight: `${1.5 + depth * 1.15}rem` }}
+                              style={{
+                                [language === 'ar' ? 'paddingRight' : 'paddingLeft']:
+                                  `${1.5 + depth * 1.15}rem`
+                              }}
                             >
                               {acc.name_ar}
                             </td>
                           <td className="py-3 px-6">
                             <span className={`px-2.5 py-1 rounded-lg text-xs font-semibold ${typeInfo.color}`}>
-                              {typeInfo.label}
+                              {t(typeInfo.label, typeInfo.labelEn)}
                             </span>
                           </td>
                           <td className="py-3 px-6 text-xs text-slate-500">
-                            {isMainCategory ? 'حساب رئيسي' : 'حساب فرعي'}
+                            {isMainCategory
+                              ? t('حساب رئيسي', 'Main account')
+                              : t('حساب فرعي', 'Subaccount')}
                           </td>
                         </tr>
                       );
@@ -663,7 +713,7 @@ export default function Dashboard({ workspace, onSignOut }) {
         {loading && activeTab === 'accounts' && (
           <div className="mt-4 flex items-center gap-2 text-sm text-slate-500">
             <Loader2 className="h-4 w-4 animate-spin text-[#15803D]" />
-            جاري تحميل شجرة الحسابات...
+            {t('جاري تحميل شجرة الحسابات...', 'Loading chart of accounts...')}
           </div>
         )}
         </div>

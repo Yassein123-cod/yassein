@@ -113,6 +113,27 @@ html {
   gap: 18px;
 }
 
+.landing-language-toggle {
+  display: inline-flex;
+  min-height: 38px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1px solid #dbe3eb;
+  border-radius: 10px;
+  background: #fff;
+  padding: 0 11px;
+  color: var(--landing-navy);
+  font-size: 11px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.landing-language-toggle:hover {
+  border-color: #b7c8d8;
+  background: #f8fafc;
+}
+
 .landing-primary-button {
   display: inline-flex;
   min-height: 42px;
@@ -383,7 +404,7 @@ html {
   display: inline-block;
   width: 5px;
   height: 5px;
-  margin-left: 5px;
+  margin-inline-start: 5px;
   border-radius: 50%;
   background: var(--landing-green);
   content: '';
@@ -435,7 +456,7 @@ html {
 .landing-preview-metrics svg {
   position: absolute;
   top: 10px;
-  left: 10px;
+  inset-inline-end: 10px;
   color: var(--landing-green);
 }
 
@@ -466,7 +487,7 @@ html {
 }
 
 .landing-preview-invoice > svg {
-  margin-right: auto;
+  margin-inline-start: auto;
   color: var(--landing-green);
 }
 
@@ -504,12 +525,12 @@ html {
 
 .landing-float-card-top {
   top: 56px;
-  right: -12px;
+  inset-inline-start: -12px;
 }
 
 .landing-float-card-bottom {
   bottom: 56px;
-  left: -12px;
+  inset-inline-end: -12px;
 }
 
 .landing-float-icon {
@@ -676,7 +697,7 @@ html {
 
 .landing-feature-arrow {
   position: absolute;
-  left: 18px;
+  inset-inline-end: 18px;
   bottom: 19px;
   color: var(--landing-gold);
 }
@@ -728,7 +749,7 @@ html {
 
 .landing-industry-arrow {
   flex: 0 0 auto;
-  margin-right: auto;
+  margin-inline-start: auto;
   color: var(--landing-gold);
 }
 
@@ -762,7 +783,7 @@ html {
 .landing-plan-badge {
   position: absolute;
   top: -13px;
-  left: 20px;
+  inset-inline-end: 20px;
   border-radius: 999px;
   background: var(--landing-gold);
   padding: 6px 12px;
@@ -929,11 +950,11 @@ html {
   }
 
   .landing-float-card-top {
-    right: -5px;
+    inset-inline-start: -5px;
   }
 
   .landing-float-card-bottom {
-    left: -5px;
+    inset-inline-end: -5px;
   }
 
   .landing-feature-grid {
@@ -966,8 +987,7 @@ html {
   .landing-nav {
     position: absolute;
     top: calc(100% + 1px);
-    right: 0;
-    left: 0;
+    inset-inline: 0;
     display: none;
     align-items: stretch;
     gap: 0;
@@ -1052,12 +1072,12 @@ html {
 
   .landing-float-card-top {
     top: 22px;
-    right: 0;
+    inset-inline-start: 0;
   }
 
   .landing-float-card-bottom {
     bottom: 20px;
-    left: 0;
+    inset-inline-end: 0;
   }
 
   .landing-trust-strip {
@@ -1104,7 +1124,7 @@ html {
   }
 
   .landing-feature-arrow {
-    left: 13px;
+    inset-inline-end: 13px;
     bottom: 13px;
   }
 

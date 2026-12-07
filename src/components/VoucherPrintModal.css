@@ -200,6 +200,11 @@
   border-bottom: 1px solid #64748b;
 }
 
+.voucher-print-paper[dir='ltr'] .voucher-details-table th,
+.voucher-print-paper[dir='ltr'] .voucher-details-table td {
+  text-align: left;
+}
+
 @page voucherA4 {
   size: A4;
   margin: 14mm;

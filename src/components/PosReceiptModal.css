@@ -193,7 +193,7 @@
 
 .pos-receipt-meta strong {
   color: #172033;
-  text-align: left;
+  text-align: end;
 }
 
 .pos-receipt-items {
@@ -201,7 +201,7 @@
   margin: 14px 0;
   border-collapse: collapse;
   table-layout: fixed;
-  text-align: right;
+  text-align: start;
 }
 
 .pos-receipt-items th,
