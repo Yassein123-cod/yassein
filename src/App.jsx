@@ -120,5 +120,5 @@ export default function App() {
     );
   }
 
-  return <Dashboard workspace={workspace} onReset={handleSignOut} />;
+  return <Dashboard workspace={workspace} onSignOut={handleSignOut} />;
 }

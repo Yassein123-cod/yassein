@@ -58,6 +58,8 @@ export async function createWorkspaceTenant({
   city,
   authUser
 }) {
+  const trialEndsAt = new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toISOString();
+
   // 1. إنشاء المنشأة
   const { data: org, error: orgError } = await supabase
     .from('organizations')
@@ -65,8 +67,10 @@ export async function createWorkspaceTenant({
       {
         name: orgName,
         business_type: businessType,
-        currency: 'SAR'
-      
+        currency: 'SAR',
+        subscription_plan: 'trial',
+        trial_ends_at: trialEndsAt,
+        is_unlimited: false
       }
     ])
     .select()

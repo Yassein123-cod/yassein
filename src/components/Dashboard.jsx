@@ -16,7 +16,11 @@ import {
   FileSpreadsheet,
   LogOut,
   Loader2,
-  Wallet
+  Wallet,
+  CalendarDays,
+  Crown,
+  MessageCircle,
+  X
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import BranchesManager from './BranchesManager';
@@ -101,7 +105,93 @@ const NAV_GROUPS = [
   }
 ];
 
-export default function Dashboard({ workspace, onReset }) {
+const SUBSCRIPTION_CONTACTS = [
+  { label: 'واتساب السعودية', phone: '+966566796632' },
+  { label: 'واتساب مصر', phone: '+201097725946' }
+];
+
+function SubscriptionPlans({ org, expired, onClose, onSignOut }) {
+  const plans = [
+    { id: 'monthly', name: 'الباقة الشهرية', duration: 'تجديد شهري' },
+    { id: 'annual', name: 'الباقة السنوية', duration: 'تجديد سنوي' }
+  ];
+
+  return (
+    <div className={`subscription-overlay${expired ? ' is-expired' : ''}`}>
+      <section
+        className="subscription-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="subscription-title"
+      >
+        {!expired && (
+          <button
+            type="button"
+            className="subscription-close"
+            onClick={onClose}
+            aria-label="إغلاق"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        )}
+
+        <div className="subscription-heading">
+          <div className="subscription-icon">
+            {expired ? <CalendarDays className="h-6 w-6" /> : <Crown className="h-6 w-6" />}
+          </div>
+          <h1 id="subscription-title">
+            {expired ? 'انتهت فترتك التجريبية (15 يوماً)' : 'ترقية اشتراك المنشأة'}
+          </h1>
+          <p>
+            {expired
+              ? `انتهت الفترة التجريبية لمنشأة ${org.name}. اختر إحدى الباقات للتواصل مع فريق التفعيل.`
+              : `اختر الباقة المناسبة لمنشأة ${org.name} وتواصل معنا لإتمام التفعيل.`}
+          </p>
+        </div>
+
+        <div className="subscription-plan-grid">
+          {plans.map((plan) => (
+            <article className="subscription-plan-card" key={plan.id}>
+              <span className="subscription-plan-duration">{plan.duration}</span>
+              <h2>{plan.name}</h2>
+              <div className="subscription-plan-price">تواصل معنا لمعرفة السعر</div>
+              <p>يتم تأكيد تفاصيل الاشتراك والتفعيل مباشرة مع فريقنا.</p>
+              <div className="subscription-contact-list">
+                {SUBSCRIPTION_CONTACTS.map((contact) => {
+                  const phone = contact.phone.replace(/\D/g, '');
+                  const message = encodeURIComponent(
+                    `السلام عليكم، أرغب بتفعيل ${plan.name} لمنشأة ${org.name}.`
+                  );
+                  return (
+                    <a
+                      key={contact.phone}
+                      href={`https://wa.me/${phone}?text=${message}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="subscription-whatsapp-link"
+                    >
+                      <MessageCircle className="h-4 w-4" />
+                      {contact.label}
+                    </a>
+                  );
+                })}
+              </div>
+            </article>
+          ))}
+        </div>
+
+        {expired && (
+          <button type="button" className="subscription-signout" onClick={onSignOut}>
+            <LogOut className="h-4 w-4" />
+            تسجيل الخروج
+          </button>
+        )}
+      </section>
+    </div>
+  );
+}
+
+export default function Dashboard({ workspace, onSignOut }) {
   const { orgUser } = workspace;
   const [org, setOrg] = useState(workspace.org);
   const [activeBranch, setActiveBranch] = useState(workspace.branch);
@@ -113,6 +203,7 @@ export default function Dashboard({ workspace, onReset }) {
   const [openSidebarGroup, setOpenSidebarGroup] = useState('dashboard');
   const [quickMenuOpen, setQuickMenuOpen] = useState(false);
   const [clock, setClock] = useState(() => new Date());
+  const [showSubscriptionPlans, setShowSubscriptionPlans] = useState(false);
   const [accounts, setAccounts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [accountsError, setAccountsError] = useState('');
@@ -241,11 +332,31 @@ export default function Dashboard({ workspace, onReset }) {
     { label: 'قيد يومي', tab: 'journal', icon: FileText }
   ];
   const hasValidVat = /^\d{15}$/.test(String(org.vat_number || ''));
+  const subscriptionExempt =
+    org.is_unlimited === true ||
+    org.subscription_plan === 'active' ||
+    org.subscription_plan === 'enterprise';
+  const trialEndsAt = Date.parse(org.trial_ends_at);
+  const hasTrialEndDate = Number.isFinite(trialEndsAt);
+  const trialExpired =
+    !subscriptionExempt && hasTrialEndDate && trialEndsAt < clock.getTime();
+  const trialDaysRemaining =
+    !subscriptionExempt && hasTrialEndDate && !trialExpired
+      ? Math.max(1, Math.ceil((trialEndsAt - clock.getTime()) / (24 * 60 * 60 * 1000)))
+      : null;
   const formattedClock = new Intl.DateTimeFormat('ar-SA', {
     dateStyle: 'medium',
     timeStyle: 'short',
     timeZone: 'Asia/Riyadh'
   }).format(clock);
+
+  if (trialExpired) {
+    return (
+      <div dir="rtl" className="subscription-gate font-sans">
+        <SubscriptionPlans org={org} expired onSignOut={onSignOut} />
+      </div>
+    );
+  }
 
   return (
     <div dir="rtl" className="dashboard-shell font-sans">
@@ -305,7 +416,7 @@ export default function Dashboard({ workspace, onReset }) {
           </nav>
         </div>
 
-        <button type="button" onClick={onReset} className="dashboard-signout">
+        <button type="button" onClick={onSignOut} className="dashboard-signout">
           <LogOut className="h-4 w-4" />
           <span>تسجيل الخروج</span>
         </button>
@@ -390,6 +501,25 @@ export default function Dashboard({ workspace, onReset }) {
         </header>
 
         <div className="dashboard-content">
+          {trialDaysRemaining !== null && (
+            <div className="trial-subscription-banner" role="status">
+              <div className="trial-subscription-copy">
+                <CalendarDays className="h-5 w-5 shrink-0" />
+                <span>
+                  أنت في الفترة التجريبية المجانية — متبقي {trialDaysRemaining} يوم
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSubscriptionPlans(true)}
+                className="trial-upgrade-button"
+              >
+                <Crown className="h-4 w-4" />
+                ترقية الاشتراك
+              </button>
+            </div>
+          )}
+
           {activeTab === 'reports' && !hasValidVat && (
             <div role="alert" className="dashboard-vat-alert">
               <div>
@@ -538,6 +668,12 @@ export default function Dashboard({ workspace, onReset }) {
         )}
         </div>
       </main>
+      {showSubscriptionPlans && (
+        <SubscriptionPlans
+          org={org}
+          onClose={() => setShowSubscriptionPlans(false)}
+        />
+      )}
     </div>
   );
 }
