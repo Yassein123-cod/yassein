@@ -279,6 +279,48 @@
   padding: 26px 28px 40px;
 }
 
+.journal-entry-actions,
+.journal-entry-action-buttons {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.journal-entry-actions {
+  flex-wrap: wrap;
+}
+
+.journal-entry-action-buttons {
+  flex-wrap: wrap;
+}
+
+.journal-entry-action-buttons button {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid #dbe3eb;
+  border-radius: 9px;
+  background: #fff;
+  padding: 6px 9px;
+  color: #334155;
+  font-size: 11px;
+  font-weight: 700;
+  transition: color 150ms ease, background 150ms ease, border-color 150ms ease;
+}
+
+.journal-entry-action-buttons button:hover:not(:disabled) {
+  border-color: #bbf7d0;
+  background: #f0fdf4;
+  color: #166534;
+}
+
+.journal-entry-action-buttons button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
 .trial-subscription-banner {
   display: flex;
   align-items: center;
@@ -722,7 +764,8 @@
   body[data-print-target] .dashboard-header-error,
   body[data-print-target] .dashboard-vat-alert,
   body[data-print-target] .report-print-controls,
-  body[data-print-target] .journal-entries-error {
+  body[data-print-target] .journal-entries-error,
+  body[data-print-target] .journal-entry-action-buttons {
     display: none !important;
   }
 

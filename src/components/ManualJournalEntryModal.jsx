@@ -1,13 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, X, Trash2, Loader2 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import { createManualJournalEntry } from '../services/journalService';
+import {
+  createManualJournalEntry,
+  updateManualJournalEntry
+} from '../services/journalService';
 
 const createLine = (id) => ({
   id,
   accountId: '',
   debit: '',
-  credit: ''
+  credit: '',
+  memo: ''
 });
 
 function toCents(value) {
@@ -19,17 +23,26 @@ function formatCurrency(cents) {
   return (cents / 100).toFixed(2);
 }
 
-export default function ManualJournalEntryModal({ org, onClose, onCreated }) {
+export default function ManualJournalEntryModal({ org, initialEntry, onClose, onCreated }) {
   const [accounts, setAccounts] = useState([]);
   const [branches, setBranches] = useState([]);
-  const [entryDate, setEntryDate] = useState('');
-  const [description, setDescription] = useState('');
-  const [branchId, setBranchId] = useState('');
-  const [lines, setLines] = useState(() => [createLine('line-1'), createLine('line-2')]);
-  const nextLineId = useRef(3);
+  const [entryDate, setEntryDate] = useState(initialEntry?.entryDate || '');
+  const [description, setDescription] = useState(initialEntry?.description || '');
+  const [branchId, setBranchId] = useState(initialEntry?.branchId || '');
+  const [lines, setLines] = useState(() => initialEntry?.lines?.length
+    ? initialEntry.lines.map((line, index) => ({
+      id: `line-${index + 1}`,
+      accountId: line.accountId,
+      debit: String(line.debit ?? ''),
+      credit: String(line.credit ?? ''),
+      memo: line.memo || ''
+    }))
+    : [createLine('line-1'), createLine('line-2')]);
+  const nextLineId = useRef((initialEntry?.lines?.length || 2) + 1);
   const [loadingOptions, setLoadingOptions] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const isEditing = Boolean(initialEntry?.entryId);
 
   useEffect(() => {
     let active = true;
@@ -44,7 +57,7 @@ export default function ManualJournalEntryModal({ org, onClose, onCreated }) {
         const loadedBranches = branchesResult.data || [];
         setAccounts(accountsResult.data || []);
         setBranches(loadedBranches);
-        setBranchId(loadedBranches[0]?.id || '');
+        setBranchId((current) => current || loadedBranches[0]?.id || '');
       })
       .catch((error) => {
         if (active) setErrorMsg(error.message || 'تعذر تحميل الحسابات والفروع.');
@@ -92,7 +105,15 @@ export default function ManualJournalEntryModal({ org, onClose, onCreated }) {
     setSubmitting(true);
     setErrorMsg('');
     try {
-      await createManualJournalEntry({ orgId: org.id, branchId, entryDate, description, lines });
+      const entryData = { orgId: org.id, branchId, entryDate, description, lines };
+      if (isEditing) {
+        await updateManualJournalEntry({ ...entryData, entryId: initialEntry.entryId });
+      } else {
+        await createManualJournalEntry({
+          ...entryData,
+          entryNumber: initialEntry?.entryNumber
+        });
+      }
       await onCreated();
     } catch (error) {
       setErrorMsg(error.message || 'تعذر حفظ القيد اليومي.');
@@ -113,7 +134,7 @@ export default function ManualJournalEntryModal({ org, onClose, onCreated }) {
         <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
           <div>
             <h2 id="manual-entry-title" className="text-lg font-extrabold text-[#0B2545]">
-              إضافة قيد يومي يدوي
+              {isEditing ? 'تعديل القيد اليومي' : initialEntry?.entryNumber ? 'نسخ قيد يومي' : 'إضافة قيد يومي يدوي'}
             </h2>
             <p className="mt-1 text-xs text-slate-500">لن يُرحّل القيد إلا بعد توازن المدين والدائن.</p>
           </div>
@@ -174,13 +195,24 @@ export default function ManualJournalEntryModal({ org, onClose, onCreated }) {
                     className="w-full rounded-xl border border-slate-300 px-3 py-2.5 font-normal outline-none focus:border-[#15803D]"
                   />
                 </label>
+                {initialEntry?.entryNumber && (
+                  <label className="space-y-1.5 text-sm font-semibold text-slate-700">
+                    الرقم المرجعي الجديد
+                    <input
+                      readOnly
+                      value={initialEntry.entryNumber}
+                      className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 font-mono text-sm font-normal text-slate-600"
+                    />
+                  </label>
+                )}
               </div>
 
               <div className="overflow-x-auto rounded-xl border border-slate-200">
-                <table className="w-full min-w-[760px] text-right text-sm">
+                <table className="w-full min-w-[980px] text-right text-sm">
                   <thead className="bg-slate-50 text-xs text-slate-600">
                     <tr>
                       <th className="px-3 py-3">الحساب</th>
+                      <th className="px-3 py-3">البيان</th>
                       <th className="px-3 py-3">مدين (ر.س)</th>
                       <th className="px-3 py-3">دائن (ر.س)</th>
                       <th className="w-14 px-3 py-3"></th>
@@ -203,6 +235,14 @@ export default function ManualJournalEntryModal({ org, onClose, onCreated }) {
                               </option>
                             ))}
                           </select>
+                        </td>
+                        <td className="p-2">
+                          <input
+                            value={line.memo}
+                            onChange={(event) => updateLine(line.id, 'memo', event.target.value)}
+                            className="w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:border-[#15803D]"
+                            placeholder="بيان السطر"
+                          />
                         </td>
                         <td className="p-2">
                           <input
@@ -242,7 +282,7 @@ export default function ManualJournalEntryModal({ org, onClose, onCreated }) {
                   </tbody>
                   <tfoot className="bg-slate-50 font-bold">
                     <tr>
-                      <td className="px-3 py-3 text-left">الإجمالي</td>
+                      <td colSpan="2" className="px-3 py-3 text-left">الإجمالي</td>
                       <td className="px-3 py-3 font-mono text-[#0B2545]">{formatCurrency(totals.debit)}</td>
                       <td className="px-3 py-3 font-mono text-[#0B2545]">{formatCurrency(totals.credit)}</td>
                       <td></td>
@@ -279,7 +319,7 @@ export default function ManualJournalEntryModal({ org, onClose, onCreated }) {
               className="inline-flex items-center gap-2 rounded-xl bg-[#15803D] px-5 py-2.5 text-sm font-bold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-              ترحيل القيد
+              {isEditing ? 'حفظ التعديلات' : 'ترحيل القيد'}
             </button>
           </div>
         </form>

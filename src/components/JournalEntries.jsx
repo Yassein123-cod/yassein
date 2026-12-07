@@ -1,14 +1,27 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { FileText, Loader2, RefreshCw, CheckCircle2, Plus, Printer } from 'lucide-react';
+import {
+  FileText,
+  Loader2,
+  RefreshCw,
+  CheckCircle2,
+  Plus,
+  Printer,
+  Pencil,
+  Copy
+} from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import ManualJournalEntryModal from './ManualJournalEntryModal';
+import JournalPrintModal from './JournalPrintModal';
 import ReportPrintHeader from './ReportPrintHeader';
+import { createManualEntryNumber } from '../services/journalService';
 
 export default function JournalEntries({ org, onPrintReport }) {
   const [entries, setEntries] = useState([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
   const [showManualEntry, setShowManualEntry] = useState(false);
+  const [entryDraft, setEntryDraft] = useState(null);
+  const [printEntry, setPrintEntry] = useState(null);
 
   const fetchEntries = useCallback(async () => {
     setLoading(true);
@@ -84,6 +97,50 @@ export default function JournalEntries({ org, onPrintReport }) {
     ? `${entryDates[0]} — ${entryDates[entryDates.length - 1]}`
     : 'لا توجد قيود مسجلة';
 
+  const openNewEntry = () => {
+    setEntryDraft(null);
+    setShowManualEntry(true);
+  };
+
+  const openEditEntry = (entry) => {
+    setEntryDraft({
+      entryId: entry.id,
+      entryDate: entry.entry_date,
+      branchId: entry.branch_id,
+      description: entry.description,
+      lines: entry.lines.map((line) => ({
+        accountId: line.account_id,
+        debit: line.debit,
+        credit: line.credit,
+        memo: line.memo
+      }))
+    });
+    setShowManualEntry(true);
+  };
+
+  const openDuplicateEntry = (entry) => {
+    const now = new Date();
+    const today = [
+      now.getFullYear(),
+      String(now.getMonth() + 1).padStart(2, '0'),
+      String(now.getDate()).padStart(2, '0')
+    ].join('-');
+
+    setEntryDraft({
+      entryNumber: createManualEntryNumber(),
+      entryDate: today,
+      branchId: entry.branch_id,
+      description: entry.description,
+      lines: entry.lines.map((line) => ({
+        accountId: line.account_id,
+        debit: line.debit,
+        credit: line.credit,
+        memo: line.memo
+      }))
+    });
+    setShowManualEntry(true);
+  };
+
   return (
     <div className="journal-entries-screen space-y-6">
       <div className="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6 flex flex-wrap items-center justify-between gap-4">
@@ -96,7 +153,7 @@ export default function JournalEntries({ org, onPrintReport }) {
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={() => setShowManualEntry(true)}
+            onClick={openNewEntry}
             className="inline-flex items-center gap-2 rounded-xl bg-[#15803D] px-4 py-2 text-xs font-bold text-white transition hover:bg-green-800"
           >
             <Plus className="h-3.5 w-3.5" />
@@ -169,10 +226,44 @@ export default function JournalEntries({ org, onPrintReport }) {
                     </div>
                   </div>
 
-                  <span className="inline-flex items-center gap-1 text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-1 rounded-lg">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>قيد مرحّل ومتوازن</span>
-                  </span>
+                  <div className="journal-entry-actions">
+                    <span className="inline-flex items-center gap-1 text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-1 rounded-lg">
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>قيد مرحّل ومتوازن</span>
+                    </span>
+                    <div className="journal-entry-action-buttons">
+                      <button
+                        type="button"
+                        aria-label="تعديل القيد"
+                        title={entry.reference_type === 'manual'
+                          ? 'تعديل القيد'
+                          : 'لا يمكن تعديل القيود المرتبطة بفاتورة أو سند من سجل القيود'}
+                        disabled={entry.reference_type !== 'manual'}
+                        onClick={() => openEditEntry(entry)}
+                      >
+                        <Pencil className="h-4 w-4" />
+                        <span>تعديل القيد</span>
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="نسخ القيد"
+                        title="نسخ القيد إلى نموذج قيد جديد"
+                        onClick={() => openDuplicateEntry(entry)}
+                      >
+                        <Copy className="h-4 w-4" />
+                        <span>نسخ القيد</span>
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="طباعة القيد"
+                        title="معاينة وطباعة القيد"
+                        onClick={() => setPrintEntry(entry)}
+                      >
+                        <Printer className="h-4 w-4" />
+                        <span>طباعة القيد</span>
+                      </button>
+                    </div>
+                  </div>
                 </div>
 
                 <div className="overflow-x-auto">
@@ -222,11 +313,23 @@ export default function JournalEntries({ org, onPrintReport }) {
       {showManualEntry && (
         <ManualJournalEntryModal
           org={org}
-          onClose={() => setShowManualEntry(false)}
+          initialEntry={entryDraft}
+          onClose={() => {
+            setShowManualEntry(false);
+            setEntryDraft(null);
+          }}
           onCreated={async () => {
             setShowManualEntry(false);
+            setEntryDraft(null);
             await fetchEntries();
           }}
+        />
+      )}
+      {printEntry && (
+        <JournalPrintModal
+          entry={printEntry}
+          org={org}
+          onClose={() => setPrintEntry(null)}
         />
       )}
     </div>

@@ -14,23 +14,14 @@ function isValidDate(value) {
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
-async function removeDraftEntry(entryId, orgId) {
-  const [linesResult, entryResult] = await Promise.all([
-    supabase.from('journal_lines').delete().eq('entry_id', entryId),
-    supabase.from('journal_entries').delete().eq('id', entryId).eq('org_id', orgId)
-  ]);
-  return [linesResult.error, entryResult.error].filter(Boolean);
+export function createManualEntryNumber() {
+  return `MJE-${Date.now()}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
 }
 
-export async function createManualJournalEntry({
-  orgId,
-  branchId,
-  entryDate,
-  description,
-  lines
-}) {
+function prepareEntry({ branchId, entryDate, description, lines }) {
   const cleanDescription = description.trim();
   if (!cleanDescription) throw new Error('أدخل بيان القيد.');
+  if (!branchId) throw new Error('اختر فرعاً للقيد.');
   if (!isValidDate(entryDate)) throw new Error('اختر تاريخاً صحيحاً للقيد.');
   if (!Array.isArray(lines) || lines.length < 2) {
     throw new Error('يجب أن يحتوي القيد على سطرين على الأقل.');
@@ -43,7 +34,12 @@ export async function createManualJournalEntry({
     if ((debitCents > 0) === (creditCents > 0)) {
       throw new Error(`يجب إدخال مبلغ مدين أو دائن واحد فقط في السطر ${index + 1}.`);
     }
-    return { accountId: line.accountId, debitCents, creditCents };
+    return {
+      accountId: line.accountId,
+      debitCents,
+      creditCents,
+      memo: String(line.memo || cleanDescription).trim() || cleanDescription
+    };
   });
 
   const totalDebitCents = normalizedLines.reduce((sum, line) => sum + line.debitCents, 0);
@@ -52,6 +48,10 @@ export async function createManualJournalEntry({
     throw new Error('إجمالي المدين يجب أن يساوي إجمالي الدائن تماماً.');
   }
 
+  return { cleanDescription, normalizedLines, totalDebitCents, totalCreditCents };
+}
+
+async function validateJournalReferences(orgId, branchId, normalizedLines) {
   const accountIds = [...new Set(normalizedLines.map((line) => line.accountId))];
   const [branchResult, accountsResult] = await Promise.all([
     supabase
@@ -74,14 +74,45 @@ export async function createManualJournalEntry({
   if (accountIds.some((accountId) => !ownedAccounts.has(accountId))) {
     throw new Error('يتضمن القيد حساباً لا يتبع هذه المنشأة.');
   }
+}
 
-  const entryNumber = `MJE-${Date.now()}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
+function makeJournalLines(entryId, normalizedLines) {
+  return normalizedLines.map((line) => ({
+    entry_id: entryId,
+    account_id: line.accountId,
+    debit: line.debitCents / 100,
+    credit: line.creditCents / 100,
+    memo: line.memo
+  }));
+}
+
+async function removeDraftEntry(entryId, orgId) {
+  const [linesResult, entryResult] = await Promise.all([
+    supabase.from('journal_lines').delete().eq('entry_id', entryId),
+    supabase.from('journal_entries').delete().eq('id', entryId).eq('org_id', orgId)
+  ]);
+  return [linesResult.error, entryResult.error].filter(Boolean);
+}
+
+export async function createManualJournalEntry({
+  orgId,
+  branchId,
+  entryDate,
+  description,
+  lines,
+  entryNumber
+}) {
+  const prepared = prepareEntry({ branchId, entryDate, description, lines });
+  const { cleanDescription, normalizedLines, totalDebitCents, totalCreditCents } = prepared;
+  await validateJournalReferences(orgId, branchId, normalizedLines);
+
+  const newEntryNumber = entryNumber || createManualEntryNumber();
   const { data: draftEntry, error: entryError } = await supabase
     .from('journal_entries')
     .insert([{
       org_id: orgId,
       branch_id: branchId,
-      entry_number: entryNumber,
+      entry_number: newEntryNumber,
       entry_date: entryDate,
       description: cleanDescription,
       reference_type: 'manual',
@@ -92,13 +123,7 @@ export async function createManualJournalEntry({
 
   if (entryError) throw entryError;
 
-  const journalLines = normalizedLines.map((line) => ({
-    entry_id: draftEntry.id,
-    account_id: line.accountId,
-    debit: line.debitCents / 100,
-    credit: line.creditCents / 100,
-    memo: cleanDescription
-  }));
+  const journalLines = makeJournalLines(draftEntry.id, normalizedLines);
   const { error: linesError } = await supabase.from('journal_lines').insert(journalLines);
 
   if (linesError) {
@@ -139,4 +164,144 @@ export async function createManualJournalEntry({
     totalDebit: totalDebitCents / 100,
     totalCredit: totalCreditCents / 100
   };
+}
+
+export async function updateManualJournalEntry({
+  orgId,
+  entryId,
+  branchId,
+  entryDate,
+  description,
+  lines
+}) {
+  const prepared = prepareEntry({ branchId, entryDate, description, lines });
+  const { cleanDescription, normalizedLines, totalDebitCents, totalCreditCents } = prepared;
+  await validateJournalReferences(orgId, branchId, normalizedLines);
+
+  const { data: originalEntry, error: entryReadError } = await supabase
+    .from('journal_entries')
+    .select('id, branch_id, entry_date, description, status, reference_type')
+    .eq('id', entryId)
+    .eq('org_id', orgId)
+    .eq('reference_type', 'manual')
+    .eq('status', 'posted')
+    .maybeSingle();
+
+  if (entryReadError) throw entryReadError;
+  if (!originalEntry) throw new Error('القيد غير موجود أو لا يمكن تعديله.');
+
+  const { data: originalLines, error: linesReadError } = await supabase
+    .from('journal_lines')
+    .select('account_id, debit, credit, memo')
+    .eq('entry_id', entryId);
+
+  if (linesReadError) throw linesReadError;
+  if (!originalLines?.length) throw new Error('لا يمكن تعديل قيد بلا أسطر محفوظة.');
+
+  const { data: draft, error: draftError } = await supabase
+    .from('journal_entries')
+    .update({ status: 'draft' })
+    .eq('id', entryId)
+    .eq('org_id', orgId)
+    .eq('reference_type', 'manual')
+    .eq('status', 'posted')
+    .select('id')
+    .maybeSingle();
+
+  if (draftError) throw draftError;
+  if (!draft) throw new Error('تغيرت حالة القيد؛ حدّث السجل ثم حاول مجدداً.');
+
+  try {
+    const { data: deletedLines, error: deleteError } = await supabase
+      .from('journal_lines')
+      .delete()
+      .eq('entry_id', entryId)
+      .select('id');
+    if (deleteError) throw deleteError;
+    if (deletedLines.length !== originalLines.length) {
+      throw new Error('تعذر حذف جميع أسطر القيد الحالية بأمان.');
+    }
+
+    const { error: updateError } = await supabase
+      .from('journal_entries')
+      .update({
+        branch_id: branchId,
+        entry_date: entryDate,
+        description: cleanDescription
+      })
+      .eq('id', entryId)
+      .eq('org_id', orgId)
+      .eq('status', 'draft')
+      .select('id')
+      .single();
+    if (updateError) throw updateError;
+
+    const { error: insertError } = await supabase
+      .from('journal_lines')
+      .insert(makeJournalLines(entryId, normalizedLines));
+    if (insertError) throw insertError;
+
+    const { data: postedEntry, error: postError } = await supabase
+      .from('journal_entries')
+      .update({ status: 'posted' })
+      .eq('id', entryId)
+      .eq('org_id', orgId)
+      .eq('status', 'draft')
+      .select()
+      .single();
+    if (postError) throw postError;
+
+    return {
+      journalEntry: postedEntry,
+      totalDebit: totalDebitCents / 100,
+      totalCredit: totalCreditCents / 100
+    };
+  } catch (error) {
+    const rollbackErrors = [];
+    const { data: currentLines, error: currentLinesError } = await supabase
+      .from('journal_lines')
+      .select('id')
+      .eq('entry_id', entryId);
+
+    if (currentLinesError) {
+      rollbackErrors.push(currentLinesError);
+    } else {
+      const { data: clearedLines, error: clearError } = await supabase
+        .from('journal_lines')
+        .delete()
+        .eq('entry_id', entryId)
+        .select('id');
+      if (clearError) {
+        rollbackErrors.push(clearError);
+      } else if (clearedLines.length !== currentLines.length) {
+        rollbackErrors.push(new Error('تعذر حذف الأسطر المعدلة أثناء الاستعادة.'));
+      } else {
+        const { error: restoreLinesError } = await supabase
+          .from('journal_lines')
+          .insert(originalLines.map((line) => ({ ...line, entry_id: entryId })));
+        if (restoreLinesError) rollbackErrors.push(restoreLinesError);
+      }
+    }
+
+    const { error: restoreEntryError } = await supabase
+      .from('journal_entries')
+      .update({
+        branch_id: originalEntry.branch_id,
+        entry_date: originalEntry.entry_date,
+        description: originalEntry.description,
+        status: rollbackErrors.length ? 'draft' : 'posted'
+      })
+      .eq('id', entryId)
+      .eq('org_id', orgId);
+    if (restoreEntryError) rollbackErrors.push(restoreEntryError);
+
+    if (rollbackErrors.length) {
+      throw new Error(
+        `تعذر حفظ التعديلات: ${error.message}. وتعذر استعادة القيد كاملاً: ${rollbackErrors
+          .map((rollbackError) => rollbackError.message)
+          .join('؛ ')}`
+      );
+    }
+    throw error;
+  }
 }
