@@ -8,11 +8,13 @@ import {
   Loader2,
   RefreshCw,
   CheckCircle2,
-  AlertCircle
+  AlertCircle,
+  Printer
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import ReportPrintHeader from './ReportPrintHeader';
 
-export default function FinancialReports({ org }) {
+export default function FinancialReports({ org, onPrintReport }) {
   const [trialBalance, setTrialBalance] = useState([]);
   const [cashAccounts, setCashAccounts] = useState([]);
   const [summary, setSummary] = useState({
@@ -24,6 +26,7 @@ export default function FinancialReports({ org }) {
     totalCredit: 0
   });
   const [loading, setLoading] = useState(true);
+  const [reportPeriod, setReportPeriod] = useState('جميع الحركات المسجلة');
 
   const loadReports = useCallback(async () => {
     setLoading(true);
@@ -36,15 +39,25 @@ export default function FinancialReports({ org }) {
           .order('code', { ascending: true }),
         supabase
           .from('journal_entries')
-          .select('id')
+          .select('id, entry_date')
           .eq('org_id', org.id)
           .eq('status', 'posted'),
         supabase.from('journal_lines').select('entry_id, account_id, debit, credit')
       ]);
 
       const accounts = accountsRes.data || [];
-      const validEntryIds = new Set((entriesRes.data || []).map((e) => e.id));
+      const postedEntries = entriesRes.data || [];
+      const validEntryIds = new Set(postedEntries.map((e) => e.id));
       const validLines = (linesRes.data || []).filter((l) => validEntryIds.has(l.entry_id));
+      const entryDates = postedEntries
+        .map((entry) => entry.entry_date)
+        .filter(Boolean)
+        .sort();
+      setReportPeriod(
+        entryDates.length
+          ? `${entryDates[0]} — ${entryDates[entryDates.length - 1]}`
+          : 'لا توجد حركات مسجلة'
+      );
 
       // تجميع الحركات المدينة والدائنة لكل حساب
       const totalsByAccount = {};
@@ -120,7 +133,7 @@ export default function FinancialReports({ org }) {
   const isBalanced = Math.abs(summary.totalDebit - summary.totalCredit) < 0.01;
 
   return (
-    <div className="space-y-6">
+    <div className="financial-reports-screen space-y-6">
       {/* شريط العنوان */}
       <div className="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6 flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -188,6 +201,57 @@ export default function FinancialReports({ org }) {
             </div>
           </div>
 
+          <section className="income-statement-report print-report-area bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+            <div className="p-6 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="font-bold text-slate-800">قائمة الدخل</h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  ملخص الإيرادات والمصروفات وصافي الربح من القيود المرحلة
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onPrintReport('income-statement')}
+                className="report-print-controls inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white transition hover:bg-slate-800"
+              >
+                <Printer className="h-4 w-4" />
+                <span>طباعة التقرير</span>
+              </button>
+            </div>
+            <div className="p-6">
+              <ReportPrintHeader
+                org={org}
+                title="قائمة الدخل"
+                period={reportPeriod}
+                branch="جميع الفروع"
+              />
+              <table className="w-full text-right text-sm">
+                <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200 text-xs">
+                  <tr>
+                    <th className="py-3 px-5">البند</th>
+                    <th className="py-3 px-5">المبلغ (ر.س)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td className="py-3 px-5">إجمالي الإيرادات</td>
+                    <td className="py-3 px-5 font-mono">{summary.totalRevenue.toFixed(2)}</td>
+                  </tr>
+                  <tr>
+                    <td className="py-3 px-5">إجمالي المصروفات</td>
+                    <td className="py-3 px-5 font-mono">{summary.totalExpenses.toFixed(2)}</td>
+                  </tr>
+                </tbody>
+                <tfoot className="bg-slate-900 text-white font-bold">
+                  <tr>
+                    <td className="py-3 px-5">صافي الربح</td>
+                    <td className="py-3 px-5 font-mono">{summary.netProfit.toFixed(2)}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </section>
+
           {/* أرصدة صناديق الفروع والبنوك المستقلة */}
           <div id="cash-balances" className="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6 scroll-mt-24">
             <div className="flex items-center gap-2 mb-4">
@@ -217,7 +281,7 @@ export default function FinancialReports({ org }) {
           </div>
 
           {/* ميزان المراجعة */}
-          <div id="trial-balance" className="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden scroll-mt-24">
+          <div id="trial-balance" className="trial-balance-report print-report-area bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden scroll-mt-24">
             <div className="p-6 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="font-bold text-slate-800">ميزان المراجعة (Trial Balance)</h3>
@@ -225,6 +289,15 @@ export default function FinancialReports({ org }) {
                   ملخص إجمالي الحركات المدينة والدائنة والأرصدة الختامية لجميع الحسابات
                 </p>
               </div>
+
+              <button
+                type="button"
+                onClick={() => onPrintReport('trial-balance')}
+                className="report-print-controls inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white transition hover:bg-slate-800"
+              >
+                <Printer className="h-4 w-4" />
+                <span>طباعة التقرير</span>
+              </button>
 
               {isBalanced ? (
                 <span className="inline-flex items-center gap-1.5 text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1.5 rounded-xl">
@@ -237,6 +310,15 @@ export default function FinancialReports({ org }) {
                   <span>يوجد فرق في الميزان</span>
                 </span>
               )}
+            </div>
+
+            <div className="px-6 pt-5">
+              <ReportPrintHeader
+                org={org}
+                title="ميزان المراجعة"
+                period={reportPeriod}
+                branch="جميع الفروع"
+              />
             </div>
 
             <div className="overflow-x-auto">

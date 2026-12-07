@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
+import ReportPrintHeader from './ReportPrintHeader';
 import {
   FileSpreadsheet,
   Search,
@@ -14,7 +15,7 @@ const ALL_ACCOUNTS = 'ALL';
 const toCents = (value) => Math.round(Number(value || 0) * 100);
 const fromCents = (value) => value / 100;
 
-export default function AccountStatement({ org }) {
+export default function AccountStatement({ org, onPrintReport }) {
   const [accounts, setAccounts] = useState([]);
   const [selectedAccountId, setSelectedAccountId] = useState('');
   const [dateFrom, setDateFrom] = useState('');
@@ -316,7 +317,7 @@ export default function AccountStatement({ org }) {
 
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={() => onPrintReport('account-statement')}
               className="inline-flex items-center gap-2 px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition cursor-pointer"
             >
               <Printer className="w-4 h-4" />
@@ -380,22 +381,13 @@ export default function AccountStatement({ org }) {
       </div>
 
       <section className="account-statement-print-area space-y-6">
-        <header className="statement-print-header">
-          <div className="statement-print-brand">
-            <img src="/logo.png" alt="شعار المنشأة" />
-            <div>
-              <h1>{org.name}</h1>
-              <p>الرقم الضريبي: {org.vat_number || 'غير مسجل'}</p>
-            </div>
-          </div>
-          <div className="statement-print-meta">
-            <h2>كشف دفتر الأستاذ العام</h2>
-            <p>
-              الفترة: {dateFrom || 'من بداية السجل'} — {dateTo || 'حتى تاريخه'}
-            </p>
-            <p>الحساب: {transactions?.accountLabel || 'جميع الحسابات'}</p>
-          </div>
-        </header>
+        <ReportPrintHeader
+          org={org}
+          title="كشف دفتر الأستاذ العام"
+          period={`${dateFrom || 'من بداية السجل'} — ${dateTo || 'حتى تاريخه'}`}
+          branch="جميع الفروع"
+          detail={`الحساب: ${transactions?.accountLabel || 'جميع الحسابات'}`}
+        />
 
       {/* ملخص أرصدة الحساب المختار */}
       {transactions?.account && !loadingLedger && (

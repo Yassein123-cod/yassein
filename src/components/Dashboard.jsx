@@ -28,6 +28,7 @@ import AccountStatement from './AccountStatement';
 import InvoiceHistory from './InvoiceHistory';
 import ItemsManager from './ItemsManager';
 import OrganizationSettings from './OrganizationSettings';
+import { printReport } from './printReport';
 import './Dashboard.css';
 
 const ACCOUNT_TYPE_LABELS = {
@@ -410,7 +411,7 @@ export default function Dashboard({ workspace, onReset }) {
 
         {/* تبويب التقارير والأرصدة */}
         {activeTab === 'reports' && (
-          <FinancialReports org={org} />
+          <FinancialReports org={org} onPrintReport={printReport} />
         )}
 
         {activeTab === 'invoices' && <InvoiceHistory org={org} />}
@@ -422,7 +423,7 @@ export default function Dashboard({ workspace, onReset }) {
 
         {/* تبويب كشف حساب (الأستاذ العام) */}
         {activeTab === 'statement' && (
-          <AccountStatement org={org} />
+          <AccountStatement org={org} onPrintReport={printReport} />
         )}
 
         {/* تبويب دليل الحسابات */}
@@ -522,7 +523,7 @@ export default function Dashboard({ workspace, onReset }) {
 
         {/* تبويب القيود اليومية */}
         {activeTab === 'journal' && (
-          <JournalEntries org={org} />
+          <JournalEntries org={org} onPrintReport={printReport} />
         )}
         {accountsError && activeTab === 'accounts' && (
           <div role="alert" className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">

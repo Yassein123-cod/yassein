@@ -1,9 +1,10 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { FileText, Loader2, RefreshCw, CheckCircle2, Plus } from 'lucide-react';
+import { FileText, Loader2, RefreshCw, CheckCircle2, Plus, Printer } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import ManualJournalEntryModal from './ManualJournalEntryModal';
+import ReportPrintHeader from './ReportPrintHeader';
 
-export default function JournalEntries({ org }) {
+export default function JournalEntries({ org, onPrintReport }) {
   const [entries, setEntries] = useState([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
@@ -75,8 +76,16 @@ export default function JournalEntries({ org }) {
     fetchEntries();
   }, [fetchEntries]);
 
+  const entryDates = entries
+    .map((entry) => entry.entry_date)
+    .filter(Boolean)
+    .sort();
+  const reportPeriod = entryDates.length
+    ? `${entryDates[0]} — ${entryDates[entryDates.length - 1]}`
+    : 'لا توجد قيود مسجلة';
+
   return (
-    <div className="space-y-6">
+    <div className="journal-entries-screen space-y-6">
       <div className="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-lg font-bold text-slate-800">دفتر القيود اليومية</h2>
@@ -101,27 +110,40 @@ export default function JournalEntries({ org }) {
             <RefreshCw className="h-3.5 w-3.5" />
             <span>تحديث القيود</span>
           </button>
+          <button
+            type="button"
+            onClick={() => onPrintReport('journal-entries')}
+            className="report-print-controls inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white transition hover:bg-slate-800"
+          >
+            <Printer className="h-4 w-4" />
+            <span>طباعة التقرير</span>
+          </button>
         </div>
       </div>
 
       {errorMsg && (
-        <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
+        <div role="alert" className="journal-entries-error rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
           {errorMsg}
         </div>
       )}
 
-      {loading ? (
-        <div className="bg-white rounded-2xl p-12 flex items-center justify-center text-slate-500 gap-2 text-sm border border-slate-200/80">
-          <Loader2 className="w-5 h-5 animate-spin text-indigo-600" />
-          <span>جاري تحميل دفتر القيود اليومية...</span>
-        </div>
-      ) : errorMsg ? null : entries.length === 0 ? (
-        <div className="bg-white rounded-2xl p-12 text-center text-slate-400 text-sm border border-slate-200/80">
-          لا توجد قيود يومية مرحلة حتى الآن.
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {entries.map((entry) => {
+      <div className="journal-entries-report print-report-area space-y-4">
+        <ReportPrintHeader
+          org={org}
+          title="دفتر القيود اليومية"
+          period={reportPeriod}
+          branch="جميع الفروع"
+        />
+        {loading ? (
+          <div className="bg-white rounded-2xl p-12 flex items-center justify-center text-slate-500 gap-2 text-sm border border-slate-200/80">
+            <Loader2 className="w-5 h-5 animate-spin text-indigo-600" />
+            <span>جاري تحميل دفتر القيود اليومية...</span>
+          </div>
+        ) : errorMsg ? null : entries.length === 0 ? (
+          <div className="bg-white rounded-2xl p-12 text-center text-slate-400 text-sm border border-slate-200/80">
+            لا توجد قيود يومية مرحلة حتى الآن.
+          </div>
+        ) : entries.map((entry) => {
             const totalDebit = entry.lines.reduce((s, l) => s + Number(l.debit || 0), 0);
             const totalCredit = entry.lines.reduce((s, l) => s + Number(l.credit || 0), 0);
 
@@ -195,8 +217,7 @@ export default function JournalEntries({ org }) {
               </div>
             );
           })}
-        </div>
-      )}
+      </div>
 
       {showManualEntry && (
         <ManualJournalEntryModal
