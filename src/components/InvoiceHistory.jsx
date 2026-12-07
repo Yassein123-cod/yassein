@@ -267,8 +267,10 @@ export default function InvoiceHistory({ org }) {
 
       {selectedInvoice && (
         <PosReceiptModal
+          key={selectedInvoice.invoice.id}
           invoice={selectedInvoice.invoice}
           receipt={selectedInvoice.receipt}
+          org={org}
           onClose={() => setSelectedInvoice(null)}
         />
       )}

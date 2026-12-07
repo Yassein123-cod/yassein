@@ -12,6 +12,7 @@
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
     "@tailwindcss/vite": "^4.3.5",
+    "jsbarcode": "^3.12.3",
     "lucide-react": "^1.87.0",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",

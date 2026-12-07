@@ -2,13 +2,17 @@ import React, { useState } from 'react';
 import { Building2, CheckCircle2, Save } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 
+const DEFAULT_ORGANIZATION_ADDRESS = 'المملكة العربية السعودية';
+
 export default function OrganizationSettings({ org, onOrganizationUpdated }) {
   const [name, setName] = useState(org.name || '');
   const [vatNumber, setVatNumber] = useState(org.vat_number || '');
   const [commercialRegistration, setCommercialRegistration] = useState(
     org.commercial_registration_number || ''
   );
-  const [nationalAddress, setNationalAddress] = useState(org.national_address || '');
+  const [nationalAddress, setNationalAddress] = useState(
+    org.national_address || DEFAULT_ORGANIZATION_ADDRESS
+  );
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [saved, setSaved] = useState(false);
@@ -37,7 +41,7 @@ export default function OrganizationSettings({ org, onOrganizationUpdated }) {
           name: name.trim(),
           vat_number: normalizedVat || null,
           commercial_registration_number: commercialRegistration.trim() || null,
-          national_address: nationalAddress.trim() || null
+          national_address: nationalAddress.trim() || DEFAULT_ORGANIZATION_ADDRESS
         })
         .eq('id', org.id)
         .select('*')
@@ -130,15 +134,19 @@ export default function OrganizationSettings({ org, onOrganizationUpdated }) {
 
           <div>
             <label htmlFor="organization-address" className="mb-1.5 block text-sm font-semibold text-slate-700">
-              العنوان الوطني
+              عنوان المنشأة / الفرع
             </label>
             <textarea
               id="organization-address"
               rows={3}
               value={nationalAddress}
               onChange={(event) => setNationalAddress(event.target.value)}
+              placeholder={DEFAULT_ORGANIZATION_ADDRESS}
               className="w-full resize-y rounded-xl border border-slate-300 px-3.5 py-3 text-sm outline-none focus:border-[#15803D] focus:ring-2 focus:ring-green-100"
             />
+            <p className="mt-1.5 text-xs text-slate-500">
+              أدخل العنوان التفصيلي للمنشأة أو الفرع؛ سيُحفظ العنوان الافتراضي إذا تُرك الحقل فارغاً.
+            </p>
           </div>
 
           <div className="flex justify-end border-t border-slate-100 pt-5">

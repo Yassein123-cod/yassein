@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
+import JsBarcode from 'jsbarcode';
 import { Printer, X } from 'lucide-react';
 import './PosReceiptModal.css';
 
@@ -31,10 +32,19 @@ function isZatcaTlvPayload(payload) {
   }
 }
 
-export default function PosReceiptModal({ receipt, invoice, onClose }) {
+export default function PosReceiptModal({ receipt, invoice, org, onClose }) {
   const [qrImage, setQrImage] = useState('');
   const [qrError, setQrError] = useState('');
+  const [paperSize, setPaperSize] = useState('80mm');
+  const [logoSrc, setLogoSrc] = useState(org.logo_url || '/logo.png');
+  const barcodeRef = useRef(null);
+  const canRenderBarcode = /^[\x20-\x7e]+$/.test(String(invoice.invoice_number || ''));
+  const barcodeError = canRenderBarcode ? '' : 'رقم الفاتورة غير صالح لإنشاء الباركود.';
   const qrPayloadValid = isZatcaTlvPayload(invoice.zatca_qr);
+  const organizationName = org.name || receipt.organizationName || 'المنشأة';
+  const address = org.national_address || 'المملكة العربية السعودية';
+  const vatNumber = receipt.vatNumber || org.vat_number || '';
+  const isValidVatNumber = /^\d{15}$/.test(String(vatNumber));
 
   useEffect(() => {
     let active = true;
@@ -59,6 +69,18 @@ export default function PosReceiptModal({ receipt, invoice, onClose }) {
   }, [invoice.zatca_qr, qrPayloadValid]);
 
   useEffect(() => {
+    if (!barcodeRef.current || !canRenderBarcode) return;
+    JsBarcode(barcodeRef.current, invoice.invoice_number, {
+      format: 'CODE128',
+      lineColor: '#0b2545',
+      width: 2,
+      height: 54,
+      displayValue: false,
+      margin: 3
+    });
+  }, [invoice.invoice_number, canRenderBarcode]);
+
+  useEffect(() => {
     const handleKeyDown = (event) => {
       if (event.key === 'Escape') onClose();
     };
@@ -75,6 +97,7 @@ export default function PosReceiptModal({ receipt, invoice, onClose }) {
           timeZone: 'Asia/Riyadh'
         }).format(issuedDate)
       : 'غير متوفر';
+  const paymentMethod = PAYMENT_METHODS[receipt.paymentMethod] || receipt.paymentMethod || 'غير محدد';
 
   return (
     <div className="pos-receipt-overlay" role="presentation">
@@ -86,6 +109,13 @@ export default function PosReceiptModal({ receipt, invoice, onClose }) {
         dir="rtl"
       >
         <div className="pos-receipt-actions">
+          <label className="pos-receipt-paper-selector">
+            <span>مقاس الورق</span>
+            <select value={paperSize} onChange={(event) => setPaperSize(event.target.value)}>
+              <option value="80mm">إيصال حراري 80 مم</option>
+              <option value="A4">A4</option>
+            </select>
+          </label>
           <button
             type="button"
             onClick={() => window.print()}
@@ -105,38 +135,51 @@ export default function PosReceiptModal({ receipt, invoice, onClose }) {
           </button>
         </div>
 
-        <article className="pos-receipt-paper">
+        <article className="pos-receipt-paper" data-paper-size={paperSize}>
           <header className="pos-receipt-header">
-            <h2 className="text-lg font-extrabold">{receipt.organizationName}</h2>
-            <p className="font-semibold">{receipt.branchName}</p>
-            <h1 id="pos-receipt-title" className="mt-3 text-base font-bold">
-              فاتورة ضريبية مبسطة
-            </h1>
-          </header>
-
-          <div className="pos-receipt-meta">
-            <div className="flex justify-between gap-2">
-              <span>رقم الفاتورة</span>
-              <strong dir="ltr">{invoice.invoice_number}</strong>
+            <img
+              className="pos-receipt-logo"
+              src={logoSrc}
+              alt="شعار المنشأة"
+              onError={() => {
+                if (logoSrc !== '/logo.png') setLogoSrc('/logo.png');
+              }}
+            />
+            <h2>{organizationName}</h2>
+            <div className="pos-receipt-organization-details">
+              <p>الفرع: {receipt.branchName || 'الفرع الرئيسي'}</p>
+              <p>العنوان: {address}</p>
             </div>
-            <div className="flex justify-between gap-2">
-              <span>التاريخ والوقت</span>
-              <strong>{formattedDate}</strong>
-            </div>
-            <div className="flex justify-between gap-2">
-              <span>طريقة الدفع</span>
-              <strong>{PAYMENT_METHODS[receipt.paymentMethod] || receipt.paymentMethod}</strong>
-            </div>
-            {receipt.vatNumber ? (
-              <div className="flex justify-between gap-2">
+            {isValidVatNumber ? (
+              <div className="pos-receipt-vat-number">
                 <span>الرقم الضريبي</span>
-                <strong dir="ltr">{receipt.vatNumber}</strong>
+                <strong dir="ltr">{vatNumber}</strong>
               </div>
             ) : (
               <p className="pos-receipt-vat-warning">
-                لم يُسجّل الرقم الضريبي للمنشأة؛ يلزم إضافته لاكتمال بيانات فاتورة ZATCA.
+                لم يُسجّل رقم ضريبي صالح للمنشأة.
               </p>
             )}
+          </header>
+
+          <div className="pos-receipt-document-title">
+            <h1 id="pos-receipt-title">فاتورة ضريبية مبسطة</h1>
+            <span>Simplified Tax Invoice</span>
+          </div>
+
+          <div className="pos-receipt-meta">
+            <div>
+              <span>رقم الفاتورة</span>
+              <strong dir="ltr">{invoice.invoice_number}</strong>
+            </div>
+            <div>
+              <span>التاريخ والوقت</span>
+              <strong>{formattedDate}</strong>
+            </div>
+            <div>
+              <span>طريقة الدفع</span>
+              <strong>{paymentMethod}</strong>
+            </div>
             {receipt.qrReconstructed && (
               <p className="pos-receipt-vat-warning">
                 أُعيد إنشاء رمز QR لهذه الفاتورة القديمة باستخدام بيانات المنشأة المتاحة حالياً.
@@ -149,7 +192,8 @@ export default function PosReceiptModal({ receipt, invoice, onClose }) {
               <tr>
                 <th>الصنف / الخدمة</th>
                 <th>الكمية</th>
-                <th>السعر</th>
+                <th>سعر الوحدة</th>
+                <th>الإجمالي</th>
               </tr>
             </thead>
             <tbody>
@@ -159,11 +203,12 @@ export default function PosReceiptModal({ receipt, invoice, onClose }) {
                     <td>{item.name}</td>
                     <td>{item.qty}</td>
                     <td>{formatAmount(item.price)}</td>
+                    <td>{formatAmount(Number(item.price) * Number(item.qty))}</td>
                   </tr>
                 ))
               ) : (
                 <tr>
-                  <td colSpan="3" className="pos-receipt-vat-warning">
+                  <td colSpan="4" className="pos-receipt-vat-warning">
                     تفاصيل الأصناف غير محفوظة في سجل هذه الفاتورة القديمة.
                   </td>
                 </tr>
@@ -180,13 +225,13 @@ export default function PosReceiptModal({ receipt, invoice, onClose }) {
               <span>ضريبة القيمة المضافة (15%)</span>
               <span>{formatAmount(invoice.vat_amount)} ر.س</span>
             </div>
-            <div className="flex justify-between gap-2 text-base font-extrabold">
+            <div className="pos-receipt-grand-total">
               <span>الإجمالي شامل الضريبة</span>
               <span>{formatAmount(invoice.total_amount)} ر.س</span>
             </div>
           </div>
 
-          <div className="pos-receipt-qr">
+          <div className="pos-receipt-codes">
             {qrImage ? (
               <img src={qrImage} alt="رمز QR للفوترة الإلكترونية السعودية" />
             ) : (
@@ -196,7 +241,15 @@ export default function PosReceiptModal({ receipt, invoice, onClose }) {
                   : 'رمز QR غير متوفر بصيغة ZATCA TLV لهذه الفاتورة.')}
               </p>
             )}
-            <p>شكراً لزيارتكم</p>
+            <div className="pos-receipt-barcode">
+              {barcodeError ? (
+                <p role="status">{barcodeError}</p>
+              ) : (
+                <svg ref={barcodeRef} role="img" aria-label={`باركود الفاتورة ${invoice.invoice_number}`} />
+              )}
+              <span dir="ltr">{invoice.invoice_number}</span>
+            </div>
+            <p className="pos-receipt-thanks">شكراً لزيارتكم</p>
           </div>
         </article>
       </section>

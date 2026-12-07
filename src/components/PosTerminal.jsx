@@ -396,8 +396,10 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
       </div>
       {receiptModalOpen && lastReceipt && (
         <PosReceiptModal
+          key={lastReceipt.invoice.id}
           receipt={lastReceipt.receipt}
           invoice={lastReceipt.invoice}
+          org={org}
           onClose={() => setReceiptModalOpen(false)}
         />
       )}
