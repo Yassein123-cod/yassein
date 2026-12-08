@@ -3,6 +3,7 @@ import { Building2, CheckCircle2, Save } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useLanguage } from '../i18n/LanguageContext';
 import RegionFields from './RegionFields';
+import GeminiKeySettings from './GeminiKeySettings';
 import { organizationRegion, validRegion } from '../config/regions';
 
 const DEFAULT_ORGANIZATION_ADDRESS = 'المملكة العربية السعودية';
@@ -179,6 +180,7 @@ export default function OrganizationSettings({ org, onOrganizationUpdated }) {
           </div>
         </form>
       </div>
+      <GeminiKeySettings orgId={org.id} />
     </section>
   );
 }

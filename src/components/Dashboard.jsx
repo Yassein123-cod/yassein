@@ -624,6 +624,8 @@ export default function Dashboard({ workspace, onSignOut }) {
     }
   };
 
+  const openSettings = () => navigate({ id: 'settings', tab: 'settings', group: 'reportsSettings' });
+
   const selectReportTab = (reportId) => {
     setActiveReportTab(reportId);
     const reportItem = NAV_GROUPS.flatMap((group) =>
@@ -1119,6 +1121,8 @@ export default function Dashboard({ workspace, onSignOut }) {
             org={org}
             branches={branches}
             activeBranch={activeBranch}
+            isOwner={orgUser.role === 'owner'}
+            onOpenSettings={openSettings}
           />
         )}
         {activeTab === 'dataImporter' && (
@@ -1278,6 +1282,8 @@ export default function Dashboard({ workspace, onSignOut }) {
           <ExpensesAndTransfers
             org={org}
             activeBranch={activeBranch}
+            isOwner={orgUser.role === 'owner'}
+            onOpenSettings={openSettings}
           />
         )}
 

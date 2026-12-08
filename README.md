@@ -15,6 +15,15 @@ Apply `supabase/migrations/20261208000005_subscriptions_super_admin.sql` after t
 - Renewals add 30 or 365 days to the current end date (or to today if already expired) and set the status to `active`. Extending a trial adds 15 days to `trial_ends_at` and keeps the status `trial`. Every action is recorded in `subscription_audit_log`.
 - SQL editor and service-role sessions (no `auth.uid()`) bypass the lock and field protection.
 
+## Smart invoice OCR and anomaly detection
+
+Apply `supabase/migrations/20261208000007_invoice_ocr_anomalies.sql` after the earlier migrations (test on a backup or staging database first; it is safe to re-run). It adds `attachment_url` to `purchase_invoices` and `journal_entries` (plus `vendor_name` / `vendor_invoice_number` on `journal_entries` so expense vouchers can be checked for duplicates), the `anomaly_alerts` table with RLS, the `get_expense_baseline`, `record_anomaly_alerts` and `review_anomaly_alert` functions, a private `invoice-attachments` Storage bucket, and a `post_purchase_invoice` that also stores the attachment path (older 9-argument calls keep working).
+
+- **Reading invoices:** on the Purchases and Expenses screens use "Scan / upload an invoice with AI (OCR)" (the camera button opens the phone camera; the second button picks an image or PDF). The file is sent to Gemini (`gemini-2.5-flash`) and the form is pre-filled for the accountant to review. If reading fails or no key is set, the file is still attached and the form can be filled manually.
+- **Gemini key:** add it under Organization settings → "AI invoice reading". It is stored only in this browser's local storage (never in the database). `VITE_GEMINI_API_KEY` is honoured in development builds only, like the assistant, so production bundles never embed a secret. Use a restricted key. The invoice image is sent to Google when reading; a server-side proxy (e.g. a Supabase Edge Function) is the safer long-term option.
+- **Attachments:** stored in the private `invoice-attachments` bucket under `<org_id>/<year>/…`; `attachment_url` holds that path and is opened through a short-lived signed link. Members can upload and read their own organization's files only; nothing can be edited or deleted by users. Photos are downscaled to at most 2000 px (JPEG) before upload.
+- **Checks on every save:** (1) duplicate invoice number for the same supplier (also flagged when another supplier already used the number); (2) net amount more than 25% above the average of the same expense account and branch over the last 3 months (needs at least 3 earlier entries); (3) printed net + tax differs from the printed total, and the total that will be posted differs from the printed total. Warnings must be acknowledged by pressing save a second time; they are then stored in `anomaly_alerts`. Everyone can see open alerts, only the organization owner can mark them reviewed or dismissed.
+
 ## Bank & POS reconciliation
 
 Apply `supabase/migrations/20261208000006_bank_reconciliation.sql` (after the two migrations above). The screen is under Finance → "Bank & POS reconciliation".

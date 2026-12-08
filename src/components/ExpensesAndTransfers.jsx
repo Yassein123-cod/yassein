@@ -6,7 +6,9 @@ import {
   Loader2,
   Banknote,
   Building,
-  Printer
+  Paperclip,
+  Printer,
+  X
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useLanguage } from '../i18n/LanguageContext';
@@ -16,13 +18,19 @@ import {
   listOrganizationVouchers
 } from '../services/voucherService';
 import VoucherPrintModal from './VoucherPrintModal';
+import InvoiceOcrCapture from './InvoiceOcrCapture';
+import AnomalyWarnings from './AnomalyWarnings';
+import AnomalyAlertsPanel from './AnomalyAlertsPanel';
+import { alertsSignature } from '../services/anomalyDetection';
+import { suggestExpenseAccount } from '../services/invoiceOcrService';
+import { recordAnomalyAlerts, runInvoiceChecks, uploadInvoiceAttachment } from '../services/invoiceReviewService';
 import { currencyLabel, organizationRegion } from '../config/regions';
 import {
   formatCurrency as formatLocalizedCurrency,
   formatDate as formatLocalizedDate
 } from '../utils/formatters';
 
-export default function ExpensesAndTransfers({ org, activeBranch }) {
+export default function ExpensesAndTransfers({ org, activeBranch, isOwner = false, onOpenSettings }) {
   const { language, t } = useLanguage();
   const dir = language === 'ar' ? 'rtl' : 'ltr';
   const region = organizationRegion(org);
@@ -41,6 +49,14 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
   const [hasVat, setHasVat] = useState(true);
   const [description, setDescription] = useState('');
   const [entryDate, setEntryDate] = useState(new Date().toISOString().split('T')[0]);
+  const [vendorName, setVendorName] = useState('');
+  const [vendorInvoiceNumber, setVendorInvoiceNumber] = useState('');
+  const [attachment, setAttachment] = useState(null);
+  const [ocrData, setOcrData] = useState(null);
+  const [alerts, setAlerts] = useState([]);
+  const [unavailableChecks, setUnavailableChecks] = useState([]);
+  const [pendingSignature, setPendingSignature] = useState('');
+  const [alertsRefresh, setAlertsRefresh] = useState(0);
 
   // حقول التحويل النقدي
   const [fromAccountId, setFromAccountId] = useState('');
@@ -137,6 +153,67 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
     };
   }, [org.id, t]);
 
+  const roundMoney = (value) => Math.round(value * 100) / 100;
+  const netOf = (gross, withVat) => (withVat ? roundMoney(gross / (1 + region.tax_rate / 100)) : roundMoney(gross));
+
+  const runChecks = async (values) => {
+    const gross = Number(values.amount);
+    const validGross = Number.isFinite(gross) && gross > 0;
+    const result = await runInvoiceChecks({
+      orgId: org.id,
+      branchId: activeBranch.id,
+      supplier: { id: '', name: values.vendorName, taxNumber: values.ocr?.supplierTaxNumber || '' },
+      invoiceNumber: values.vendorInvoiceNumber,
+      invoiceDate: values.entryDate,
+      expenseAccountId: values.expenseAccountId,
+      netAmount: validGross ? netOf(gross, values.hasVat) : null,
+      ocr: values.ocr,
+      postedTotal: validGross ? roundMoney(gross) : null
+    });
+    setAlerts(result.alerts);
+    setUnavailableChecks(result.unavailable);
+    return result;
+  };
+
+  const applyOcrResult = async ({ prepared, extracted }) => {
+    setAttachment(prepared);
+    setAlerts([]);
+    setUnavailableChecks([]);
+    setPendingSignature('');
+    setErrorMsg('');
+    setSuccessInfo(null);
+    if (!extracted) {
+      setOcrData(null);
+      return;
+    }
+
+    const accountMatch = suggestExpenseAccount(extracted.expenseCategory, expenseAccounts);
+    const gross = extracted.totalAmount ?? (extracted.netAmount !== null ? roundMoney(extracted.netAmount + (extracted.taxAmount || 0)) : null);
+    const values = {
+      amount: gross !== null ? String(gross) : amount,
+      hasVat: extracted.taxAmount !== null ? extracted.taxAmount > 0 : hasVat,
+      entryDate: extracted.invoiceDate || entryDate,
+      description: extracted.description || [extracted.supplierName, extracted.invoiceNumber].filter(Boolean).join(' - ') || description,
+      vendorName: extracted.supplierName || vendorName,
+      vendorInvoiceNumber: extracted.invoiceNumber || vendorInvoiceNumber,
+      expenseAccountId: accountMatch?.id || expenseAccountId,
+      ocr: extracted
+    };
+    setAmount(values.amount);
+    setHasVat(values.hasVat);
+    setEntryDate(values.entryDate);
+    setDescription(values.description);
+    setVendorName(values.vendorName);
+    setVendorInvoiceNumber(values.vendorInvoiceNumber);
+    setExpenseAccountId(values.expenseAccountId);
+    setOcrData(extracted);
+    try {
+      await runChecks(values);
+    } catch {
+      setUnavailableChecks(['duplicates']);
+    }
+  };
+
   const handleExpenseSubmit = async (e) => {
     e.preventDefault();
     setSubmitting(true);
@@ -144,6 +221,25 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
     setSuccessInfo(null);
 
     try {
+      // Smart checks run on every save; warnings must be acknowledged by pressing save a second time.
+      const { alerts: found } = await runChecks({
+        amount, hasVat, entryDate, vendorName, vendorInvoiceNumber, expenseAccountId, ocr: ocrData
+      });
+      const signature = alertsSignature(found);
+      if (found.length && signature !== pendingSignature) {
+        setPendingSignature(signature);
+        return;
+      }
+
+      const attachmentUrl = attachment
+        ? await uploadInvoiceAttachment({
+          orgId: org.id,
+          blob: attachment.blob,
+          mimeType: attachment.mimeType,
+          extension: attachment.extension
+        })
+        : null;
+
       const res = await createExpenseVoucherAndEntry({
         orgId: org.id,
         branch: activeBranch,
@@ -153,14 +249,29 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
         hasVat,
         taxRate: region.tax_rate,
         description,
-        entryDate
+        entryDate,
+        attachmentUrl,
+        vendorName,
+        vendorInvoiceNumber
       });
+
+      let alertNote = '';
+      if (found.length) {
+        try {
+          await recordAnomalyAlerts({
+            orgId: org.id, branchId: activeBranch.id, sourceType: 'expense_voucher', sourceId: res.journalEntry.id, alerts: found
+          });
+          setAlertsRefresh((current) => current + 1);
+        } catch {
+          alertNote = t(' (تعذر تسجيل تنبيهات المراجعة للمالك)', ' (the review alerts could not be recorded for the owner)');
+        }
+      }
 
       setPrintVoucher(res.voucher);
       loadVouchers();
       setSuccessInfo({
         type: 'expense',
-        title: t(`تم إصدار سند الصرف ${res.journalEntry.entry_number} وترحيل القيد المزدوج تلقائياً!`, `Expense voucher ${res.journalEntry.entry_number} was issued and the journal entry posted automatically.`),
+        title: t(`تم إصدار سند الصرف ${res.journalEntry.entry_number} وترحيل القيد المزدوج تلقائياً!${alertNote}`, `Expense voucher ${res.journalEntry.entry_number} was issued and the journal entry posted automatically.${alertNote}`),
         line1: t(`• الطرف المدين: ${res.expenseAccountName} بصافي ${formatCurrency(res.netExpense)} ${
           res.vatAmount > 0 ? `+ ضريبة مدخلات ${formatCurrency(res.vatAmount)}` : '(بدون ضريبة)'
         }`, `• Debit: ${res.expenseAccountName}, net ${formatCurrency(res.netExpense)} ${
@@ -171,8 +282,18 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
 
       setAmount('');
       setDescription('');
+      setVendorName('');
+      setVendorInvoiceNumber('');
+      setAttachment(null);
+      setOcrData(null);
+      setAlerts([]);
+      setUnavailableChecks([]);
+      setPendingSignature('');
     } catch (err) {
-      setErrorMsg(err.message || t('حدث خطأ أثناء تسجيل سند الصرف', 'An error occurred while recording the expense voucher.'));
+      const message = String(err?.message || '');
+      setErrorMsg(/bucket|storage|row-level security/i.test(message)
+        ? t('تعذر رفع صورة الفاتورة. تأكد من تشغيل آخر ترحيل لقاعدة البيانات أو أزل المرفق.', 'The invoice image could not be uploaded. Make sure the latest database migration was applied, or remove the attachment.')
+        : message || t('حدث خطأ أثناء تسجيل سند الصرف', 'An error occurred while recording the expense voucher.'));
     } finally {
       setSubmitting(false);
     }
@@ -219,6 +340,7 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
 
   return (
     <div className="space-y-6" dir={dir}>
+      <AnomalyAlertsPanel org={org} isOwner={isOwner} refreshKey={alertsRefresh} />
       {/* الترويسة وأزرار التبديل */}
       <div className="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6 flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -297,6 +419,17 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
           onSubmit={handleExpenseSubmit}
           className="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6 space-y-5"
         >
+          <InvoiceOcrCapture org={org} disabled={submitting} onResult={applyOcrResult} onOpenSettings={onOpenSettings} />
+          {attachment && (
+            <div className="flex items-center gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-700">
+              <Paperclip className="h-4 w-4 text-slate-500" />
+              <span className="truncate font-semibold">{attachment.name}</span>
+              <button type="button" onClick={() => { setAttachment(null); setOcrData(null); setAlerts([]); setPendingSignature(''); }}
+                className="ms-auto inline-flex items-center gap-1 text-rose-600 hover:underline" aria-label={t('إزالة المرفق', 'Remove attachment')}>
+                <X className="h-3.5 w-3.5" />{t('إزالة', 'Remove')}
+              </button>
+            </div>
+          )}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1.5">
@@ -376,6 +509,33 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
               />
             </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                {t('اسم المورد (اختياري)', 'Supplier name (optional)')}
+              </label>
+              <input
+                type="text"
+                maxLength={120}
+                value={vendorName}
+                onChange={(e) => setVendorName(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                {t('رقم فاتورة المورد (اختياري - لكشف التكرار)', 'Supplier invoice number (optional - detects duplicates)')}
+              </label>
+              <input
+                type="text"
+                maxLength={60}
+                value={vendorInvoiceNumber}
+                onChange={(e) => setVendorInvoiceNumber(e.target.value)}
+                dir="ltr"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono focus:ring-2 focus:ring-indigo-500 outline-none"
+              />
+            </div>
           </div>
 
           {/* خيار الضريبة ومعاينة الحسبة */}
@@ -404,14 +564,24 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
             )}
           </div>
 
+          {(alerts.length > 0 || unavailableChecks.length > 0) && (
+            <AnomalyWarnings alerts={alerts} unavailable={unavailableChecks} money={(value) => formatCurrency(Number(value))} confirming={Boolean(pendingSignature)} />
+          )}
+
           <div className="flex justify-end">
             <button
               type="submit"
               disabled={submitting}
-              className="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 text-white text-sm font-bold rounded-xl shadow-sm flex items-center gap-2 transition cursor-pointer"
+              className={`px-6 py-3 ${pendingSignature ? 'bg-amber-600 hover:bg-amber-700' : 'bg-indigo-600 hover:bg-indigo-700'} disabled:bg-slate-300 text-white text-sm font-bold rounded-xl shadow-sm flex items-center gap-2 transition cursor-pointer`}
             >
               <Banknote className="w-4 h-4" />
-              <span>{submitting ? t('جاري الترحيل...', 'Posting...') : t('حفظ سند الصرف وترحيل القيد', 'Save Expense Voucher and Post Entry')}</span>
+              <span>
+                {submitting
+                  ? t('جاري الفحص والترحيل...', 'Checking and posting...')
+                  : pendingSignature
+                    ? t('حفظ وترحيل رغم التحذيرات', 'Save and post despite warnings')
+                    : t('حفظ سند الصرف وترحيل القيد', 'Save Expense Voucher and Post Entry')}
+              </span>
             </button>
           </div>
         </form>

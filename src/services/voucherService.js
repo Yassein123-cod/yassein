@@ -35,7 +35,10 @@ export async function createExpenseVoucherAndEntry({
   hasVat = true,
   taxRate,
   description,
-  entryDate
+  entryDate,
+  attachmentUrl = null,
+  vendorName = '',
+  vendorInvoiceNumber = ''
 }) {
   const rawAmount = Number(Number(amount).toFixed(2));
   if (!Number.isFinite(Number(taxRate)) || Number(taxRate) < 0 || Number(taxRate) > 100) {
@@ -90,7 +93,11 @@ export async function createExpenseVoucherAndEntry({
         entry_date: finalDate,
         description: fullDesc,
         reference_type: 'payment_voucher',
-        status: 'posted'
+        status: 'posted',
+        // Only sent when used, so the voucher keeps working before the attachment migration is applied.
+        ...(attachmentUrl ? { attachment_url: attachmentUrl } : {}),
+        ...(String(vendorName).trim() ? { vendor_name: String(vendorName).trim().slice(0, 120) } : {}),
+        ...(String(vendorInvoiceNumber).trim() ? { vendor_invoice_number: String(vendorInvoiceNumber).trim().slice(0, 60) } : {})
       }
     ])
     .select()

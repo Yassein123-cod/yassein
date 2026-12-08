@@ -1,16 +1,47 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { FilePlus2, Loader2, Receipt, ShoppingBag } from 'lucide-react';
+import { ExternalLink, FilePlus2, Loader2, Paperclip, Receipt, ShoppingBag, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useLanguage } from '../i18n/LanguageContext';
 import { formatCurrency as formatLocalizedCurrency, formatDate, formatNumber } from '../utils/formatters';
 import { currencyLabel, organizationRegion } from '../config/regions';
+import InvoiceOcrCapture from './InvoiceOcrCapture';
+import AnomalyWarnings from './AnomalyWarnings';
+import AnomalyAlertsPanel from './AnomalyAlertsPanel';
+import { alertsSignature } from '../services/anomalyDetection';
+import { matchSupplier, suggestExpenseAccount } from '../services/invoiceOcrService';
+import {
+  getAttachmentUrl,
+  recordAnomalyAlerts,
+  runInvoiceChecks,
+  uploadInvoiceAttachment
+} from '../services/invoiceReviewService';
 
 function localDateString() {
   const date = new Date();
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
-export default function PurchasesManager({ org, branches = [], activeBranch }) {
+function AttachmentLink({ path, label }) {
+  const [busy, setBusy] = useState(false);
+  const open = async () => {
+    setBusy(true);
+    try {
+      window.open(await getAttachmentUrl(path), '_blank', 'noopener,noreferrer');
+    } catch {
+      // The link is optional evidence; a failure here must not interrupt the register.
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <button type="button" onClick={open} disabled={busy} className="inline-flex items-center gap-1 text-xs font-bold text-indigo-700 hover:underline disabled:opacity-50">
+      {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ExternalLink className="h-3.5 w-3.5" />}
+      {label}
+    </button>
+  );
+}
+
+export default function PurchasesManager({ org, branches = [], activeBranch, isOwner = false, onOpenSettings }) {
   const { language, t } = useLanguage();
   const region = organizationRegion(org);
   const currency = currencyLabel(org, language);
@@ -31,6 +62,13 @@ export default function PurchasesManager({ org, branches = [], activeBranch }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [attachment, setAttachment] = useState(null);
+  const [ocrData, setOcrData] = useState(null);
+  const [ocrReview, setOcrReview] = useState(null);
+  const [alerts, setAlerts] = useState([]);
+  const [unavailableChecks, setUnavailableChecks] = useState([]);
+  const [pendingSignature, setPendingSignature] = useState('');
+  const [alertsRefresh, setAlertsRefresh] = useState(0);
   const activeCashAccountId = activeBranch?.cash_account_id;
 
   const expenseAccounts = useMemo(
@@ -52,12 +90,17 @@ export default function PurchasesManager({ org, branches = [], activeBranch }) {
   const totalAmount = Math.round((net + vatAmount) * 100) / 100;
 
   const loadInvoices = useCallback(async () => {
-    const { data, error: invoiceError } = await supabase
+    const baseColumns = 'id, supplier_id, invoice_number, invoice_date, description, subtotal, vat_amount, total_amount, journal_entry_id';
+    const query = (columns) => supabase
       .from('purchase_invoices')
-      .select('id, supplier_id, invoice_number, invoice_date, description, subtotal, vat_amount, total_amount, journal_entry_id')
+      .select(columns)
       .eq('org_id', org.id)
       .order('invoice_date', { ascending: false })
       .limit(100);
+    // Falls back when the attachment migration has not been applied yet.
+    let result = await query(`${baseColumns}, attachment_url`);
+    if (result.error) result = await query(baseColumns);
+    const { data, error: invoiceError } = result;
     if (invoiceError) throw invoiceError;
     const rows = data || [];
     const supplierIds = [...new Set(rows.map((row) => row.supplier_id))];
@@ -77,7 +120,7 @@ export default function PurchasesManager({ org, branches = [], activeBranch }) {
   const loadFormData = useCallback(async () => {
     const [accountsResult, suppliersResult] = await Promise.all([
       supabase.from('accounts').select('id, code, name_ar, account_type').eq('org_id', org.id).order('code'),
-      supabase.from('business_partners').select('id, name').eq('org_id', org.id).eq('partner_type', 'supplier').order('name')
+      supabase.from('business_partners').select('id, name, tax_number').eq('org_id', org.id).eq('partner_type', 'supplier').order('name')
     ]);
     if (accountsResult.error) throw accountsResult.error;
     if (suppliersResult.error) throw suppliersResult.error;
@@ -127,6 +170,76 @@ export default function PurchasesManager({ org, branches = [], activeBranch }) {
     };
   }, [activeCashAccountId, loadFormData, loadInvoices, t]);
 
+  const buildCheckInput = (values) => {
+    const supplier = suppliers.find((item) => item.id === values.supplierId);
+    const netValue = Number(values.netAmount);
+    const validNet = Number.isFinite(netValue) && netValue > 0;
+    return {
+      orgId: org.id,
+      branchId: values.branchId,
+      supplier: {
+        id: values.supplierId || '',
+        name: supplier?.name || values.ocr?.supplierName || '',
+        taxNumber: supplier?.tax_number || values.ocr?.supplierTaxNumber || ''
+      },
+      invoiceNumber: values.invoiceNumber,
+      invoiceDate: values.invoiceDate,
+      expenseAccountId: values.expenseAccountId,
+      netAmount: validNet ? netValue : null,
+      ocr: values.ocr,
+      postedTotal: validNet ? Math.round((netValue + Math.round(netValue * region.tax_rate) / 100) * 100) / 100 : null
+    };
+  };
+
+  const runChecks = async (values) => {
+    const result = await runInvoiceChecks(buildCheckInput(values));
+    setAlerts(result.alerts);
+    setUnavailableChecks(result.unavailable);
+    return result;
+  };
+
+  const applyOcrResult = async ({ prepared, extracted }) => {
+    setAttachment(prepared);
+    setAlerts([]);
+    setUnavailableChecks([]);
+    setPendingSignature('');
+    setError('');
+    setSuccess('');
+    if (!extracted) {
+      setOcrData(null);
+      setOcrReview(null);
+      return;
+    }
+
+    const supplierMatch = matchSupplier(extracted, suppliers);
+    const accountMatch = suggestExpenseAccount(extracted.expenseCategory, expenseAccounts);
+    const hasSupplierIdentity = Boolean(extracted.supplierName || extracted.supplierTaxNumber);
+    const values = {
+      // A read supplier that is not registered must never silently fall back to another supplier.
+      supplierId: supplierMatch?.id ?? (hasSupplierIdentity ? '' : supplierId),
+      invoiceNumber: extracted.invoiceNumber || invoiceNumber,
+      invoiceDate: extracted.invoiceDate || invoiceDate,
+      netAmount: extracted.netAmount !== null ? String(extracted.netAmount) : netAmount,
+      expenseAccountId: accountMatch?.id || expenseAccountId,
+      description: extracted.description || description,
+      branchId,
+      ocr: extracted
+    };
+    setSupplierId(values.supplierId);
+    setInvoiceNumber(values.invoiceNumber);
+    setInvoiceDate(values.invoiceDate);
+    setNetAmount(values.netAmount);
+    setExpenseAccountId(values.expenseAccountId);
+    setDescription(values.description);
+    setOcrData(extracted);
+    setOcrReview({ supplierMatched: Boolean(supplierMatch), accountMatched: Boolean(accountMatch) });
+    try {
+      await runChecks(values);
+    } catch {
+      setUnavailableChecks(['duplicates']);
+    }
+  };
+
   const handleSubmit = async (event) => {
     event.preventDefault();
     const parsedAmount = Number(netAmount);
@@ -148,6 +261,25 @@ export default function PurchasesManager({ org, branches = [], activeBranch }) {
     setError('');
     setSuccess('');
     try {
+      // Smart checks run on every save; warnings must be acknowledged by pressing save a second time.
+      const { alerts: found } = await runChecks({
+        supplierId, invoiceNumber, invoiceDate, netAmount, expenseAccountId, branchId, ocr: ocrData
+      });
+      const signature = alertsSignature(found);
+      if (found.length && signature !== pendingSignature) {
+        setPendingSignature(signature);
+        return;
+      }
+
+      const attachmentPath = attachment
+        ? await uploadInvoiceAttachment({
+          orgId: org.id,
+          blob: attachment.blob,
+          mimeType: attachment.mimeType,
+          extension: attachment.extension
+        })
+        : null;
+
       const { data, error: rpcError } = await supabase.rpc('post_purchase_invoice', {
         p_org_id: org.id,
         p_branch_id: branchId,
@@ -157,25 +289,50 @@ export default function PurchasesManager({ org, branches = [], activeBranch }) {
         p_description: description.trim(),
         p_net_amount: parsedAmount,
         p_expense_account_id: expenseAccountId,
-        p_payment_account_id: paymentAccountId
+        p_payment_account_id: paymentAccountId,
+        ...(attachmentPath ? { p_attachment_url: attachmentPath } : {})
       });
       if (rpcError) throw rpcError;
       const result = Array.isArray(data) ? data[0] : data;
       if (!result?.invoice_id || !result?.entry_number) {
         throw new Error(t('لم تُرجع قاعدة البيانات نتيجة ترحيل صالحة.', 'The database did not return a valid posting result.'));
       }
+
+      let alertNote = '';
+      if (found.length) {
+        try {
+          await recordAnomalyAlerts({
+            orgId: org.id, branchId, sourceType: 'purchase_invoice', sourceId: result.invoice_id, alerts: found
+          });
+          setAlertsRefresh((current) => current + 1);
+        } catch {
+          alertNote = ` ${t('تعذر تسجيل تنبيهات المراجعة للمالك.', 'The review alerts could not be recorded for the owner.')}`;
+        }
+      }
+
       setSuccess(t(
-        `رُحّلت الفاتورة ${invoiceNumber} بالقيد ${result.entry_number}. الإجمالي ${formatCurrency(result.total_amount, language)}.`,
-        `Invoice ${invoiceNumber} posted as entry ${result.entry_number}. Total ${formatCurrency(result.total_amount, language)}.`
+        `رُحّلت الفاتورة ${invoiceNumber} بالقيد ${result.entry_number}. الإجمالي ${formatCurrency(result.total_amount, language)}.${alertNote}`,
+        `Invoice ${invoiceNumber} posted as entry ${result.entry_number}. Total ${formatCurrency(result.total_amount, language)}.${alertNote}`
       ));
       setInvoiceNumber('');
       setDescription('');
       setNetAmount('');
+      setAttachment(null);
+      setOcrData(null);
+      setOcrReview(null);
+      setAlerts([]);
+      setUnavailableChecks([]);
+      setPendingSignature('');
       const invoiceData = await loadInvoices();
       setInvoices(invoiceData.rows);
       setSupplierNames(invoiceData.supplierNames);
     } catch (submitError) {
-      setError(submitError.message || t('تعذر ترحيل فاتورة المشتريات.', 'Unable to post the purchase invoice.'));
+      const message = String(submitError?.message || '');
+      setError(/duplicate key|purchase_invoices_org_id_invoice_number/i.test(message)
+        ? t('رقم الفاتورة مسجل مسبقاً في المنشأة ولا يمكن تكراره.', 'This invoice number is already recorded for the organization and cannot be repeated.')
+        : /bucket|storage|row-level security/i.test(message)
+          ? t('تعذر رفع صورة الفاتورة. تأكد من تشغيل آخر ترحيل لقاعدة البيانات أو أزل المرفق.', 'The invoice image could not be uploaded. Make sure the latest database migration was applied, or remove the attachment.')
+          : message || t('تعذر ترحيل فاتورة المشتريات.', 'Unable to post the purchase invoice.'));
     } finally {
       setSaving(false);
     }
@@ -183,6 +340,7 @@ export default function PurchasesManager({ org, branches = [], activeBranch }) {
 
   return (
     <div className="space-y-5" dir={language === 'ar' ? 'rtl' : 'ltr'}>
+      <AnomalyAlertsPanel org={org} isOwner={isOwner} refreshKey={alertsRefresh} />
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
         <div className="mb-5 flex items-center gap-3">
           <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-50 text-amber-700"><ShoppingBag className="h-5 w-5" /></span>
@@ -191,6 +349,42 @@ export default function PurchasesManager({ org, branches = [], activeBranch }) {
             <p className="mt-1 text-xs leading-5 text-slate-500">{t('تُحسب ضريبة المدخلات وتُرحّل الفاتورة والقيد المزدوج معاً.', 'Input VAT is calculated and the invoice and balanced journal entry post atomically.')} ({region.tax_rate}%)</p>
           </div>
         </div>
+
+        {!loading && (
+          <div className="mb-5 space-y-3">
+            <InvoiceOcrCapture org={org} disabled={saving} onResult={applyOcrResult} onOpenSettings={onOpenSettings} />
+            {ocrData && (
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3.5 text-xs text-slate-700">
+                <div className="mb-2 font-bold text-emerald-800">{t('نتيجة قراءة الفاتورة — راجعها قبل الاعتماد', 'Invoice reading result — review before approving')}</div>
+                <dl className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-4">
+                  <div><dt className="text-slate-500">{t('المورد', 'Supplier')}</dt><dd className="font-semibold">{ocrData.supplierName || '—'}</dd></div>
+                  <div><dt className="text-slate-500">{t('الرقم الضريبي', 'Tax number')}</dt><dd className="font-mono font-semibold" dir="ltr">{ocrData.supplierTaxNumber || '—'}</dd></div>
+                  <div><dt className="text-slate-500">{t('رقم الفاتورة', 'Invoice number')}</dt><dd className="font-mono font-semibold" dir="ltr">{ocrData.invoiceNumber || '—'}</dd></div>
+                  <div><dt className="text-slate-500">{t('التاريخ', 'Date')}</dt><dd className="font-semibold">{ocrData.invoiceDate ? formatDate(ocrData.invoiceDate, language) : '—'}</dd></div>
+                  <div><dt className="text-slate-500">{t('الصافي', 'Net')}</dt><dd className="font-mono font-semibold">{ocrData.netAmount !== null ? formatCurrency(ocrData.netAmount) : '—'}</dd></div>
+                  <div><dt className="text-slate-500">{t('الضريبة', 'Tax')}</dt><dd className="font-mono font-semibold">{ocrData.taxAmount !== null ? formatCurrency(ocrData.taxAmount) : '—'}</dd></div>
+                  <div><dt className="text-slate-500">{t('الإجمالي', 'Total')}</dt><dd className="font-mono font-semibold">{ocrData.totalAmount !== null ? formatCurrency(ocrData.totalAmount) : '—'}</dd></div>
+                  <div><dt className="text-slate-500">{t('نوع المصروف المقترح', 'Suggested expense type')}</dt><dd className="font-semibold">{ocrData.description || ocrData.expenseCategory}</dd></div>
+                </dl>
+                {ocrReview && !ocrReview.supplierMatched && (ocrData.supplierName || ocrData.supplierTaxNumber) && (
+                  <p className="mt-2 font-semibold text-amber-700">{t(`المورد «${ocrData.supplierName || ocrData.supplierTaxNumber}» غير مسجل. اختر المورد يدوياً أو أضفه من قسم الموردين.`, `Supplier “${ocrData.supplierName || ocrData.supplierTaxNumber}” is not registered. Select a supplier manually or add it under Suppliers.`)}</p>
+                )}
+                {ocrReview && !ocrReview.accountMatched && <p className="mt-1 text-slate-500">{t('لم يُعثر على حساب مصروف مطابق؛ اختر الحساب المناسب.', 'No matching expense account was found; choose the right account.')}</p>}
+              </div>
+            )}
+            {attachment && (
+              <div className="flex items-center gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-700">
+                <Paperclip className="h-4 w-4 text-slate-500" />
+                <span className="truncate font-semibold">{attachment.name}</span>
+                <span className="text-slate-400">({formatNumber(attachment.blob.size / 1024, { minimumFractionDigits: 0, maximumFractionDigits: 0 })} KB)</span>
+                <button type="button" onClick={() => { setAttachment(null); setOcrData(null); setOcrReview(null); setAlerts([]); setPendingSignature(''); }}
+                  className="ms-auto inline-flex items-center gap-1 text-rose-600 hover:underline" aria-label={t('إزالة المرفق', 'Remove attachment')}>
+                  <X className="h-3.5 w-3.5" />{t('إزالة', 'Remove')}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
         {loading ? (
           <div className="flex items-center gap-2 p-5 text-sm text-slate-500"><Loader2 className="h-5 w-5 animate-spin" />{t('جاري تحميل الحسابات والموردين...', 'Loading accounts and suppliers...')}</div>
@@ -242,11 +436,20 @@ export default function PurchasesManager({ org, branches = [], activeBranch }) {
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl bg-slate-50 p-3 text-xs md:col-span-2 xl:col-span-3">
               <span>{t('ضريبة المدخلات', 'Input VAT')} {region.tax_rate}%: <strong className="font-mono">{formatNumber(vatAmount, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></span>
               <span>{t('الإجمالي', 'Total')}: <strong className="font-mono text-emerald-800">{formatNumber(totalAmount, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {currency}</strong></span>
-              <button type="submit" disabled={saving || !suppliers.length || !expenseAccounts.length || !paymentAccounts.length || !branches.length} className="ms-auto inline-flex min-h-10 items-center gap-2 rounded-lg bg-emerald-700 px-4 font-bold text-white disabled:opacity-50">
+              <button type="submit" disabled={saving || !suppliers.length || !expenseAccounts.length || !paymentAccounts.length || !branches.length} className={`ms-auto inline-flex min-h-10 items-center gap-2 rounded-lg px-4 font-bold text-white disabled:opacity-50 ${pendingSignature ? 'bg-amber-600' : 'bg-emerald-700'}`}>
                 {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <FilePlus2 className="h-4 w-4" />}
-                {saving ? t('جاري الترحيل...', 'Posting...') : t('حفظ وترحيل الفاتورة', 'Save and post invoice')}
+                {saving
+                  ? t('جاري الفحص والترحيل...', 'Checking and posting...')
+                  : pendingSignature
+                    ? t('حفظ وترحيل رغم التحذيرات', 'Save and post despite warnings')
+                    : t('حفظ وترحيل الفاتورة', 'Save and post invoice')}
               </button>
             </div>
+            {(alerts.length > 0 || unavailableChecks.length > 0) && (
+              <div className="md:col-span-2 xl:col-span-3">
+                <AnomalyWarnings alerts={alerts} unavailable={unavailableChecks} money={(value) => formatCurrency(Number(value))} confirming={Boolean(pendingSignature)} />
+              </div>
+            )}
           </form>
         )}
         {!loading && !suppliers.length && (
@@ -274,6 +477,7 @@ export default function PurchasesManager({ org, branches = [], activeBranch }) {
                   <th className="px-5 py-3">{t('قبل الضريبة', 'Pre-tax')}</th>
                   <th className="px-5 py-3">{t('ضريبة المدخلات', 'Input VAT')}</th>
                   <th className="px-5 py-3">{t('الإجمالي', 'Total')}</th>
+                  <th className="px-5 py-3">{t('المرفق', 'Attachment')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -285,6 +489,7 @@ export default function PurchasesManager({ org, branches = [], activeBranch }) {
                     <td className="px-5 py-3.5 font-mono">{formatCurrency(invoice.subtotal, language)}</td>
                     <td className="px-5 py-3.5 font-mono">{formatCurrency(invoice.vat_amount, language)}</td>
                     <td className="px-5 py-3.5 font-mono font-bold text-emerald-800">{formatCurrency(invoice.total_amount, language)}</td>
+                    <td className="px-5 py-3.5">{invoice.attachment_url ? <AttachmentLink path={invoice.attachment_url} label={t('عرض', 'View')} /> : '—'}</td>
                   </tr>
                 ))}
               </tbody>
