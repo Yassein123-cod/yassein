@@ -1077,11 +1077,11 @@
   gap: 7px;
 }
 
-.executive-legend-label i {
-  width: 9px;
-  height: 9px;
-  flex: 0 0 9px;
-  border-radius: 999px;
+.executive-legend-label svg {
+  display: block;
+  width: 10px;
+  height: 10px;
+  flex: 0 0 10px;
 }
 
 .executive-donut-legend strong {
@@ -1438,6 +1438,12 @@
 
   .executive-summary-chart-card,
   .executive-summary-chart-card * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  body,
+  body * {
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }

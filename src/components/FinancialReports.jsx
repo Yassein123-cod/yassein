@@ -79,7 +79,9 @@ function SafeDonutChart({ title, items }) {
             {safeItems.map((item) => (
               <li key={item.label}>
                 <span className="executive-legend-label">
-                  <i style={{ backgroundColor: item.color }} />
+                  <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+                    <circle cx="5" cy="5" r="5" fill={item.color} />
+                  </svg>
                   {item.label}
                 </span>
                 <span>
