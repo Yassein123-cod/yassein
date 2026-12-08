@@ -32,6 +32,7 @@ import AccountStatement from './AccountStatement';
 import InvoiceHistory from './InvoiceHistory';
 import ItemsManager from './ItemsManager';
 import OrganizationSettings from './OrganizationSettings';
+import NamatAiAssistant from './NamatAiAssistant';
 import { printReport } from './printReport';
 import LanguageToggle from './LanguageToggle';
 import { useLanguage } from '../i18n/LanguageContext';
@@ -365,6 +366,20 @@ export default function Dashboard({ workspace, onSignOut }) {
   const selectReportTab = (reportId) => {
     setActiveReportTab(reportId);
     setActiveNavItem(reportId === 'trial-balance' ? 'trialBalance' : 'reports');
+  };
+
+  const navigateFromAssistant = (targetTab) => {
+    const targetGroup = NAV_GROUPS.find((group) =>
+      group.items.some((item) =>
+        item.tab === targetTab &&
+        (targetTab !== 'reports' || item.reportTab === 'summary')
+      )
+    );
+    const targetItem = targetGroup?.items.find((item) =>
+      item.tab === targetTab &&
+      (targetTab !== 'reports' || item.reportTab === 'summary')
+    );
+    if (targetGroup && targetItem) navigate({ ...targetItem, group: targetGroup.id });
   };
 
   const quickActions = [
@@ -749,6 +764,11 @@ export default function Dashboard({ workspace, onSignOut }) {
           onClose={() => setShowSubscriptionPlans(false)}
         />
       )}
+      <NamatAiAssistant
+        org={org}
+        activeBranch={activeBranch}
+        onNavigate={navigateFromAssistant}
+      />
     </div>
   );
 }

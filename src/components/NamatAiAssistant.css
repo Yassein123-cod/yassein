@@ -1,0 +1,479 @@
+.namat-ai-assistant-root {
+  position: fixed;
+  inset-inline-end: 24px;
+  bottom: max(24px, env(safe-area-inset-bottom));
+  z-index: 80;
+  font-family: inherit;
+}
+
+.namat-ai-launcher {
+  display: inline-flex;
+  min-height: 52px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 1px solid rgb(255 255 255 / 18%);
+  border-radius: 999px;
+  background: linear-gradient(135deg, #0b2545, #174578);
+  padding: 0 19px;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+  box-shadow: 0 10px 28px rgb(11 37 69 / 28%);
+  transition: transform 150ms ease, box-shadow 150ms ease;
+}
+
+.namat-ai-launcher:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 34px rgb(11 37 69 / 34%);
+}
+
+.namat-ai-launcher svg {
+  color: #f2d375;
+}
+
+.namat-ai-chat {
+  position: absolute;
+  inset-inline-end: 0;
+  bottom: 66px;
+  display: flex;
+  width: min(410px, calc(100vw - 32px));
+  height: min(660px, calc(100dvh - 112px));
+  min-height: 380px;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #dbe3eb;
+  border-radius: 20px;
+  background: #f8fafc;
+  box-shadow: 0 24px 70px rgb(15 23 42 / 24%);
+}
+
+.namat-ai-header {
+  display: flex;
+  min-height: 70px;
+  align-items: center;
+  gap: 11px;
+  background: #0b2545;
+  padding: 12px 15px;
+  color: white;
+}
+
+.namat-ai-avatar {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  place-items: center;
+  border-radius: 13px;
+  background: #15803d;
+  color: white;
+}
+
+.namat-ai-header-copy {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 3px;
+}
+
+.namat-ai-header-copy strong {
+  font-size: 13px;
+}
+
+.namat-ai-header-copy span {
+  overflow: hidden;
+  color: rgb(255 255 255 / 72%);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.namat-ai-header > button {
+  display: grid;
+  width: 35px;
+  height: 35px;
+  flex: 0 0 35px;
+  place-items: center;
+  border-radius: 9px;
+  color: rgb(255 255 255 / 82%);
+}
+
+.namat-ai-header > button:hover {
+  background: rgb(255 255 255 / 10%);
+  color: white;
+}
+
+.namat-ai-messages {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 11px;
+  overflow-y: auto;
+  padding: 15px;
+}
+
+.namat-ai-welcome {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin-bottom: 4px;
+  border: 1px solid #dbeafe;
+  border-radius: 14px;
+  background: #eff6ff;
+  padding: 13px;
+  color: #1e3a5f;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.namat-ai-welcome > svg {
+  color: #15803d;
+}
+
+.namat-ai-welcome p,
+.namat-ai-message p {
+  margin: 0;
+}
+
+.namat-ai-welcome small {
+  border-top: 1px solid #dbeafe;
+  padding-top: 7px;
+  color: #475569;
+  font-size: 10px;
+}
+
+.namat-ai-message {
+  max-width: 92%;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  background: white;
+  padding: 11px 13px;
+  color: #334155;
+  font-size: 12px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.namat-ai-message.is-user {
+  align-self: flex-end;
+  border-color: #15803d;
+  background: #15803d;
+  color: white;
+}
+
+.namat-ai-message.is-assistant {
+  align-self: flex-start;
+}
+
+.namat-ai-thinking {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #64748b;
+}
+
+.namat-ai-financial-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  margin: 10px 0;
+}
+
+.namat-ai-financial-grid > div {
+  min-width: 0;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
+  background: #f8fafc;
+  padding: 8px 7px;
+}
+
+.namat-ai-financial-grid dt {
+  color: #64748b;
+  font-size: 10px;
+}
+
+.namat-ai-financial-grid dd {
+  margin: 3px 0 0;
+  color: #0b2545;
+  font-size: 11px;
+  font-weight: 800;
+  direction: ltr;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.namat-ai-cash-title {
+  display: block;
+  margin: 8px 0 4px;
+  color: #0b2545;
+}
+
+.namat-ai-cash-list {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.namat-ai-cash-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid #f1f5f9;
+  padding: 5px 0;
+}
+
+.namat-ai-cash-list b {
+  flex: 0 0 auto;
+  direction: ltr;
+}
+
+.namat-ai-muted {
+  margin: 5px 0 0 !important;
+  color: #64748b;
+  font-size: 10px;
+}
+
+.namat-ai-guide-steps {
+  display: grid;
+  gap: 5px;
+  margin: 8px 0 11px;
+  padding-inline-start: 20px;
+}
+
+.namat-ai-navigation-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 8px;
+  background: #0b2545;
+  padding: 7px 10px;
+  color: white;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.namat-ai-navigation-button:hover {
+  background: #174578;
+}
+
+.namat-ai-confirmation {
+  display: grid;
+  gap: 9px;
+  border: 1px solid #bbf7d0;
+  border-radius: 14px;
+  background: white;
+  padding: 12px;
+  color: #334155;
+  font-size: 11px;
+}
+
+.namat-ai-confirmation-heading {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #166534;
+  font-size: 12px;
+}
+
+.namat-ai-confirmation label {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  color: #475569;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.namat-ai-confirmation input:not([type='checkbox']),
+.namat-ai-confirmation select {
+  width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: white;
+  padding: 6px 8px;
+  color: #172033;
+  font: inherit;
+  font-size: 11px;
+  outline: none;
+}
+
+.namat-ai-confirmation input:focus,
+.namat-ai-confirmation select:focus {
+  border-color: #15803d;
+  box-shadow: 0 0 0 2px rgb(21 128 61 / 14%);
+}
+
+.namat-ai-form-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.namat-ai-checkbox {
+  display: flex !important;
+  grid-template-columns: none !important;
+  align-items: center;
+  gap: 7px !important;
+  color: #334155 !important;
+}
+
+.namat-ai-checkbox input {
+  accent-color: #15803d;
+}
+
+.namat-ai-error,
+.namat-ai-inline-error {
+  margin: 0;
+  border-radius: 8px;
+  background: #fff1f2;
+  padding: 7px 9px;
+  color: #be123c;
+  font-size: 10px;
+}
+
+.namat-ai-confirmation-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 7px;
+  margin-top: 2px;
+}
+
+.namat-ai-confirmation-actions button {
+  display: inline-flex;
+  min-height: 33px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 8px;
+  padding: 6px 10px;
+  color: #475569;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.namat-ai-confirmation-actions button:last-child {
+  background: #15803d;
+  color: white;
+}
+
+.namat-ai-confirmation-actions button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.namat-ai-suggestions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  padding: 0 14px 12px;
+}
+
+.namat-ai-suggestions button {
+  display: flex;
+  min-height: 40px;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid #dbe3eb;
+  border-radius: 10px;
+  background: white;
+  padding: 7px 9px;
+  color: #334155;
+  font-size: 10px;
+  font-weight: 700;
+  text-align: start;
+}
+
+.namat-ai-suggestions button:hover {
+  border-color: #86efac;
+  background: #f0fdf4;
+  color: #166534;
+}
+
+.namat-ai-suggestions button svg {
+  flex: 0 0 auto;
+  color: #15803d;
+}
+
+.namat-ai-account-loading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0 15px 8px;
+  color: #64748b;
+  font-size: 10px;
+}
+
+.namat-ai-input-form {
+  display: flex;
+  gap: 8px;
+  border-top: 1px solid #e2e8f0;
+  background: white;
+  padding: 11px;
+}
+
+.namat-ai-input-form input {
+  min-width: 0;
+  flex: 1;
+  border: 1px solid #cbd5e1;
+  border-radius: 11px;
+  background: #f8fafc;
+  padding: 10px 12px;
+  color: #172033;
+  font: inherit;
+  font-size: 12px;
+  outline: none;
+}
+
+.namat-ai-input-form input:focus {
+  border-color: #15803d;
+  background: white;
+}
+
+.namat-ai-input-form > button {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  place-items: center;
+  border-radius: 11px;
+  background: #15803d;
+  color: white;
+}
+
+.namat-ai-input-form > button:disabled {
+  cursor: not-allowed;
+  background: #cbd5e1;
+}
+
+@media (max-width: 520px) {
+  .namat-ai-assistant-root {
+    inset-inline-end: 14px;
+    bottom: max(14px, env(safe-area-inset-bottom));
+  }
+
+  .namat-ai-chat {
+    position: fixed;
+    inset-inline: 8px;
+    bottom: 76px;
+    width: auto;
+    height: min(650px, calc(100dvh - 94px));
+    min-height: 350px;
+  }
+
+  .namat-ai-launcher {
+    min-height: 48px;
+    padding: 0 15px;
+  }
+}
+
+@media print {
+  .namat-ai-assistant-root {
+    display: none !important;
+  }
+}
