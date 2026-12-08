@@ -25,7 +25,7 @@ export default function AttendanceManager({ org }) {
         .from('employees')
         .select('id, full_name, job_title, branch_id')
         .eq('org_id', org.id)
-        .eq('is_active', true)
+        .eq('status', 'active')
         .order('full_name', { ascending: true }),
       supabase
         .from('attendance_logs')

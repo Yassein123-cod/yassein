@@ -783,6 +783,11 @@ export default function Dashboard({ workspace, onSignOut }) {
               org={org}
               branches={branches}
               activeBranch={activeBranch}
+              onAddEmployee={() => navigate({
+                id: 'employeeDirectory',
+                tab: 'employees',
+                group: 'employees'
+              })}
             />
           </Suspense>
         )}

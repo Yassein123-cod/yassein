@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Banknote, CheckCircle2, Loader2, ReceiptText } from 'lucide-react';
+import { Banknote, BriefcaseBusiness, CheckCircle2, Loader2, ReceiptText } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useLanguage } from '../i18n/LanguageContext';
 import { formatNumber } from '../utils/formatters';
@@ -9,24 +9,26 @@ function currentMonth() {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
 }
 
-export default function PayrollManager({ org, branches = [], activeBranch }) {
+export default function PayrollManager({ org, branches = [], activeBranch, onAddEmployee }) {
   const { language, t } = useLanguage();
   const [month, setMonth] = useState(currentMonth);
   const [branchId, setBranchId] = useState(activeBranch?.id || '');
   const [paymentAccountId, setPaymentAccountId] = useState('');
   const [accounts, setAccounts] = useState([]);
   const [employeeCount, setEmployeeCount] = useState(0);
+  const [employeesLoaded, setEmployeesLoaded] = useState(false);
   const [totalSalary, setTotalSalary] = useState(0);
   const [payrollRun, setPayrollRun] = useState(null);
   const [loading, setLoading] = useState(true);
   const [posting, setPosting] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const availableBranches = (branches || []).filter(Boolean);
 
   const paymentAccounts = useMemo(
-    () => accounts.filter((account) =>
-      account.account_type === 'asset' &&
-      ((account.code.startsWith('1101') && account.code.length >= 6) || account.code === '1102')
+    () => (accounts || []).filter((account) =>
+      account?.account_type === 'asset' &&
+      ((typeof account?.code === 'string' && account.code.startsWith('1101') && account.code.length >= 6) || account?.code === '1102')
     ),
     [accounts]
   );
@@ -36,7 +38,7 @@ export default function PayrollManager({ org, branches = [], activeBranch }) {
     const payrollMonth = `${month}-01`;
     Promise.all([
       supabase.from('accounts').select('id, code, name_ar, account_type').eq('org_id', org.id).order('code'),
-      supabase.from('employees').select('id, base_salary').eq('org_id', org.id).eq('is_active', true),
+      supabase.from('employees').select('id, basic_salary, status').eq('org_id', org.id).eq('status', 'active'),
       supabase
         .from('payroll_runs')
         .select('id, payroll_month, employee_count, total_amount, payment_account_id, journal_entry_id, status')
@@ -48,11 +50,16 @@ export default function PayrollManager({ org, branches = [], activeBranch }) {
       if (accountsResult.error) throw accountsResult.error;
       if (employeesResult.error) throw employeesResult.error;
       if (runResult.error) throw runResult.error;
-      const loadedAccounts = accountsResult.data || [];
-      const loadedEmployees = employeesResult.data || [];
+      const loadedAccounts = (accountsResult.data || []).filter(Boolean);
+      const loadedEmployees = (employeesResult.data || []).filter(Boolean);
+      const loadedSalaryTotal = loadedEmployees?.reduce((sum, employee) => {
+        const salary = Number(employee?.basic_salary || 0);
+        return sum + (Number.isFinite(salary) ? salary : 0);
+      }, 0) || 0;
       setAccounts(loadedAccounts);
-      setEmployeeCount(loadedEmployees.length);
-      setTotalSalary(loadedEmployees.reduce((sum, employee) => sum + Number(employee.base_salary || 0), 0));
+      setEmployeesLoaded(true);
+      setEmployeeCount(loadedEmployees?.length || 0);
+      setTotalSalary(loadedSalaryTotal);
       setPayrollRun(runResult.data || null);
       setPaymentAccountId((current) =>
         runResult.data?.payment_account_id ||
@@ -114,7 +121,7 @@ export default function PayrollManager({ org, branches = [], activeBranch }) {
     }
   };
 
-  const salaryAccountExists = accounts.some((account) => account.code === '5101' && account.account_type === 'expense');
+  const salaryAccountExists = (accounts || []).some((account) => account?.code === '5101' && account?.account_type === 'expense');
 
   return (
     <div className="space-y-5" dir={language === 'ar' ? 'rtl' : 'ltr'}>
@@ -129,6 +136,24 @@ export default function PayrollManager({ org, branches = [], activeBranch }) {
 
         {loading ? (
           <div className="flex items-center gap-2 p-6 text-sm text-slate-500"><Loader2 className="h-5 w-5 animate-spin text-emerald-700" />{t('جاري حساب المسير...', 'Calculating payroll...')}</div>
+        ) : !employeesLoaded ? (
+          <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
+            {error || t('تعذر تحميل بيانات الموظفين والرواتب.', 'Unable to load employee and payroll data.')}
+          </div>
+        ) : employeeCount === 0 ? (
+          <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center">
+            <p className="font-semibold text-slate-700">{t('لا يوجد موظفون نشطون حالياً', 'There are no active employees right now')}</p>
+            <p className="mt-2 text-sm text-slate-500">{t('أضف موظفاً براتب أساسي قبل إعداد مسير الرواتب.', 'Add an employee with a base salary before preparing payroll.')}</p>
+            <button
+              type="button"
+              onClick={() => onAddEmployee?.()}
+              disabled={!onAddEmployee}
+              className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-lg bg-emerald-700 px-4 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <BriefcaseBusiness className="h-4 w-4" />
+              {t('إضافة موظف', 'Add employee')}
+            </button>
+          </div>
         ) : (
           <>
             <div className="grid gap-4 md:grid-cols-3">
@@ -136,14 +161,16 @@ export default function PayrollManager({ org, branches = [], activeBranch }) {
                 {t('شهر المسير', 'Payroll month')}
                 <input type="month" value={month} onChange={(event) => {
                   setLoading(true);
+                  setEmployeesLoaded(false);
                   setMonth(event.target.value);
+                  setError('');
                   setSuccess('');
                 }} className="mt-1.5 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal" />
               </label>
               <label className="text-xs font-bold text-slate-700">
                 {t('فرع القيد', 'Entry branch')}
                 <select value={branchId} onChange={(event) => setBranchId(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal">
-                  {branches.map((branch) => <option value={branch.id} key={branch.id}>{branch.name}</option>)}
+                  {availableBranches.map((branch) => <option value={branch.id} key={branch.id}>{branch.name}</option>)}
                 </select>
               </label>
               <label className="text-xs font-bold text-slate-700">
@@ -199,7 +226,7 @@ export default function PayrollManager({ org, branches = [], activeBranch }) {
           </>
         )}
 
-        {error && <div role="alert" className="mt-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</div>}
+        {error && employeesLoaded && <div role="alert" className="mt-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</div>}
         {success && <div role="status" className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{success}</div>}
       </section>
     </div>

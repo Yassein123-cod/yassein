@@ -19,7 +19,7 @@ export default function EmployeesManager({ org, branches = [], activeBranch }) {
   const loadEmployees = useCallback(async () => {
     const { data, error: loadError } = await supabase
       .from('employees')
-      .select('id, full_name, job_title, branch_id, phone, base_salary, is_active, created_at')
+      .select('id, full_name, job_title, branch_id, phone, basic_salary, status, created_at')
       .eq('org_id', org.id)
       .order('full_name', { ascending: true })
       .limit(500);
@@ -69,8 +69,8 @@ export default function EmployeesManager({ org, branches = [], activeBranch }) {
         full_name: form.fullName.trim(),
         job_title: form.jobTitle.trim(),
         phone: form.phone.trim() || null,
-        base_salary: salary,
-        is_active: true
+        basic_salary: salary,
+        status: 'active'
       }]);
       if (insertError) throw insertError;
       setForm(EMPTY_EMPLOYEE);
@@ -89,7 +89,7 @@ export default function EmployeesManager({ org, branches = [], activeBranch }) {
     setSuccess('');
     const { error: updateError } = await supabase
       .from('employees')
-      .update({ is_active: !employee.is_active })
+      .update({ status: employee.status === 'active' ? 'inactive' : 'active' })
       .eq('id', employee.id)
       .eq('org_id', org.id);
     if (updateError) {
@@ -97,7 +97,7 @@ export default function EmployeesManager({ org, branches = [], activeBranch }) {
       return;
     }
     setEmployees(await loadEmployees());
-    setSuccess(employee.is_active
+    setSuccess(employee.status === 'active'
       ? t('تم إيقاف الموظف عن المسيرات الجديدة مع حفظ سجلاته.', 'Employee excluded from future payrolls; history is retained.')
       : t('تم تفعيل الموظف.', 'Employee activated.'));
   };
@@ -171,7 +171,7 @@ export default function EmployeesManager({ org, branches = [], activeBranch }) {
             <Loader2 className="h-5 w-5 animate-spin text-emerald-700" />
             {t('جاري تحميل الموظفين...', 'Loading employees...')}
           </div>
-        ) : employees.length === 0 ? (
+        ) : (employees?.length || 0) === 0 ? (
           <p className="p-10 text-center text-sm text-slate-500">{t('لا يوجد موظفون مسجلون بعد.', 'No employees have been added yet.')}</p>
         ) : (
           <div className="overflow-x-auto">
@@ -187,8 +187,8 @@ export default function EmployeesManager({ org, branches = [], activeBranch }) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {employees.map((employee) => (
-                  <tr key={employee.id} className={!employee.is_active ? 'bg-slate-50/70' : ''}>
+                {(employees || []).map((employee) => (
+                  <tr key={employee.id} className={employee.status !== 'active' ? 'bg-slate-50/70' : ''}>
                     <td className="px-5 py-3.5">
                       <span className="inline-flex items-center gap-2 font-semibold text-slate-800">
                         <UserRound className="h-4 w-4 text-slate-400" />
@@ -197,15 +197,15 @@ export default function EmployeesManager({ org, branches = [], activeBranch }) {
                     </td>
                     <td className="px-5 py-3.5 text-slate-600">{employee.job_title}</td>
                     <td className="px-5 py-3.5 text-slate-600">{branches.find((branch) => branch.id === employee.branch_id)?.name || '—'}</td>
-                    <td className="px-5 py-3.5 font-mono">{formatNumber(employee.base_salary)} {t('ر.س', 'SAR')}</td>
+                    <td className="px-5 py-3.5 font-mono">{formatNumber(employee.basic_salary)} {t('ر.س', 'SAR')}</td>
                     <td className="px-5 py-3.5">
-                      <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${employee.is_active ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-500'}`}>
-                        {employee.is_active ? t('نشط', 'Active') : t('متوقف', 'Inactive')}
+                      <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${employee.status === 'active' ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-500'}`}>
+                        {employee.status === 'active' ? t('نشط', 'Active') : t('متوقف', 'Inactive')}
                       </span>
                     </td>
                     <td className="px-5 py-3.5">
                       <button type="button" onClick={() => toggleStatus(employee)} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50">
-                        {employee.is_active ? t('إيقاف', 'Deactivate') : t('تفعيل', 'Activate')}
+                        {employee.status === 'active' ? t('إيقاف', 'Deactivate') : t('تفعيل', 'Activate')}
                       </button>
                     </td>
                   </tr>
