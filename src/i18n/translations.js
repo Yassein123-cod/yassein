@@ -1,6 +1,69 @@
 export const DEFAULT_LANGUAGE = 'ar';
 export const LANGUAGE_STORAGE_KEY = 'namat-language';
 
+export const FAQ_TRANSLATIONS = {
+  ar: {
+    title: 'الأسئلة الشائعة',
+    description: 'إجابات سريعة عن استخدام نظام نمط السحابي.',
+    questions: [
+      {
+        question: 'هل نظام نمط مناسب لحجم منشأتي؟',
+        answer: 'نعم، صُمم نظام نمط السحابي ليناسب المنشآت الصغيرة والمتوسطة ومراكز الخدمات والمحلات التجارية ومتعددة الفروع، مع إمكانية التوسع وإضافة فروع ومستخدمين في أي وقت.'
+      },
+      {
+        question: 'هل الانتقال إلى نمط صعب؟',
+        answer: 'لا على الإطلاق؛ بمجرد اختيار نشاطك التجاري يقوم النظام بتجهيز شجرة الحسابات والأصناف الافتراضية تلقائياً في ثوانٍ، مع وجود مساعد نمط الذكي لإرشادك خطوة بخطوة.'
+      },
+      {
+        question: 'هل يستمر الدعم الفني بعد الاشتراك؟',
+        answer: 'نعم، يحصل جميع المشتركين على دعم فني مستمر وتحديثات دورية مجانية للنظام دون أي تكاليف إضافية.'
+      },
+      {
+        question: 'هل نمط متوافق مع متطلبات الفوترة الإلكترونية (ZATCA)؟',
+        answer: 'نعم، يدعم النظام الفواتير الضريبية المبسطة متضمنة رمز الاستجابة السريعة QR والرقم الضريبي والباركود وفق اشتراطات هيئة الزكاة والضريبة والجمارك.'
+      },
+      {
+        question: 'هل يمكنني استخدام نمط لنقاط البيع (POS)؟',
+        answer: 'نعم، يتضمن النظام شاشة نقاط بيع سريعة تدعم الدفع النقدي والشبكة وتصدر القيود المحاسبية والفواتير تلقائياً.'
+      },
+      {
+        question: 'كم تكلفة الاشتراك في نمط؟',
+        answer: 'تتوفر باقات مرنة تناسب حجم منشأتك، ويمكنك تجربة نظام نمط السحابي بكامل مميزاته مجاناً لمدة 15 يوماً قبل الاشتراك.'
+      }
+    ]
+  },
+  en: {
+    title: 'Frequently asked questions',
+    description: 'Quick answers about using Namat Cloud ERP.',
+    questions: [
+      {
+        question: 'Is Namat suitable for the size of my business?',
+        answer: 'Yes. Namat Cloud ERP is designed for small and medium businesses, service centers, retail stores, and multi-branch organizations. You can expand and add branches or users at any time.'
+      },
+      {
+        question: 'Is it difficult to switch to Namat?',
+        answer: 'Not at all. Once you select your business activity, the system automatically prepares a chart of accounts and default items in seconds. Namat AI Assistant is also available to guide you step by step.'
+      },
+      {
+        question: 'Is technical support available after subscribing?',
+        answer: 'Yes. All subscribers receive ongoing technical support and regular system updates at no additional cost.'
+      },
+      {
+        question: 'Does Namat comply with ZATCA e-invoicing requirements?',
+        answer: 'Yes. The system supports simplified tax invoices with a QR code, tax registration number, and barcode in line with the requirements of the Zakat, Tax and Customs Authority.'
+      },
+      {
+        question: 'Can I use Namat as a point-of-sale (POS) system?',
+        answer: 'Yes. Namat includes a fast POS screen that supports cash and card payments and automatically creates accounting entries and invoices.'
+      },
+      {
+        question: 'How much does a Namat subscription cost?',
+        answer: 'Flexible plans are available to suit your business. You can try Namat Cloud ERP with all its features free for 15 days before subscribing.'
+      }
+    ]
+  }
+};
+
 export function getLanguageDirection(language) {
   return language === 'ar' ? 'rtl' : 'ltr';
 }

@@ -1,0 +1,119 @@
+.faq-section {
+  width: 100%;
+  color: #172033;
+}
+
+.faq-heading {
+  margin-bottom: 22px;
+  text-align: center;
+}
+
+.faq-heading h2 {
+  margin: 0;
+  color: #0b2545;
+  font-size: clamp(1.45rem, 3vw, 2rem);
+  font-weight: 850;
+  letter-spacing: -0.035em;
+}
+
+.faq-heading p {
+  margin: 8px 0 0;
+  color: #64748b;
+  font-size: 0.9rem;
+  line-height: 1.7;
+}
+
+.faq-list {
+  display: grid;
+  gap: 12px;
+}
+
+.faq-card {
+  overflow: hidden;
+  border: 1px solid #e2e8f0;
+  border-radius: 1rem;
+  background: #fff;
+  box-shadow: 0 3px 12px rgb(15 23 42 / 3%);
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.faq-card.is-open {
+  border-color: #bfdbfe;
+  box-shadow: 0 8px 22px rgb(21 128 61 / 8%), 0 0 0 3px rgb(219 234 254 / 55%);
+}
+
+.faq-question {
+  display: flex;
+  width: 100%;
+  min-height: 68px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  border: 0;
+  background: transparent;
+  padding: 16px 19px;
+  color: #172033;
+  cursor: pointer;
+  text-align: start;
+}
+
+.faq-question > span:first-child {
+  font-size: 0.94rem;
+  font-weight: 750;
+  line-height: 1.65;
+}
+
+.faq-icon {
+  display: inline-flex;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #dbeafe;
+  border-radius: 50%;
+  background: #eff6ff;
+  color: #15803d;
+  transition: transform 220ms ease, background-color 180ms ease, color 180ms ease;
+}
+
+.faq-card.is-open .faq-icon {
+  transform: rotate(45deg);
+  background: #15803d;
+  color: #fff;
+}
+
+.faq-question:focus-visible {
+  outline: 3px solid rgb(59 130 246 / 45%);
+  outline-offset: -4px;
+}
+
+.faq-answer-grid {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 240ms ease;
+}
+
+.faq-answer-grid.is-open {
+  grid-template-rows: 1fr;
+}
+
+.faq-answer-clip {
+  overflow: hidden;
+}
+
+.faq-answer {
+  margin: 0;
+  padding: 0 19px 19px;
+  color: #526174;
+  font-size: 0.88rem;
+  line-height: 1.9;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .faq-card,
+  .faq-icon,
+  .faq-answer-grid {
+    transition: none;
+  }
+}

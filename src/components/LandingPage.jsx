@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext';
 import LanguageToggle from './LanguageToggle';
+import FaqAccordion from './FaqAccordion';
 import './LandingPage.css';
 
 const FEATURES = [
@@ -121,6 +122,7 @@ export default function LandingPage({ onLogin, onSignUp }) {
             <a href="#features" onClick={closeMobileMenu}>{t('المزايا', 'Features')}</a>
             <a href="#industries" onClick={closeMobileMenu}>{t('مجالات العمل', 'Industries')}</a>
             <a href="#pricing" onClick={closeMobileMenu}>{t('الباقات والأسعار', 'Plans and pricing')}</a>
+            <a href="#faq" onClick={closeMobileMenu}>{t('الأسئلة الشائعة', 'FAQ')}</a>
             <div className="landing-mobile-actions">
               <button type="button" className="landing-login-link" onClick={() => goToAuth('login')}>
                 {t('تسجيل الدخول', 'Log in')}
@@ -309,6 +311,12 @@ export default function LandingPage({ onLogin, onSignUp }) {
                 </button>
               </article>
             ))}
+          </div>
+        </section>
+
+        <section id="faq" className="landing-section landing-faq-section">
+          <div className="landing-faq-inner">
+            <FaqAccordion />
           </div>
         </section>
 

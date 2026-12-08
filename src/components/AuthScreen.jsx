@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, Mail, Lock, User, LogIn, UserPlus, Loader2, Shie
 import { supabase } from '../lib/supabase';
 import { useLanguage } from '../i18n/LanguageContext';
 import LanguageToggle from './LanguageToggle';
+import FaqAccordion from './FaqAccordion';
 
 export default function AuthScreen({
   initialMode = 'login',
@@ -84,7 +85,7 @@ export default function AuthScreen({
   }[errorMsg] || errorMsg;
 
   return (
-    <div dir={language === 'ar' ? 'rtl' : 'ltr'} className="relative min-h-screen bg-slate-950 flex items-center justify-center p-6 font-sans">
+    <div dir={language === 'ar' ? 'rtl' : 'ltr'} className="relative min-h-screen bg-slate-950 flex flex-col items-center justify-start gap-8 p-6 pt-20 font-sans">
       <div className="absolute top-5" style={{ insetInlineEnd: '1.25rem' }}>
         <LanguageToggle className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 shadow-sm" />
       </div>
@@ -237,6 +238,9 @@ export default function AuthScreen({
             </button>
           )}
         </div>
+      </div>
+      <div className="w-full max-w-3xl rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl sm:p-8">
+        <FaqAccordion />
       </div>
     </div>
   );

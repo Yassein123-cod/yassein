@@ -17,6 +17,15 @@ html {
   font-family: inherit;
 }
 
+.landing-faq-section {
+  background: #f8fafc;
+}
+
+.landing-faq-inner {
+  width: min(100%, 850px);
+  margin: 0 auto;
+}
+
 .landing-page button,
 .landing-page a {
   -webkit-tap-highlight-color: transparent;
