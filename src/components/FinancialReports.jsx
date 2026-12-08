@@ -16,7 +16,132 @@ import { useLanguage } from '../i18n/LanguageContext';
 import ReportPrintHeader from './ReportPrintHeader';
 import { formatDate, formatNumber } from '../utils/formatters';
 
-function ExecutiveSummaryCharts({ summary, cashAccounts, latestMovements, language, t }) {
+function SafeDonutChart({ title, items }) {
+  const safeItems = (Array.isArray(items) ? items : [])
+    .filter((item) => item && typeof item === 'object' && typeof item.label === 'string')
+    .map((item) => {
+      const amount = Math.max(0, Number(item.value) || 0);
+      return {
+        label: item.label,
+        value: Number.isFinite(amount) ? amount : 0,
+        color: typeof item.color === 'string' ? item.color : '#94a3b8'
+      };
+    });
+  const rawTotal = safeItems.reduce((total, item) => total + item.value, 0);
+  const total = Number.isFinite(rawTotal) ? rawTotal : 0;
+  const radius = 44;
+  const circumference = 2 * Math.PI * radius;
+  const arcs = total > 0
+    ? safeItems.map((item, index) => {
+      const previousValue = safeItems
+        .slice(0, index)
+        .reduce((sum, previousItem) => sum + previousItem.value, 0);
+      const length = (item.value / total) * circumference;
+      return {
+        ...item,
+        length,
+        offset: -(previousValue / total) * circumference
+      };
+    })
+    : [];
+
+  return (
+    <section className="executive-chart-card safe-donut-card">
+      <h3>{title}</h3>
+      {total === 0 ? (
+        <p className="safe-donut-empty">لا توجد بيانات كافية للعرض</p>
+      ) : (
+        <div className="safe-donut-content">
+          <div className="safe-donut-visual">
+            <svg viewBox="0 0 120 120" role="img" aria-label={title}>
+              <circle cx="60" cy="60" r={radius} fill="none" stroke="#e2e8f0" strokeWidth="16" />
+              {arcs.map((arc) => arc.length > 0 && (
+                <circle
+                  key={arc.label}
+                  cx="60"
+                  cy="60"
+                  r={radius}
+                  fill="none"
+                  stroke={arc.color}
+                  strokeWidth="16"
+                  strokeDasharray={`${arc.length} ${circumference - arc.length}`}
+                  strokeDashoffset={arc.offset}
+                  transform="rotate(-90 60 60)"
+                />
+              ))}
+            </svg>
+            <div className="safe-donut-center">
+              <strong>{Number(total || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+              <small>SAR</small>
+            </div>
+          </div>
+          <ul className="safe-donut-legend">
+            {safeItems.map((item) => (
+              <li key={item.label}>
+                <span className="executive-legend-label">
+                  <i style={{ backgroundColor: item.color }} />
+                  {item.label}
+                </span>
+                <span>
+                  <strong>{Number(item.value || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+                  <small>{Number(((item.value / total) * 100) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%</small>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function SummaryDonutCharts({ summary, cashList, t }) {
+  const safeCashList = Array.isArray(cashList) ? cashList.filter(Boolean) : [];
+  const sumPositiveBalances = (accounts) => accounts.reduce((total, account) => {
+    const amount = Math.max(0, Number(account?.netBalance) || 0);
+    const nextTotal = total + (Number.isFinite(amount) ? amount : 0);
+    return Number.isFinite(nextTotal) ? nextTotal : Number.MAX_SAFE_INTEGER;
+  }, 0);
+  const cashBalance = sumPositiveBalances(
+    safeCashList.filter((account) => typeof account?.code === 'string' && account.code.startsWith('1101'))
+  );
+  const bankBalance = sumPositiveBalances(
+    safeCashList.filter((account) => typeof account?.code === 'string' && account.code.startsWith('1102'))
+  );
+  const installmentBalance = sumPositiveBalances(
+    safeCashList.filter((account) => typeof account?.code === 'string' && account.code.startsWith('1103'))
+  );
+
+  return (
+    <div className="executive-summary-donut-grid">
+      <SafeDonutChart
+        title={t('هيكل الإيرادات والمصروفات', 'Revenue and expense structure')}
+        items={[
+          {
+            label: t('صافي الإيرادات', 'Net revenue'),
+            value: Math.max(0, Number(summary?.totalRevenue) || 0),
+            color: '#10b981'
+          },
+          {
+            label: t('إجمالي المصروفات', 'Total expenses'),
+            value: Math.max(0, Number(summary?.totalExpenses) || 0),
+            color: '#f43f5e'
+          }
+        ]}
+      />
+      <SafeDonutChart
+        title={t('توزيع السيولة النقدية', 'Cash liquidity breakdown')}
+        items={[
+          { label: t('الصناديق', 'Cash registers'), value: cashBalance, color: '#10b981' },
+          { label: t('البنوك ونقاط البيع', 'Banks & POS'), value: bankBalance, color: '#6366f1' },
+          { label: t('شركات التقسيط', 'Installment providers'), value: installmentBalance, color: '#f59e0b' }
+        ]}
+      />
+    </div>
+  );
+}
+
+function ExecutiveSummaryCharts({ summary, latestMovements, language, t }) {
   const bars = [
     { key: 'revenue', label: t('الإيرادات', 'Revenue'), value: Number(summary?.totalRevenue) || 0, color: '#16a34a' },
     { key: 'expenses', label: t('المصروفات', 'Expenses'), value: Number(summary?.totalExpenses) || 0, color: '#e11d48' },
@@ -26,45 +151,6 @@ function ExecutiveSummaryCharts({ summary, cashAccounts, latestMovements, langua
   const baseY = 178;
   const maxBarHeight = 120;
   const barCenters = [120, 300, 480];
-  const liquidity = [
-    {
-      label: t('الصناديق النقدية', 'Cash registers'),
-      color: '#16a34a',
-      value: (cashAccounts || []).reduce((total, account) => (
-        typeof account?.code === 'string' && account.code.startsWith('1101')
-          ? total + Math.max(0, Number(account.netBalance) || 0)
-          : total
-      ), 0)
-    },
-    {
-      label: t('البنوك ونقاط البيع', 'Banks & POS'),
-      color: '#2563eb',
-      value: (cashAccounts || []).reduce((total, account) => (
-        account?.code === '1102' ? total + Math.max(0, Number(account.netBalance) || 0) : total
-      ), 0)
-    },
-    {
-      label: t('شركات التقسيط', 'Installment providers'),
-      color: '#d97706',
-      value: (cashAccounts || []).reduce((total, account) => (
-        account?.code === '1103' ? total + Math.max(0, Number(account.netBalance) || 0) : total
-      ), 0)
-    }
-  ];
-  const liquidityTotal = liquidity.reduce((total, item) => total + item.value, 0);
-  const circumference = 2 * Math.PI * 50;
-  let dashOffset = 0;
-  const arcs = liquidity.map((item) => {
-    const length = liquidityTotal > 0 ? (item.value / liquidityTotal) * circumference : 0;
-    const arc = {
-      ...item,
-      dashArray: `${length} ${circumference - length}`,
-      dashOffset: -dashOffset
-    };
-    dashOffset += length;
-    return arc;
-  });
-
   return (
     <div className="executive-dashboard-charts">
       <section className="executive-chart-card">
@@ -97,51 +183,6 @@ function ExecutiveSummaryCharts({ summary, cashAccounts, latestMovements, langua
             );
           })}
         </svg>
-      </section>
-
-      <section className="executive-chart-card">
-        <h3>{t('توزيع السيولة اللحظية', 'Live liquidity breakdown')}</h3>
-        <p className="executive-chart-caption">{t('حسب تصنيف الحسابات النقدية والبنكية', 'Grouped by cash and bank account type')}</p>
-        <div className="executive-donut-layout">
-          <svg
-            className="executive-donut-chart"
-            viewBox="0 0 180 180"
-            role="img"
-            aria-label={t('رسم حلقي لتوزيع السيولة', 'Donut chart showing liquidity distribution')}
-          >
-            <circle cx="90" cy="90" r="50" fill="none" stroke="#e2e8f0" strokeWidth="18" />
-            {arcs.map((arc) => (
-              <circle
-                key={arc.label}
-                cx="90"
-                cy="90"
-                r="50"
-                fill="none"
-                stroke={arc.color}
-                strokeWidth="18"
-                strokeDasharray={arc.dashArray}
-                strokeDashoffset={arc.dashOffset}
-                transform="rotate(-90 90 90)"
-              />
-            ))}
-            <text x="90" y="86" textAnchor="middle" className="executive-donut-total">{formatNumber(liquidityTotal)}</text>
-            <text x="90" y="106" textAnchor="middle" className="executive-donut-currency">{t('ر.س', 'SAR')}</text>
-          </svg>
-          <ul className="executive-donut-legend">
-            {liquidity.map((item) => (
-              <li key={item.label}>
-                <span className="executive-legend-label">
-                  <i style={{ backgroundColor: item.color }} />
-                  {item.label}
-                </span>
-                <strong>{formatNumber(item.value)}</strong>
-              </li>
-            ))}
-            {liquidityTotal === 0 && (
-              <li className="executive-chart-empty">{t('لا توجد أرصدة سيولة حالياً', 'No liquidity balances available')}</li>
-            )}
-          </ul>
-        </div>
       </section>
 
       <section className="executive-chart-card executive-recent-activity">
@@ -469,6 +510,11 @@ export default function FinancialReports({
               </div>
             </div>
           </div>
+          <SummaryDonutCharts
+            summary={summary}
+            cashList={cashAccounts}
+            t={t}
+          />
             </section>
           )}
 
@@ -561,7 +607,6 @@ export default function FinancialReports({
           </div>
           <ExecutiveSummaryCharts
             summary={summary}
-            cashAccounts={cashAccounts}
             latestMovements={latestMovements}
             language={language}
             t={t}

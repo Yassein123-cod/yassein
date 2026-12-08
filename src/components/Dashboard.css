@@ -849,6 +849,12 @@
   margin-top: 20px;
 }
 
+.executive-summary-donut-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
 .executive-chart-card {
   min-width: 0;
   border: 1px solid #e2e8f0;
@@ -904,6 +910,99 @@
 
 .executive-donut-chart circle {
   transition: stroke-dasharray 180ms ease;
+}
+
+.safe-donut-content {
+  display: grid;
+  min-height: 180px;
+  grid-template-columns: minmax(110px, 150px) minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  margin-top: 12px;
+}
+
+.safe-donut-visual {
+  position: relative;
+  width: 100%;
+  max-width: 150px;
+  aspect-ratio: 1;
+  margin-inline: auto;
+}
+
+.safe-donut-visual svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.safe-donut-visual circle {
+  transition: stroke-dasharray 180ms ease;
+}
+
+.safe-donut-center {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  pointer-events: none;
+}
+
+.safe-donut-center strong {
+  color: #172033;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.safe-donut-center small,
+.safe-donut-legend li > span:last-child small {
+  color: #64748b;
+  font-size: 10px;
+}
+
+.safe-donut-legend {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.safe-donut-legend li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: #475569;
+  font-size: 11px;
+}
+
+.safe-donut-legend li > span:last-child {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  white-space: nowrap;
+}
+
+.safe-donut-legend strong {
+  color: #172033;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+}
+
+.safe-donut-empty {
+  display: grid;
+  min-height: 180px;
+  place-items: center;
+  margin: 12px 0 0;
+  border: 1px dashed #cbd5e1;
+  border-radius: 12px;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 12px;
+  text-align: center;
 }
 
 .executive-donut-total {
@@ -1001,6 +1100,10 @@
 
 @media (max-width: 860px) {
   .executive-dashboard-charts {
+    grid-template-columns: 1fr;
+  }
+
+  .executive-summary-donut-grid {
     grid-template-columns: 1fr;
   }
 
@@ -1221,6 +1324,15 @@
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 10px !important;
     margin-top: 12px !important;
+  }
+
+  body[data-print-target="financial-summary"] .executive-summary-donut-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+
+  body[data-print-target="financial-summary"] .safe-donut-card {
+    break-inside: avoid-page;
   }
 
   body[data-print-target="financial-summary"] .executive-chart-card {
