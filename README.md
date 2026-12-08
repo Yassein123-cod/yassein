@@ -15,6 +15,15 @@ Apply `supabase/migrations/20261208000005_subscriptions_super_admin.sql` after t
 - Renewals add 30 or 365 days to the current end date (or to today if already expired) and set the status to `active`. Extending a trial adds 15 days to `trial_ends_at` and keeps the status `trial`. Every action is recorded in `subscription_audit_log`.
 - SQL editor and service-role sessions (no `auth.uid()`) bypass the lock and field protection.
 
+## Bank & POS reconciliation
+
+Apply `supabase/migrations/20261208000006_bank_reconciliation.sql` (after the two migrations above). The screen is under Finance → "Bank & POS reconciliation".
+
+- Upload an `.xlsx`, `.xls` or `.csv` statement; columns are detected automatically and can be re-mapped (date, description, credit/debit or a signed net amount, optional direction reversal). Text dates are read day-first (`dd/mm/yyyy`).
+- Matching is one-to-one by exact amount within ±3 days (configurable). A deposit that is slightly *lower* than the recorded sale (up to the configured commission %, default 3%) is a commission difference. Withdrawals only match exactly. Bank deposits that batch several sales into one amount are not split automatically; match them manually or leave them pending.
+- "Settle differences & post commissions" calls `post_bank_reconciliation()`, which in one transaction saves the session and items and posts one entry (Dr commission expense / Cr bank). Each journal line and each statement row can be reconciled only once (unique indexes), so re-uploading a statement never double-posts. Reconciled journal lines cannot be edited or deleted afterwards.
+- Writes go through the function only; users can read their own organization's sessions (RLS). Expired subscriptions cannot post.
+
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 
 Currently, two official plugins are available:

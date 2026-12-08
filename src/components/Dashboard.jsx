@@ -50,6 +50,7 @@ import AttendanceManager from './AttendanceManager';
 import PayrollManager from './PayrollManager';
 import WarehousesManager from './WarehousesManager';
 import SuperAdminPanel from './SuperAdminPanel';
+import BankReconciliation from './BankReconciliation';
 import { printReport } from './printReport';
 import LanguageToggle from './LanguageToggle';
 import { useLanguage } from '../i18n/LanguageContext';
@@ -152,6 +153,7 @@ const NAV_GROUPS = [
     icon: Wallet,
     items: [
       { id: 'expenses', label: 'سندات الصرف والقبض والتحويلات', labelEn: 'Payment/receipt vouchers & transfers', tab: 'expenses', icon: Receipt },
+      { id: 'bankReconciliation', label: 'التسوية البنكية وكشوف الشبكة', labelEn: 'Bank & POS reconciliation', tab: 'bankReconciliation', route: 'bank-reconciliation', icon: Landmark },
       {
         id: 'cashBalances',
         label: 'أرصدة الصناديق والبنوك',
@@ -1125,6 +1127,13 @@ export default function Dashboard({ workspace, onSignOut }) {
 
         {activeTab === 'settings' && (
           <OrganizationSettings org={org} onOrganizationUpdated={setOrg} />
+        )}
+        {activeTab === 'bankReconciliation' && (
+          <BankReconciliation
+            key={`${org.id}:${activeBranch?.id || 'no-active-branch'}`}
+            org={org}
+            activeBranch={activeBranch}
+          />
         )}
         {activeTab === 'superAdmin' && isSuperAdmin === true && (
           <SuperAdminPanel
