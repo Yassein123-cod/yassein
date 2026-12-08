@@ -1014,7 +1014,6 @@
 .executive-bar-chart {
   display: block;
   width: 100%;
-  min-height: 210px;
 }
 
 .executive-chart-value {
@@ -1296,7 +1295,8 @@
     position: static !important;
     width: 100% !important;
     min-width: 0 !important;
-    max-width: none !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
     height: auto !important;
     min-height: 0 !important;
     max-height: none !important;
@@ -1351,6 +1351,9 @@
     display: block !important;
     position: static !important;
     width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
     height: auto !important;
     min-height: 0 !important;
     max-height: none !important;
@@ -1507,7 +1510,7 @@
   body[data-print-target] .account-statement-table > div,
   body[data-print-target="account-statement"] .account-statement-screen .overflow-x-auto,
   body[data-print-target] .print-report-area,
-  body[data-print-target] .print-report-area * {
+  body[data-print-target] .print-report-area :not(svg):not(svg *) {
     height: auto !important;
     max-height: none !important;
     overflow: visible !important;
@@ -1523,8 +1526,12 @@
   body[data-print-target] .print-report-area table,
   body[data-print-target="account-statement"] .account-statement-table table {
     width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+    table-layout: fixed;
     border-collapse: collapse !important;
-    font-size: 8.5pt !important;
+    font-size: 11px !important;
   }
 
   body[data-print-target] .print-report-area th,
@@ -1532,7 +1539,10 @@
   body[data-print-target="account-statement"] .account-statement-table th,
   body[data-print-target="account-statement"] .account-statement-table td {
     border: 1px solid #cbd5e1 !important;
-    padding: 5px 6px !important;
+    padding: 4px 6px !important;
+    font-size: 11px !important;
+    overflow-wrap: anywhere;
+    white-space: normal;
     color: #172033 !important;
     background: white !important;
     text-align: right !important;
@@ -1565,7 +1575,8 @@
     grid-template-areas:
       "bar revenue"
       "balances balances"
-      "recent liquidity" !important;
+      "recent recent"
+      "liquidity liquidity" !important;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     align-items: start !important;
     gap: 10px !important;
@@ -1574,6 +1585,36 @@
   body[data-print-target="financial-summary"] .executive-summary-donut-grid,
   body[data-print-target="financial-summary"] .executive-dashboard-charts {
     display: contents !important;
+  }
+
+  body[data-print-target] .financial-reports-screen .grid,
+  body[data-print-target="financial-summary"] .financial-summary-chart-layout,
+  body[data-print-target="financial-summary"] .executive-summary-donut-grid,
+  body[data-print-target="financial-summary"] .executive-dashboard-charts,
+  body[data-print-target="financial-summary"] .safe-donut-content,
+  body[data-print-target="financial-summary"] .safe-donut-legend,
+  body[data-print-target] .financial-reports-screen .overflow-x-auto {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+    margin-inline: 0 !important;
+  }
+
+  body[data-print-target="financial-summary"] .financial-summary-report > .grid,
+  body[data-print-target="financial-summary"] .financial-summary-balance-layout .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  body[data-print-target="financial-summary"] .safe-donut-content {
+    grid-template-columns: minmax(0, 150px) minmax(0, 1fr) !important;
+  }
+
+  body[data-print-target="financial-summary"] .safe-donut-legend li,
+  body[data-print-target="financial-summary"] .safe-donut-legend li > span {
+    min-width: 0 !important;
+    overflow-wrap: anywhere;
+    white-space: normal;
   }
 
   body[data-print-target="financial-summary"] .financial-summary-chart-layout .executive-dashboard-charts {
@@ -1603,6 +1644,8 @@
 
   body[data-print-target="financial-summary"] .financial-summary-report > .grid > div,
   body[data-print-target="financial-summary"] .financial-summary-balance-layout .grid > div {
+    min-width: 0 !important;
+    overflow-wrap: anywhere;
     break-inside: avoid;
     page-break-inside: avoid;
   }
@@ -1621,7 +1664,7 @@
   }
 
   body[data-print-target="financial-summary"] .executive-bar-chart {
-    min-height: 160px !important;
+    height: 150px !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
@@ -1639,12 +1682,6 @@
     min-width: 0 !important;
   }
 
-  body[data-print-target="financial-summary"] .executive-activity-table th,
-  body[data-print-target="financial-summary"] .executive-activity-table td {
-    padding: 4px !important;
-    font-size: 8pt !important;
-  }
-
   .executive-summary-chart-card,
   .executive-summary-chart-card * {
     -webkit-print-color-adjust: exact !important;
@@ -1653,19 +1690,6 @@
 
   body,
   body * {
-    -webkit-print-color-adjust: exact !important;
-    print-color-adjust: exact !important;
-  }
-
-  svg,
-  svg rect,
-  svg circle,
-  svg path,
-  svg text,
-  svg line {
-    fill-opacity: 1 !important;
-    stroke-opacity: 1 !important;
-    visibility: visible !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }

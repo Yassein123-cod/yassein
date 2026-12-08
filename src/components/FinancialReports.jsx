@@ -160,10 +160,12 @@ function ExecutiveSummaryCharts({ summary, latestMovements, language, t }) {
   const expenses = Number(summary?.totalExpenses) || 0;
   const netProfit = Number(summary?.netProfit) || 0;
   const maxVal = Math.max(Math.abs(revenue), Math.abs(expenses), Math.abs(netProfit), 1);
-  const baseLineY = 120;
-  const h1 = (Math.abs(revenue) / maxVal) * 85;
-  const h2 = (Math.abs(expenses) / maxVal) * 85;
-  const h3 = Math.max((Math.abs(netProfit) / maxVal) * 85, 8);
+  const hasLoss = netProfit < 0;
+  const baseLineY = hasLoss ? 76 : 120;
+  const maxBarHeight = hasLoss ? 40 : 85;
+  const h1 = (Math.abs(revenue) / maxVal) * maxBarHeight;
+  const h2 = (Math.abs(expenses) / maxVal) * maxBarHeight;
+  const h3 = Math.max((Math.abs(netProfit) / maxVal) * maxBarHeight, 8);
   return (
     <div className="executive-dashboard-charts" dir={language === 'ar' ? 'rtl' : 'ltr'}>
       <section className="executive-chart-card">
@@ -171,37 +173,38 @@ function ExecutiveSummaryCharts({ summary, latestMovements, language, t }) {
         <p className="executive-chart-caption">{t('القيم حسب الحركات المرحلة في دفتر الأستاذ', 'Based on posted general-ledger transactions')}</p>
         <svg
           className="executive-bar-chart"
-          viewBox="0 0 360 260"
-          style={{ width: '100%', height: '240px', display: 'block' }}
+          width="100%"
+          height="150"
+          viewBox="0 0 320 150"
           role="img"
           aria-label={t('رسم أعمدة للإيرادات والمصروفات وصافي الربح', 'Bar chart comparing revenue, expenses and net profit')}
         >
-          <line x1="20" y1={baseLineY} x2="340" y2={baseLineY} stroke="#cbd5e1" strokeWidth="1" />
-          <rect x="65" y={baseLineY - h1} width="42" height={h1} rx="4" fill="#10b981" />
-          <text x="86" y={baseLineY - h1 - 8} textAnchor="middle" fill="#334155" className="executive-chart-value">
+          <line x1="10" y1={baseLineY} x2="310" y2={baseLineY} stroke="#cbd5e1" strokeWidth="1" />
+          <rect x="31" y={baseLineY - h1} width="48" height={h1} rx="4" fill="#10b981" />
+          <text x="55" y={baseLineY - h1 - 8} textAnchor="middle" fill="#334155" className="executive-chart-value">
             {formatNumber(revenue)}
           </text>
-          <text x="86" y={132} textAnchor="middle" fill="#475569" className="executive-chart-label">
+          <text x="55" y={baseLineY + 14} textAnchor="middle" fill="#475569" className="executive-chart-label">
             {t('الإيرادات', 'Revenue')}
           </text>
-          <rect x="159" y={baseLineY - h2} width="42" height={h2} rx="4" fill="#e11d48" />
-          <text x="180" y={baseLineY - h2 - 8} textAnchor="middle" fill="#334155" className="executive-chart-value">
+          <rect x="136" y={baseLineY - h2} width="48" height={h2} rx="4" fill="#e11d48" />
+          <text x="160" y={baseLineY - h2 - 8} textAnchor="middle" fill="#334155" className="executive-chart-value">
             {formatNumber(expenses)}
           </text>
-          <text x="180" y={132} textAnchor="middle" fill="#475569" className="executive-chart-label">
+          <text x="160" y={baseLineY + 14} textAnchor="middle" fill="#475569" className="executive-chart-label">
             {t('المصروفات', 'Expenses')}
           </text>
           <rect
-            x="253"
+            x="241"
             y={netProfit >= 0 ? baseLineY - h3 : baseLineY}
-            width="42"
+            width="48"
             height={h3}
             rx="4"
             fill="#2563eb"
           />
           <text
-            x="274"
-            y={netProfit >= 0 ? baseLineY - h3 - 8 : baseLineY + h3 + 17}
+            x="265"
+            y={netProfit >= 0 ? baseLineY - h3 - 8 : baseLineY + h3 + 13}
             textAnchor="middle"
             fill="#334155"
             className="executive-chart-value"
@@ -209,8 +212,8 @@ function ExecutiveSummaryCharts({ summary, latestMovements, language, t }) {
             {formatNumber(netProfit)}
           </text>
           <text
-            x="274"
-            y={netProfit >= 0 ? 132 : baseLineY + h3 + 37}
+            x="265"
+            y={netProfit >= 0 ? baseLineY + 14 : baseLineY + h3 + 28}
             textAnchor="middle"
             fill="#475569"
             className="executive-chart-label"
