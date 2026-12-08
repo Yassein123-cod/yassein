@@ -28,7 +28,7 @@ export default function AttendanceManager({ org }) {
         .eq('is_active', true)
         .order('full_name', { ascending: true }),
       supabase
-        .from('attendance_records')
+        .from('attendance_logs')
         .select('employee_id, status, check_in_time, notes')
         .eq('org_id', org.id)
         .eq('attendance_date', date)
@@ -101,7 +101,7 @@ export default function AttendanceManager({ org }) {
         };
       });
       const { error: saveError } = await supabase
-        .from('attendance_records')
+        .from('attendance_logs')
         .upsert(payload, { onConflict: 'org_id,employee_id,attendance_date' });
       if (saveError) throw saveError;
       setSuccess(t(`تم حفظ سجل الحضور لـ ${payload.length} موظفاً.`, `Attendance saved for ${payload.length} employees.`));
