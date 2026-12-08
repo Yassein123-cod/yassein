@@ -16,7 +16,12 @@ import { useLanguage } from '../i18n/LanguageContext';
 import ReportPrintHeader from './ReportPrintHeader';
 import { formatDate, formatNumber } from '../utils/formatters';
 
-export default function FinancialReports({ org, onPrintReport }) {
+export default function FinancialReports({
+  org,
+  onPrintReport,
+  activeReport = 'summary',
+  onReportChange
+}) {
   const { language, t } = useLanguage();
   const [trialBalance, setTrialBalance] = useState([]);
   const [cashAccounts, setCashAccounts] = useState([]);
@@ -134,6 +139,11 @@ export default function FinancialReports({ org, onPrintReport }) {
   }, [loadReports]);
 
   const isBalanced = Math.abs(summary.totalDebit - summary.totalCredit) < 0.01;
+  const reportTabs = [
+    { id: 'summary', label: 'ملخص المؤشرات والسيولة', labelEn: 'KPI & liquidity summary', icon: Wallet },
+    { id: 'income-statement', label: 'قائمة الدخل (Income Statement)', labelEn: 'Income statement', icon: BarChart3 },
+    { id: 'trial-balance', label: 'ميزان المراجعة (Trial Balance)', labelEn: 'Trial balance', icon: Scale }
+  ];
 
   return (
     <div className="financial-reports-screen space-y-6" dir={language === 'ar' ? 'rtl' : 'ltr'}>
@@ -154,6 +164,29 @@ export default function FinancialReports({ org, onPrintReport }) {
         </button>
       </div>
 
+      <nav className="report-selector-tabs report-print-controls" role="tablist" aria-label={t('اختيار التقرير', 'Report selector')}>
+        {reportTabs.map((tab) => {
+          const TabIcon = tab.icon;
+          const isActive = activeReport === tab.id;
+          const panelId = tab.id === 'trial-balance' ? 'trial-balance' : `financial-report-${tab.id}`;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              id={`financial-report-tab-${tab.id}`}
+              aria-selected={isActive}
+              aria-controls={panelId}
+              onClick={() => onReportChange(tab.id)}
+              className={`report-selector-tab${isActive ? ' is-active' : ''}`}
+            >
+              <TabIcon className="h-4 w-4 shrink-0" />
+              <span>{t(tab.label, tab.labelEn)}</span>
+            </button>
+          );
+        })}
+      </nav>
+
       {loading ? (
         <div className="bg-white rounded-2xl p-12 flex items-center justify-center text-slate-500 gap-2 text-sm border border-slate-200/80">
           <Loader2 className="w-5 h-5 animate-spin text-indigo-600" />
@@ -161,6 +194,31 @@ export default function FinancialReports({ org, onPrintReport }) {
         </div>
       ) : (
         <>
+          {activeReport === 'summary' && (
+            <section
+              id="financial-report-summary"
+              role="tabpanel"
+              aria-labelledby="financial-report-tab-summary"
+              className="financial-summary-report print-report-area space-y-6"
+            >
+              <ReportPrintHeader
+                org={org}
+                title={t('ملخص المؤشرات والسيولة', 'KPI and liquidity summary')}
+                period={reportPeriod}
+                branch={t('جميع الفروع', 'All branches')}
+              />
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h3 className="font-bold text-slate-800">{t('ملخص المؤشرات والسيولة', 'KPI and liquidity summary')}</h3>
+                <button
+                  type="button"
+                  onClick={() => onPrintReport('financial-summary')}
+                  className="report-print-controls inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white transition hover:bg-slate-800"
+                >
+                  <Printer className="h-4 w-4" />
+                  <span>{t('طباعة التقرير', 'Print report')}</span>
+                </button>
+              </div>
+
           {/* بطاقات الملخص المالي والضريبي */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm">
@@ -203,8 +261,16 @@ export default function FinancialReports({ org, onPrintReport }) {
               </div>
             </div>
           </div>
+            </section>
+          )}
 
-          <section className="income-statement-report print-report-area bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+          {activeReport === 'income-statement' && (
+          <section
+            id="financial-report-income-statement"
+            role="tabpanel"
+            aria-labelledby="financial-report-tab-income-statement"
+            className="income-statement-report print-report-area bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden"
+          >
             <div className="p-6 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="font-bold text-slate-800">{t('قائمة الدخل', 'Income statement')}</h3>
@@ -254,8 +320,11 @@ export default function FinancialReports({ org, onPrintReport }) {
               </table>
             </div>
           </section>
+          )}
 
           {/* أرصدة صناديق الفروع والبنوك المستقلة */}
+          {activeReport === 'summary' && (
+          <div className="financial-summary-report print-report-area">
           <div id="cash-balances" className="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6 scroll-mt-24">
             <div className="flex items-center gap-2 mb-4">
               <Wallet className="w-5 h-5 text-indigo-600" />
@@ -282,9 +351,17 @@ export default function FinancialReports({ org, onPrintReport }) {
               ))}
             </div>
           </div>
+          </div>
+          )}
 
           {/* ميزان المراجعة */}
-          <div id="trial-balance" className="trial-balance-report print-report-area bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden scroll-mt-24">
+          {activeReport === 'trial-balance' && (
+          <div
+            id="trial-balance"
+            role="tabpanel"
+            aria-labelledby="financial-report-tab-trial-balance"
+            className="trial-balance-report print-report-area bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden scroll-mt-24"
+          >
             <div className="p-6 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="font-bold text-slate-800">{t('ميزان المراجعة (Trial Balance)', 'Trial balance')}</h3>
@@ -383,6 +460,7 @@ export default function FinancialReports({ org, onPrintReport }) {
               </table>
             </div>
           </div>
+          )}
         </>
       )}
     </div>

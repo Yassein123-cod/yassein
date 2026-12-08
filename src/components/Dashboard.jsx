@@ -53,12 +53,20 @@ const NAV_GROUPS = [
     titleEn: 'Dashboard',
     icon: LayoutDashboard,
     items: [
-      { id: 'reports', label: 'التقارير والأرصدة', labelEn: 'Reports & balances', tab: 'reports', icon: BarChart3 },
+      {
+        id: 'reports',
+        label: 'التقارير والأرصدة',
+        labelEn: 'Reports & balances',
+        tab: 'reports',
+        reportTab: 'summary',
+        icon: BarChart3
+      },
       {
         id: 'trialBalance',
         label: 'ميزان المراجعة',
         labelEn: 'Trial balance',
         tab: 'reports',
+        reportTab: 'trial-balance',
         icon: FileSpreadsheet,
         target: 'trial-balance'
       }
@@ -87,6 +95,7 @@ const NAV_GROUPS = [
         label: 'أرصدة الصناديق والبنوك',
         labelEn: 'Cash & bank balances',
         tab: 'reports',
+        reportTab: 'summary',
         icon: Landmark,
         target: 'cash-balances'
       }
@@ -224,6 +233,7 @@ export default function Dashboard({ workspace, onSignOut }) {
   const [branchesLoading, setBranchesLoading] = useState(true);
   const [branchesError, setBranchesError] = useState('');
   const [activeTab, setActiveTab] = useState('reports');
+  const [activeReportTab, setActiveReportTab] = useState('summary');
   const [activeNavItem, setActiveNavItem] = useState('reports');
   const [openSidebarGroup, setOpenSidebarGroup] = useState('dashboard');
   const [quickMenuOpen, setQuickMenuOpen] = useState(false);
@@ -338,6 +348,7 @@ export default function Dashboard({ workspace, onSignOut }) {
   const navigate = (item) => {
     setActiveNavItem(item.id);
     setActiveTab(item.tab);
+    if (item.reportTab) setActiveReportTab(item.reportTab);
     setQuickMenuOpen(false);
 
     if (item.group) setOpenSidebarGroup(item.group);
@@ -349,6 +360,11 @@ export default function Dashboard({ workspace, onSignOut }) {
         });
       }, 0);
     }
+  };
+
+  const selectReportTab = (reportId) => {
+    setActiveReportTab(reportId);
+    setActiveNavItem(reportId === 'trial-balance' ? 'trialBalance' : 'reports');
   };
 
   const quickActions = [
@@ -579,7 +595,12 @@ export default function Dashboard({ workspace, onSignOut }) {
 
         {/* تبويب التقارير والأرصدة */}
         {activeTab === 'reports' && (
-          <FinancialReports org={org} onPrintReport={printReport} />
+          <FinancialReports
+            org={org}
+            onPrintReport={printReport}
+            activeReport={activeReportTab}
+            onReportChange={selectReportTab}
+          />
         )}
 
         {activeTab === 'invoices' && <InvoiceHistory org={org} />}
