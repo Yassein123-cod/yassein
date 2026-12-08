@@ -1,0 +1,220 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { BriefcaseBusiness, Loader2, Plus, UserRound } from 'lucide-react';
+import { supabase } from '../lib/supabase';
+import { useLanguage } from '../i18n/LanguageContext';
+import { formatNumber } from '../utils/formatters';
+
+const EMPTY_EMPLOYEE = { fullName: '', jobTitle: '', branchId: '', phone: '', baseSalary: '' };
+
+export default function EmployeesManager({ org, branches = [], activeBranch }) {
+  const { language, t } = useLanguage();
+  const [employees, setEmployees] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [showForm, setShowForm] = useState(false);
+  const [form, setForm] = useState(EMPTY_EMPLOYEE);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+
+  const loadEmployees = useCallback(async () => {
+    const { data, error: loadError } = await supabase
+      .from('employees')
+      .select('id, full_name, job_title, branch_id, phone, base_salary, is_active, created_at')
+      .eq('org_id', org.id)
+      .order('full_name', { ascending: true })
+      .limit(500);
+    if (loadError) throw loadError;
+    return data || [];
+  }, [org.id]);
+
+  useEffect(() => {
+    let active = true;
+    loadEmployees()
+      .then((rows) => {
+        if (active) setEmployees(rows);
+      })
+      .catch((loadError) => {
+        if (active) setError(loadError.message || t('تعذر تحميل دليل الموظفين.', 'Unable to load employees.'));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [loadEmployees, t]);
+
+  const handleCreate = async (event) => {
+    event.preventDefault();
+    const salary = Number(form.baseSalary);
+    if (
+      !form.fullName.trim() ||
+      !form.jobTitle.trim() ||
+      !form.branchId ||
+      !Number.isFinite(salary) ||
+      salary < 0 ||
+      Math.abs(salary * 100 - Math.round(salary * 100)) > 1e-7
+    ) {
+      setError(t('أكمل الاسم والمسمى والفرع وأدخل راتباً صحيحاً.', 'Enter a name, job title, branch, and valid salary.'));
+      return;
+    }
+
+    setSaving(true);
+    setError('');
+    setSuccess('');
+    try {
+      const { error: insertError } = await supabase.from('employees').insert([{
+        org_id: org.id,
+        branch_id: form.branchId,
+        full_name: form.fullName.trim(),
+        job_title: form.jobTitle.trim(),
+        phone: form.phone.trim() || null,
+        base_salary: salary,
+        is_active: true
+      }]);
+      if (insertError) throw insertError;
+      setForm(EMPTY_EMPLOYEE);
+      setShowForm(false);
+      setSuccess(t('تمت إضافة الموظف إلى الدليل.', 'Employee added to the directory.'));
+      setEmployees(await loadEmployees());
+    } catch (insertError) {
+      setError(insertError.message || t('تعذر إضافة الموظف.', 'Unable to add employee.'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const toggleStatus = async (employee) => {
+    setError('');
+    setSuccess('');
+    const { error: updateError } = await supabase
+      .from('employees')
+      .update({ is_active: !employee.is_active })
+      .eq('id', employee.id)
+      .eq('org_id', org.id);
+    if (updateError) {
+      setError(updateError.message || t('تعذر تحديث حالة الموظف.', 'Unable to update employee status.'));
+      return;
+    }
+    setEmployees(await loadEmployees());
+    setSuccess(employee.is_active
+      ? t('تم إيقاف الموظف عن المسيرات الجديدة مع حفظ سجلاته.', 'Employee excluded from future payrolls; history is retained.')
+      : t('تم تفعيل الموظف.', 'Employee activated.'));
+  };
+
+  return (
+    <div className="space-y-5" dir={language === 'ar' ? 'rtl' : 'ltr'}>
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
+              <BriefcaseBusiness className="h-5 w-5" />
+            </span>
+            <div>
+              <h2 className="text-lg font-extrabold text-slate-900">{t('دليل الموظفين', 'Employee directory')}</h2>
+              <p className="mt-1 text-xs text-slate-500">{t('أضف الموظفين والفرع والمسمى والراتب الأساسي.', 'Manage employees, their branch, job title, and base salary.')}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setForm((current) => ({ ...current, branchId: current.branchId || activeBranch?.id || branches[0]?.id || '' }));
+              setShowForm((open) => !open);
+              setError('');
+            }}
+            className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-800"
+          >
+            <Plus className="h-4 w-4" />
+            {t('إضافة موظف', 'Add employee')}
+          </button>
+        </div>
+
+        {showForm && (
+          <form onSubmit={handleCreate} className="mb-5 grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2 xl:grid-cols-3">
+            <label className="text-xs font-bold text-slate-700">
+              {t('اسم الموظف *', 'Employee name *')}
+              <input required value={form.fullName} onChange={(event) => setForm((current) => ({ ...current, fullName: event.target.value }))} className="mt-1.5 min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal" />
+            </label>
+            <label className="text-xs font-bold text-slate-700">
+              {t('المسمى الوظيفي *', 'Job title *')}
+              <input required value={form.jobTitle} onChange={(event) => setForm((current) => ({ ...current, jobTitle: event.target.value }))} className="mt-1.5 min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal" />
+            </label>
+            <label className="text-xs font-bold text-slate-700">
+              {t('الفرع *', 'Branch *')}
+              <select required value={form.branchId} onChange={(event) => setForm((current) => ({ ...current, branchId: event.target.value }))} className="mt-1.5 min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal">
+                <option value="">{t('اختر الفرع', 'Select a branch')}</option>
+                {branches.map((branch) => <option value={branch.id} key={branch.id}>{branch.name}</option>)}
+              </select>
+            </label>
+            <label className="text-xs font-bold text-slate-700">
+              {t('الراتب الأساسي (ر.س) *', 'Base salary (SAR) *')}
+              <input required type="number" min="0" step="0.01" value={form.baseSalary} onChange={(event) => setForm((current) => ({ ...current, baseSalary: event.target.value }))} className="mt-1.5 min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal" />
+            </label>
+            <label className="text-xs font-bold text-slate-700">
+              {t('رقم الجوال', 'Mobile number')}
+              <input type="tel" dir="ltr" value={form.phone} onChange={(event) => setForm((current) => ({ ...current, phone: event.target.value }))} className="mt-1.5 min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal" />
+            </label>
+            <div className="flex items-end">
+              <button disabled={saving || !branches.length} className="min-h-10 w-full rounded-lg bg-slate-900 px-4 text-sm font-bold text-white disabled:opacity-50">
+                {saving ? t('جاري الحفظ...', 'Saving...') : t('حفظ الموظف', 'Save employee')}
+              </button>
+            </div>
+          </form>
+        )}
+        {error && <div role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</div>}
+        {success && <div role="status" className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{success}</div>}
+      </section>
+
+      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        {loading ? (
+          <div className="flex items-center justify-center gap-2 p-10 text-sm text-slate-500">
+            <Loader2 className="h-5 w-5 animate-spin text-emerald-700" />
+            {t('جاري تحميل الموظفين...', 'Loading employees...')}
+          </div>
+        ) : employees.length === 0 ? (
+          <p className="p-10 text-center text-sm text-slate-500">{t('لا يوجد موظفون مسجلون بعد.', 'No employees have been added yet.')}</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-start text-sm">
+              <thead className="bg-slate-50 text-xs font-bold text-slate-600">
+                <tr>
+                  <th className="px-5 py-3">{t('الموظف', 'Employee')}</th>
+                  <th className="px-5 py-3">{t('المسمى الوظيفي', 'Job title')}</th>
+                  <th className="px-5 py-3">{t('الفرع', 'Branch')}</th>
+                  <th className="px-5 py-3">{t('الراتب الأساسي', 'Base salary')}</th>
+                  <th className="px-5 py-3">{t('الحالة', 'Status')}</th>
+                  <th className="px-5 py-3">{t('إجراء', 'Action')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {employees.map((employee) => (
+                  <tr key={employee.id} className={!employee.is_active ? 'bg-slate-50/70' : ''}>
+                    <td className="px-5 py-3.5">
+                      <span className="inline-flex items-center gap-2 font-semibold text-slate-800">
+                        <UserRound className="h-4 w-4 text-slate-400" />
+                        {employee.full_name}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3.5 text-slate-600">{employee.job_title}</td>
+                    <td className="px-5 py-3.5 text-slate-600">{branches.find((branch) => branch.id === employee.branch_id)?.name || '—'}</td>
+                    <td className="px-5 py-3.5 font-mono">{formatNumber(employee.base_salary)} {t('ر.س', 'SAR')}</td>
+                    <td className="px-5 py-3.5">
+                      <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${employee.is_active ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-500'}`}>
+                        {employee.is_active ? t('نشط', 'Active') : t('متوقف', 'Inactive')}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <button type="button" onClick={() => toggleStatus(employee)} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50">
+                        {employee.is_active ? t('إيقاف', 'Deactivate') : t('تفعيل', 'Activate')}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

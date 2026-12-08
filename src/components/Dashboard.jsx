@@ -20,7 +20,13 @@ import {
   CalendarDays,
   Crown,
   MessageCircle,
-  X
+  X,
+  Users,
+  Boxes,
+  Truck,
+  BriefcaseBusiness,
+  CalendarCheck2,
+  Banknote
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import BranchesManager from './BranchesManager';
@@ -40,6 +46,12 @@ import { formatDateTime, formatNumber } from '../utils/formatters';
 import './Dashboard.css';
 
 const DataImporter = lazy(() => import('./DataImporter'));
+const BusinessPartnersManager = lazy(() => import('./BusinessPartnersManager'));
+const PurchasesManager = lazy(() => import('./PurchasesManager'));
+const EmployeesManager = lazy(() => import('./EmployeesManager'));
+const AttendanceManager = lazy(() => import('./AttendanceManager'));
+const PayrollManager = lazy(() => import('./PayrollManager'));
+const WarehousesManager = lazy(() => import('./WarehousesManager'));
 
 const ACCOUNT_TYPE_LABELS = {
   asset: { label: 'أصول', labelEn: 'Assets', color: 'bg-blue-100 text-blue-700' },
@@ -58,10 +70,18 @@ const NAV_GROUPS = [
     items: [
       {
         id: 'reports',
-        label: 'التقارير والأرصدة',
-        labelEn: 'Reports & balances',
+        label: 'ملخص المؤشرات والسيولة',
+        labelEn: 'KPI & liquidity summary',
         tab: 'reports',
         reportTab: 'summary',
+        icon: BarChart3
+      },
+      {
+        id: 'incomeStatement',
+        label: 'قائمة الدخل',
+        labelEn: 'Income statement',
+        tab: 'reports',
+        reportTab: 'income-statement',
         icon: BarChart3
       },
       {
@@ -70,29 +90,56 @@ const NAV_GROUPS = [
         labelEn: 'Trial balance',
         tab: 'reports',
         reportTab: 'trial-balance',
-        icon: FileSpreadsheet,
-        target: 'trial-balance'
+        icon: FileSpreadsheet
       }
     ]
   },
   {
     id: 'sales',
-    title: 'المبيعات ونقاط البيع',
-    titleEn: 'Sales & point of sale',
+    title: 'المبيعات',
+    titleEn: 'Sales',
     icon: ShoppingCart,
     items: [
-      { id: 'pos', label: 'نقاط البيع (POS)', labelEn: 'Point of sale (POS)', tab: 'pos', icon: Receipt },
-      { id: 'invoices', label: 'سجل الفواتير الصادرة', labelEn: 'Issued invoices', tab: 'invoices', icon: FileText },
-      { id: 'items', label: 'المنتجات والخدمات', labelEn: 'Products & services', tab: 'items', icon: Package }
+      { id: 'pos', label: 'نقطة البيع السريعة (POS)', labelEn: 'Quick point of sale (POS)', tab: 'pos', icon: Receipt },
+      { id: 'invoices', label: 'سجل الفواتير الضريبية', labelEn: 'Tax invoice register', tab: 'invoices', icon: FileText }
+    ]
+  },
+  {
+    id: 'customers',
+    title: 'العملاء',
+    titleEn: 'Customers',
+    icon: Users,
+    items: [
+      { id: 'customerDirectory', label: 'إدارة العملاء وسجلهم', labelEn: 'Customer directory', tab: 'customers', icon: Users }
+    ]
+  },
+  {
+    id: 'inventory',
+    title: 'المخزون',
+    titleEn: 'Inventory',
+    icon: Package,
+    items: [
+      { id: 'items', label: 'الأصناف والخدمات', labelEn: 'Items & services', tab: 'items', icon: Package },
+      { id: 'newItem', label: 'إضافة صنف أو خدمة', labelEn: 'Add item or service', tab: 'items', icon: Plus }
+    ]
+  },
+  {
+    id: 'purchases',
+    title: 'المشتريات',
+    titleEn: 'Purchases',
+    icon: Truck,
+    items: [
+      { id: 'supplierDirectory', label: 'الموردون', labelEn: 'Suppliers', tab: 'suppliers', icon: Users },
+      { id: 'purchaseInvoices', label: 'فواتير المشتريات والمصروفات المباشرة', labelEn: 'Purchase invoices & direct expenses', tab: 'purchases', icon: Receipt }
     ]
   },
   {
     id: 'finance',
-    title: 'المالية والصناديق',
-    titleEn: 'Finance & cash',
+    title: 'المالية',
+    titleEn: 'Finance',
     icon: Wallet,
     items: [
-      { id: 'expenses', label: 'المصروفات والتحويلات', labelEn: 'Expenses & transfers', tab: 'expenses', icon: Receipt },
+      { id: 'expenses', label: 'سندات الصرف والقبض والتحويلات', labelEn: 'Payment/receipt vouchers & transfers', tab: 'expenses', icon: Receipt },
       {
         id: 'cashBalances',
         label: 'أرصدة الصناديق والبنوك',
@@ -107,23 +154,64 @@ const NAV_GROUPS = [
   {
     id: 'accounting',
     title: 'الحسابات العامة',
-    titleEn: 'Accounting',
+    titleEn: 'General accounting',
     icon: BookOpen,
     items: [
       { id: 'journal', label: 'القيود اليومية', labelEn: 'Journal entries', tab: 'journal', icon: FileText },
       { id: 'statement', label: 'كشف حساب / الأستاذ العام', labelEn: 'Account statement / ledger', tab: 'statement', icon: FileSpreadsheet },
       { id: 'accounts', label: 'دليل الحسابات الشجري', labelEn: 'Chart of accounts', tab: 'accounts', icon: BookOpen },
-      { id: 'dataImporter', label: 'مركز استيراد البيانات', labelEn: 'Data migration center', tab: 'dataImporter', icon: FileSpreadsheet },
-      { id: 'settings', label: 'إعدادات المنشأة والضريبة', labelEn: 'Organization & tax settings', tab: 'settings', icon: Settings }
+      { id: 'dataImporter', label: 'مركز استيراد البيانات', labelEn: 'Data migration center', tab: 'dataImporter', icon: FileSpreadsheet }
+    ]
+  },
+  {
+    id: 'employees',
+    title: 'الموظفون',
+    titleEn: 'Employees',
+    icon: BriefcaseBusiness,
+    items: [
+      { id: 'employeeDirectory', label: 'دليل الموظفين', labelEn: 'Employee directory', tab: 'employees', icon: Users }
     ]
   },
   {
     id: 'organization',
     title: 'الهيكل التنظيمي',
-    titleEn: 'Organization',
+    titleEn: 'Organization structure',
     icon: Building,
     items: [
-      { id: 'branches', label: 'الفروع والصناديق المستقلة', labelEn: 'Branches & cash accounts', tab: 'branches', icon: GitBranch }
+      { id: 'branches', label: 'إدارة الفروع والصناديق', labelEn: 'Branches & cash accounts', tab: 'branches', icon: GitBranch },
+      { id: 'warehouses', label: 'إدارة المستودعات', labelEn: 'Warehouse management', tab: 'branches', icon: Boxes }
+    ]
+  },
+  {
+    id: 'attendance',
+    title: 'الحضور',
+    titleEn: 'Attendance',
+    icon: CalendarCheck2,
+    items: [
+      { id: 'attendanceRegister', label: 'الحضور والانصراف اليومي', labelEn: 'Daily attendance register', tab: 'attendance', icon: CalendarDays }
+    ]
+  },
+  {
+    id: 'payroll',
+    title: 'المرتبات',
+    titleEn: 'Payroll',
+    icon: Banknote,
+    items: [
+      { id: 'monthlyPayroll', label: 'مسير الرواتب الشهري', labelEn: 'Monthly payroll run', tab: 'payroll', icon: Receipt }
+    ]
+  },
+  {
+    id: 'reportsSettings',
+    title: 'التقارير والإعدادات',
+    titleEn: 'Reports & settings',
+    icon: Settings,
+    items: [
+      { id: 'taxReports', label: 'تقارير الأداء والضريبة', labelEn: 'Performance & tax reports', tab: 'reports', reportTab: 'summary', icon: BarChart3 },
+      { id: 'invoicePrint', label: 'طباعة الفواتير', labelEn: 'Print invoices', tab: 'invoices', icon: FileText },
+      { id: 'voucherPrint', label: 'طباعة السندات', labelEn: 'Print vouchers', tab: 'expenses', icon: Receipt },
+      { id: 'journalPrint', label: 'طباعة القيود', labelEn: 'Print journal entries', tab: 'journal', icon: FileSpreadsheet },
+      { id: 'settings', label: 'بيانات المنشأة والضريبة', labelEn: 'Organization & tax settings', tab: 'settings', icon: Settings },
+      { id: 'subscription', label: 'الاشتراك والباقات', labelEn: 'Subscription & plans', action: 'subscription', icon: Crown }
     ]
   }
 ];
@@ -224,6 +312,15 @@ function SubscriptionPlans({ org, expired, onClose, onSignOut }) {
           </button>
         )}
       </section>
+    </div>
+  );
+}
+
+function ModuleLoading({ t }) {
+  return (
+    <div role="status" className="flex items-center gap-2 rounded-xl bg-white p-5 text-sm text-slate-600 shadow-sm">
+      <Loader2 className="h-4 w-4 animate-spin text-emerald-700" />
+      {t('جاري تحميل الوحدة...', 'Loading module...')}
     </div>
   );
 }
@@ -350,6 +447,13 @@ export default function Dashboard({ workspace, onSignOut }) {
   }, []);
 
   const navigate = (item) => {
+    if (item.action === 'subscription') {
+      setActiveNavItem(item.id);
+      setOpenSidebarGroup(item.group || 'reportsSettings');
+      setShowSubscriptionPlans(true);
+      setQuickMenuOpen(false);
+      return;
+    }
     setActiveNavItem(item.id);
     setActiveTab(item.tab);
     if (item.reportTab) setActiveReportTab(item.reportTab);
@@ -368,7 +472,11 @@ export default function Dashboard({ workspace, onSignOut }) {
 
   const selectReportTab = (reportId) => {
     setActiveReportTab(reportId);
-    setActiveNavItem(reportId === 'trial-balance' ? 'trialBalance' : 'reports');
+    const reportItem = NAV_GROUPS.flatMap((group) =>
+      group.items.map((item) => ({ ...item, group: group.id }))
+    ).find((item) => item.reportTab === reportId);
+    setActiveNavItem(reportItem?.id || 'reports');
+    if (reportItem) setOpenSidebarGroup(reportItem.group);
   };
 
   const navigateFromAssistant = (targetTab) => {
@@ -436,7 +544,7 @@ export default function Dashboard({ workspace, onSignOut }) {
               const GroupIcon = group.icon;
               const isOpen = openSidebarGroup === group.id;
               return (
-                <section key={group.id} className="dashboard-nav-group">
+                <section key={group.id} className={`dashboard-nav-group${isOpen ? ' is-open' : ''}`}>
                   <button
                     type="button"
                     aria-expanded={isOpen}
@@ -603,7 +711,7 @@ export default function Dashboard({ workspace, onSignOut }) {
                 onClick={() => navigate({
                   id: 'settings',
                   tab: 'settings',
-                  group: 'accounting'
+                  group: 'reportsSettings'
                 })}
               >
                 {t('إكمال بيانات الرقم الضريبي', 'Complete tax details')}
@@ -623,6 +731,25 @@ export default function Dashboard({ workspace, onSignOut }) {
 
         {activeTab === 'invoices' && <InvoiceHistory org={org} />}
         {activeTab === 'items' && <ItemsManager orgId={org.id} />}
+        {(activeTab === 'customers' || activeTab === 'suppliers') && (
+          <Suspense fallback={<ModuleLoading t={t} />}>
+            <BusinessPartnersManager
+              key={activeTab}
+              orgId={org.id}
+              partnerType={activeTab === 'customers' ? 'customer' : 'supplier'}
+            />
+          </Suspense>
+        )}
+        {activeTab === 'purchases' && (
+          <Suspense fallback={<ModuleLoading t={t} />}>
+            <PurchasesManager
+              key={`${org.id}:${activeBranch?.id || 'no-active-branch'}`}
+              org={org}
+              branches={branches}
+              activeBranch={activeBranch}
+            />
+          </Suspense>
+        )}
         {activeTab === 'dataImporter' && (
           <Suspense
             fallback={
@@ -638,6 +765,26 @@ export default function Dashboard({ workspace, onSignOut }) {
 
         {activeTab === 'settings' && (
           <OrganizationSettings org={org} onOrganizationUpdated={setOrg} />
+        )}
+        {activeTab === 'employees' && (
+          <Suspense fallback={<ModuleLoading t={t} />}>
+            <EmployeesManager org={org} branches={branches} activeBranch={activeBranch} />
+          </Suspense>
+        )}
+        {activeTab === 'attendance' && (
+          <Suspense fallback={<ModuleLoading t={t} />}>
+            <AttendanceManager org={org} />
+          </Suspense>
+        )}
+        {activeTab === 'payroll' && (
+          <Suspense fallback={<ModuleLoading t={t} />}>
+            <PayrollManager
+              key={`${org.id}:${activeBranch?.id || 'no-active-branch'}`}
+              org={org}
+              branches={branches}
+              activeBranch={activeBranch}
+            />
+          </Suspense>
         )}
 
         {/* تبويب كشف حساب (الأستاذ العام) */}
@@ -730,14 +877,19 @@ export default function Dashboard({ workspace, onSignOut }) {
 
         {/* تبويب الفروع والصناديق */}
         {activeTab === 'branches' && (
-          <BranchesManager
-            org={org}
-            activeBranch={activeBranch}
-            onSelectBranch={(br) => setActiveBranch(br)}
-            onAccountCreated={async () => {
-              await Promise.all([refreshAccounts(), refreshBranches()]);
-            }}
-          />
+          <div className="space-y-5">
+            <BranchesManager
+              org={org}
+              activeBranch={activeBranch}
+              onSelectBranch={(br) => setActiveBranch(br)}
+              onAccountCreated={async () => {
+                await Promise.all([refreshAccounts(), refreshBranches()]);
+              }}
+            />
+            <Suspense fallback={<ModuleLoading t={t} />}>
+              <WarehousesManager org={org} branches={branches} />
+            </Suspense>
+          </div>
         )}
 
         {/* تبويب نقاط البيع (POS) */}

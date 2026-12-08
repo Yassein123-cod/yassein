@@ -7,6 +7,7 @@ const DEFAULT_ACCOUNTS_TEMPLATE = [
   { code: '1102', name_ar: 'البنوك ونقاط البيع (مدى / فيزا)', account_type: 'asset' },
   { code: '1103', name_ar: 'ذمم شركات التقسيط (تابي / تمارا)', account_type: 'asset' },
   { code: '1104', name_ar: 'المخزون السلعي', account_type: 'asset' },
+  { code: '1201', name_ar: 'ضريبة مدخلات القيمة المضافة القابلة للاسترداد', account_type: 'asset' },
   { code: '2', name_ar: 'الخصوم', account_type: 'liability' },
   { code: '2101', name_ar: 'ضريبة القيمة المضافة المستحقة (15%)', account_type: 'liability' },
   { code: '2102', name_ar: 'الموردون', account_type: 'liability' },
