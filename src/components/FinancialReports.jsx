@@ -144,53 +144,59 @@ function SummaryDonutCharts({ summary, cashList, language, t }) {
 }
 
 function ExecutiveSummaryCharts({ summary, latestMovements, language, t }) {
-  const bars = [
-    { key: 'revenue', label: t('الإيرادات', 'Revenue'), value: Number(summary?.totalRevenue) || 0 },
-    { key: 'expenses', label: t('المصروفات', 'Expenses'), value: Number(summary?.totalExpenses) || 0 },
-    { key: 'profit', label: t('صافي الربح', 'Net profit'), value: Number(summary?.netProfit) || 0 }
-  ];
-  const barScale = Math.max(1, ...bars.map((bar) => Math.abs(bar.value)));
-  const baseY = 178;
-  const maxBarHeight = 120;
-  const barCenters = [120, 300, 480];
-  const barGeometry = bars.map((bar, index) => {
-    const center = barCenters[index];
-    const calculatedHeight = (Math.abs(bar.value) / barScale) * maxBarHeight;
-    const height = Math.max(2, bar.value < 0 ? Math.min(calculatedHeight, 34) : calculatedHeight);
-    const y = bar.value < 0 ? baseY : baseY - height;
-    const valueLabelY = bar.value < 0
-      ? (bar.key === 'profit' ? 224 : y + height + 17)
-      : y - 9;
-    const labelY = bar.key === 'profit' && bar.value < 0 ? 276 : 238;
-    return { bar, center, height, y, valueLabelY, labelY };
-  });
+  const revenue = Number(summary?.totalRevenue) || 0;
+  const expenses = Number(summary?.totalExpenses) || 0;
+  const netProfit = Number(summary?.netProfit) || 0;
+  const maxVal = Math.max(Math.abs(revenue), Math.abs(expenses), Math.abs(netProfit), 1);
+  const baseLineY = 120;
+  const h1 = (Math.abs(revenue) / maxVal) * 85;
+  const h2 = (Math.abs(expenses) / maxVal) * 85;
+  const h3 = Math.max((Math.abs(netProfit) / maxVal) * 85, 8);
   return (
     <div className="executive-dashboard-charts" dir={language === 'ar' ? 'rtl' : 'ltr'}>
       <section className="executive-chart-card">
         <h3>{t('مقارنة الإيرادات والمصروفات وصافي الربح', 'Revenue, expenses & net profit')}</h3>
         <p className="executive-chart-caption">{t('القيم حسب الحركات المرحلة في دفتر الأستاذ', 'Based on posted general-ledger transactions')}</p>
         <svg
-          className="executive-bar-chart"
-          viewBox="0 0 600 300"
+          viewBox="0 0 360 180"
+          style={{ width: '100%', height: '180px', display: 'block' }}
           role="img"
           aria-label={t('رسم أعمدة للإيرادات والمصروفات وصافي الربح', 'Bar chart comparing revenue, expenses and net profit')}
         >
-          {[58, 118, baseY].map((y) => (
-            <line key={y} x1="42" x2="558" y1={y} y2={y} stroke="#e2e8f0" strokeDasharray={y === baseY ? '0' : '4 5'} />
-          ))}
-          <rect x={barGeometry[0].center - 30} y={barGeometry[0].y} width="60" height={barGeometry[0].height} rx="8" fill="#10b981" />
-          <rect x={barGeometry[1].center - 30} y={barGeometry[1].y} width="60" height={barGeometry[1].height} rx="8" fill="#e11d48" />
-          <rect x={barGeometry[2].center - 30} y={barGeometry[2].y} width="60" height={barGeometry[2].height} rx="8" fill="#2563eb" />
-          {barGeometry.map(({ bar, center, valueLabelY, labelY }) => (
-            <g key={bar.key}>
-              <text x={center} y={valueLabelY} textAnchor="middle" className="executive-chart-value">
-                {formatNumber(bar.value)}
-              </text>
-              <text x={center} y={labelY} textAnchor="middle" className="executive-chart-label">
-                {bar.label}
-              </text>
-            </g>
-          ))}
+          <line x1="20" y1={baseLineY} x2="340" y2={baseLineY} stroke="#cbd5e1" strokeWidth="1" />
+          <rect x="65" y={baseLineY - h1} width="42" height={h1} rx="4" fill="#10b981" />
+          <text x="86" y={baseLineY - h1 - 8} textAnchor="middle" className="executive-chart-value">
+            {formatNumber(revenue)}
+          </text>
+          <text x="86" y={baseLineY + 22} textAnchor="middle" className="executive-chart-label">
+            {t('الإيرادات', 'Revenue')}
+          </text>
+          <rect x="159" y={baseLineY - h2} width="42" height={h2} rx="4" fill="#e11d48" />
+          <text x="180" y={baseLineY - h2 - 8} textAnchor="middle" className="executive-chart-value">
+            {formatNumber(expenses)}
+          </text>
+          <text x="180" y={baseLineY + 22} textAnchor="middle" className="executive-chart-label">
+            {t('المصروفات', 'Expenses')}
+          </text>
+          <rect
+            x="253"
+            y={netProfit >= 0 ? baseLineY - h3 : baseLineY}
+            width="42"
+            height={h3}
+            rx="4"
+            fill="#2563eb"
+          />
+          <text
+            x="274"
+            y={netProfit >= 0 ? baseLineY - h3 - 8 : baseLineY + h3 + 14}
+            textAnchor="middle"
+            className="executive-chart-value"
+          >
+            {formatNumber(netProfit)}
+          </text>
+          <text x="274" y={baseLineY + 52} textAnchor="middle" className="executive-chart-label">
+            {t('صافي الربح', 'Net profit')}
+          </text>
         </svg>
       </section>
 
