@@ -61,12 +61,65 @@
   box-shadow: 4px 0 20px rgb(15 23 42 / 4%);
 }
 
+.dashboard-shell.is-sidebar-collapsed .dashboard-sidebar {
+  display: none;
+}
+
+.dashboard-shell.is-sidebar-collapsed .dashboard-main {
+  width: 100%;
+}
+
 .dashboard-brand {
   display: flex;
   align-items: center;
   gap: 12px;
   border-bottom: 1px solid #e8edf2;
   padding: 2px 4px 20px;
+}
+
+.dashboard-brand-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.dashboard-sidebar-toggle,
+.dashboard-sidebar-reopen {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #fff;
+  color: #475569;
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.dashboard-sidebar-toggle {
+  width: 36px;
+  height: 36px;
+}
+
+.dashboard-sidebar-toggle:hover {
+  border-color: #bbf7d0;
+  background: #f0fdf4;
+  color: #15803d;
+}
+
+.dashboard-sidebar-reopen {
+  min-height: 40px;
+  padding: 0 12px;
+  color: #fff;
+  border-color: rgb(255 255 255 / 22%);
+  background: rgb(255 255 255 / 8%);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.dashboard-sidebar-reopen:hover {
+  border-color: rgb(255 255 255 / 40%);
+  background: rgb(255 255 255 / 14%);
 }
 
 .dashboard-brand h1,
@@ -440,6 +493,14 @@
   gap: 9px;
 }
 
+.trial-subscription-actions,
+.dashboard-banner-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+}
+
 .trial-subscription-copy {
   font-size: 13px;
   font-weight: 700;
@@ -459,6 +520,23 @@
 
 .trial-upgrade-button:hover {
   background: #166534;
+}
+
+.trial-subscription-later {
+  min-height: 36px;
+  border: 1px solid #bbf7d0;
+  border-radius: 10px;
+  background: #fff;
+  padding: 8px 12px;
+  color: #166534;
+  font-size: 12px;
+  font-weight: 750;
+  transition: background 150ms ease, border-color 150ms ease;
+}
+
+.trial-subscription-later:hover {
+  border-color: #86efac;
+  background: #f0fdf4;
 }
 
 .subscription-gate {
@@ -673,6 +751,16 @@
   background: #991b1b;
 }
 
+.dashboard-vat-alert .dashboard-banner-secondary-button {
+  border: 1px solid #fecaca;
+  background: #fff;
+  color: #991b1b;
+}
+
+.dashboard-vat-alert .dashboard-banner-secondary-button:hover {
+  background: #fef2f2;
+}
+
 .dashboard-content .bg-indigo-600 {
   background-color: var(--namat-green);
 }
@@ -816,6 +904,17 @@
   .dashboard-vat-alert {
     align-items: stretch;
     flex-direction: column;
+  }
+
+  .dashboard-banner-actions,
+  .trial-subscription-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .dashboard-banner-actions button,
+  .trial-subscription-actions button {
+    width: 100%;
   }
 
   .trial-subscription-banner {

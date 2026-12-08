@@ -4,6 +4,8 @@ import {
   BookOpen,
   Building,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   GitBranch,
   Landmark,
   FileText,
@@ -59,6 +61,14 @@ const ACCOUNT_TYPE_LABELS = {
   revenue: { label: 'إيرادات', labelEn: 'Revenue', color: 'bg-emerald-100 text-emerald-700' },
   expense: { label: 'مصروفات', labelEn: 'Expenses', color: 'bg-rose-100 text-rose-700' },
 };
+
+function readStorageFlag(storageName, key) {
+  try {
+    return window[storageName].getItem(key) === 'true';
+  } catch {
+    return false;
+  }
+}
 
 const NAV_GROUPS = [
   {
@@ -393,6 +403,15 @@ export default function Dashboard({ workspace, onSignOut }) {
   const [accounts, setAccounts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [accountsError, setAccountsError] = useState('');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() =>
+    readStorageFlag('localStorage', 'namat-dashboard-sidebar-collapsed')
+  );
+  const [taxBannerDismissed, setTaxBannerDismissed] = useState(() =>
+    readStorageFlag('sessionStorage', `namat-tax-banner-dismissed:${workspace.org.id}`)
+  );
+  const [trialBannerDismissed, setTrialBannerDismissed] = useState(() =>
+    readStorageFlag('sessionStorage', `namat-trial-banner-dismissed:${workspace.org.id}`)
+  );
 
   const loadAccounts = useCallback(async () => {
     const { data, error } = await supabase
@@ -554,6 +573,32 @@ export default function Dashboard({ workspace, onSignOut }) {
   }, [activeRoute]);
 
   useEffect(() => {
+    try {
+      window.localStorage.setItem('namat-dashboard-sidebar-collapsed', String(sidebarCollapsed));
+    } catch {
+      // Keep the in-memory toggle usable when browser storage is unavailable.
+    }
+  }, [sidebarCollapsed]);
+
+  const dismissTaxBanner = () => {
+    setTaxBannerDismissed(true);
+    try {
+      window.sessionStorage.setItem(`namat-tax-banner-dismissed:${org.id}`, 'true');
+    } catch {
+      // Keep the banner dismissed for the current render when session storage is unavailable.
+    }
+  };
+
+  const dismissTrialBanner = () => {
+    setTrialBannerDismissed(true);
+    try {
+      window.sessionStorage.setItem(`namat-trial-banner-dismissed:${org.id}`, 'true');
+    } catch {
+      // Keep the banner dismissed for the current render when session storage is unavailable.
+    }
+  };
+
+  useEffect(() => {
     const syncNavigationFromHash = () => {
       const navigation = findNavigationByRoute(window.location.hash);
       if (!navigation) return;
@@ -628,17 +673,31 @@ export default function Dashboard({ workspace, onSignOut }) {
   }
 
   return (
-    <div dir={language === 'ar' ? 'rtl' : 'ltr'} className="dashboard-shell font-sans">
+    <div
+      dir={language === 'ar' ? 'rtl' : 'ltr'}
+      className={`dashboard-shell font-sans${sidebarCollapsed ? ' is-sidebar-collapsed' : ''}`}
+    >
       <aside className="dashboard-sidebar">
         <div>
           <div className="dashboard-brand">
             <div className="dashboard-brand-logo">
               <img src="/logo.png" alt={t('شعار نظام نمط', 'Namat logo')} />
             </div>
-            <div>
+            <div className="dashboard-brand-copy">
               <div className="font-bold text-base">{t('نظام نمط السحابي', 'Namat Cloud ERP')}</div>
               <div className="text-xs text-slate-400">Namat ERP</div>
             </div>
+            <button
+              type="button"
+              className="dashboard-sidebar-toggle"
+              aria-label={t('طي القائمة الجانبية', 'Collapse sidebar')}
+              title={t('طي القائمة الجانبية', 'Collapse sidebar')}
+              onClick={() => setSidebarCollapsed(true)}
+            >
+              {language === 'ar'
+                ? <ChevronRight className="h-4 w-4" />
+                : <ChevronLeft className="h-4 w-4" />}
+            </button>
           </div>
 
           <nav className="dashboard-nav" aria-label={t('القائمة الرئيسية', 'Main navigation')}>
@@ -704,6 +763,20 @@ export default function Dashboard({ workspace, onSignOut }) {
 
       <main className="dashboard-main">
         <header className="dashboard-topbar">
+          {sidebarCollapsed && (
+            <button
+              type="button"
+              className="dashboard-sidebar-reopen"
+              aria-label={t('إظهار القائمة الجانبية', 'Show sidebar')}
+              title={t('إظهار القائمة الجانبية', 'Show sidebar')}
+              onClick={() => setSidebarCollapsed(false)}
+            >
+              {language === 'ar'
+                ? <ChevronLeft className="h-4 w-4" />
+                : <ChevronRight className="h-4 w-4" />}
+              <span>{t('القائمة', 'Menu')}</span>
+            </button>
+          )}
           <div className="dashboard-topbar-org">
             <div className="text-xs text-white/65">{t('المنشأة', 'Organization')}</div>
             <h1>{org.name}</h1>
@@ -786,7 +859,7 @@ export default function Dashboard({ workspace, onSignOut }) {
           )}
         </header>
         <div className="dashboard-content">
-          {trialDaysRemaining !== null && (
+          {trialDaysRemaining !== null && !trialBannerDismissed && (
             <div className="trial-subscription-banner" role="status">
               <div className="trial-subscription-copy">
                 <CalendarDays className="h-5 w-5 shrink-0" />
@@ -797,18 +870,27 @@ export default function Dashboard({ workspace, onSignOut }) {
                   )}
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowSubscriptionPlans(true)}
-                className="trial-upgrade-button"
-              >
-                <Crown className="h-4 w-4" />
-                {t('ترقية الاشتراك', 'Upgrade subscription')}
-              </button>
+              <div className="trial-subscription-actions">
+                <button
+                  type="button"
+                  onClick={() => setShowSubscriptionPlans(true)}
+                  className="trial-upgrade-button"
+                >
+                  <Crown className="h-4 w-4" />
+                  {t('ترقية الاشتراك', 'Upgrade subscription')}
+                </button>
+                <button
+                  type="button"
+                  onClick={dismissTrialBanner}
+                  className="trial-subscription-later"
+                >
+                  {t('الاشتراك لاحقاً', 'Subscribe Later')}
+                </button>
+              </div>
             </div>
           )}
 
-          {activeTab === 'reports' && !hasValidVat && (
+          {activeTab === 'reports' && !hasValidVat && !taxBannerDismissed && (
             <div role="alert" className="dashboard-vat-alert">
               <div>
                 <strong>{t('الرقم الضريبي غير مكتمل', 'Tax number is incomplete')}</strong>
@@ -819,16 +901,26 @@ export default function Dashboard({ workspace, onSignOut }) {
                   )}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => navigate({
-                  id: 'settings',
-                  tab: 'settings',
-                  group: 'reportsSettings'
-                })}
-              >
-                {t('إكمال بيانات الرقم الضريبي', 'Complete tax details')}
-              </button>
+              <div className="dashboard-banner-actions">
+                <button
+                  type="button"
+                  className="dashboard-banner-primary-button"
+                  onClick={() => navigate({
+                    id: 'settings',
+                    tab: 'settings',
+                    group: 'reportsSettings'
+                  })}
+                >
+                  {t('إكمال بيانات الرقم الضريبي', 'Complete tax details')}
+                </button>
+                <button
+                  type="button"
+                  className="dashboard-banner-secondary-button"
+                  onClick={dismissTaxBanner}
+                >
+                  {t('استكمال لاحقاً', 'Complete Later')}
+                </button>
+              </div>
             </div>
           )}
 
