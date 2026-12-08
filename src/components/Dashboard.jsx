@@ -28,7 +28,8 @@ import {
   Truck,
   BriefcaseBusiness,
   CalendarCheck2,
-  Banknote
+  Banknote,
+  ShieldCheck
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import BranchesManager from './BranchesManager';
@@ -48,10 +49,12 @@ import EmployeesManager from './EmployeesManager';
 import AttendanceManager from './AttendanceManager';
 import PayrollManager from './PayrollManager';
 import WarehousesManager from './WarehousesManager';
+import SuperAdminPanel from './SuperAdminPanel';
 import { printReport } from './printReport';
 import LanguageToggle from './LanguageToggle';
 import { useLanguage } from '../i18n/LanguageContext';
-import { formatDateTime, formatNumber } from '../utils/formatters';
+import { formatDate, formatDateTime, formatNumber } from '../utils/formatters';
+import { getSubscriptionState } from '../utils/subscription';
 import './Dashboard.css';
 
 const ACCOUNT_TYPE_LABELS = {
@@ -223,6 +226,16 @@ const NAV_GROUPS = [
       { id: 'settings', label: 'بيانات المنشأة والضريبة', labelEn: 'Organization & tax settings', tab: 'settings', icon: Settings },
       { id: 'subscription', label: 'الاشتراك والباقات', labelEn: 'Subscription & plans', action: 'subscription', icon: Crown }
     ]
+  },
+  {
+    id: 'platformAdmin',
+    title: 'إدارة المنصة',
+    titleEn: 'Platform admin',
+    icon: ShieldCheck,
+    superAdminOnly: true,
+    items: [
+      { id: 'superAdmin', label: 'لوحة المدير العام', labelEn: 'Super admin panel', tab: 'superAdmin', route: 'super-admin', icon: ShieldCheck }
+    ]
   }
 ];
 
@@ -289,12 +302,29 @@ const SUBSCRIPTION_CONTACTS = [
   { label: 'واتساب مصر', labelEn: 'WhatsApp Egypt', phone: '+201097725946' }
 ];
 
-function SubscriptionPlans({ org, expired, onClose, onSignOut }) {
+function SubscriptionPlans({ org, expired, wasPaid = false, onClose, onSignOut, onRefresh }) {
   const { t } = useLanguage();
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshNote, setRefreshNote] = useState('');
   const plans = [
     { id: 'monthly', name: t('الباقة الشهرية', 'Monthly plan'), duration: t('تجديد شهري', 'Monthly renewal') },
     { id: 'annual', name: t('الباقة السنوية', 'Annual plan'), duration: t('تجديد سنوي', 'Annual renewal') }
   ];
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    setRefreshNote('');
+    try {
+      const latest = await onRefresh();
+      if (!getSubscriptionState(latest).hasAccess) {
+        setRefreshNote(t('الاشتراك ما زال منتهياً. تواصل معنا لإتمام التجديد.', 'The subscription is still expired. Contact us to complete the renewal.'));
+      }
+    } catch (error) {
+      setRefreshNote(error.message || t('تعذر تحديث حالة الاشتراك.', 'Unable to refresh the subscription status.'));
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   return (
     <div className={`subscription-overlay${expired ? ' is-expired' : ''}`}>
@@ -321,14 +351,16 @@ function SubscriptionPlans({ org, expired, onClose, onSignOut }) {
           </div>
           <h1 id="subscription-title">
             {expired
-              ? t('انتهت فترتك التجريبية (15 يوماً)', 'Your 15-day trial has ended')
+              ? wasPaid
+                ? t('انتهى اشتراك منشأتك', 'Your subscription has ended')
+                : t('انتهت فترتك التجريبية (15 يوماً)', 'Your 15-day trial has ended')
               : t('ترقية اشتراك المنشأة', 'Upgrade your subscription')}
           </h1>
           <p>
             {expired
               ? t(
-                `انتهت الفترة التجريبية لمنشأة ${org.name}. اختر إحدى الباقات للتواصل مع فريق التفعيل.`,
-                `The trial for ${org.name} has ended. Choose a plan to contact our activation team.`
+                `انتهى اشتراك منشأة ${org.name}. جميع بياناتك وفروعك وقيودك محفوظة بالكامل، وإضافة عمليات جديدة متوقفة حتى التجديد. تواصل مع فريق التفعيل.`,
+                `The subscription for ${org.name} has ended. All of your data, branches and entries are safely kept; new operations are paused until renewal. Contact our activation team.`
               )
               : t(
                 `اختر الباقة المناسبة لمنشأة ${org.name} وتواصل معنا لإتمام التفعيل.`,
@@ -374,10 +406,17 @@ function SubscriptionPlans({ org, expired, onClose, onSignOut }) {
         </div>
 
         {expired && (
-          <button type="button" className="subscription-signout" onClick={onSignOut}>
-            <LogOut className="h-4 w-4" />
-            {t('تسجيل الخروج', 'Sign out')}
-          </button>
+          <div className="subscription-expired-actions">
+            <button type="button" className="subscription-refresh" onClick={handleRefresh} disabled={refreshing}>
+              {refreshing ? <Loader2 className="h-4 w-4 animate-spin" /> : <CalendarDays className="h-4 w-4" />}
+              {t('تم التجديد؟ تحديث حالة الاشتراك', 'Already renewed? Refresh status')}
+            </button>
+            {refreshNote && <p role="status">{refreshNote}</p>}
+            <button type="button" className="subscription-signout" onClick={onSignOut}>
+              <LogOut className="h-4 w-4" />
+              {t('تسجيل الخروج', 'Sign out')}
+            </button>
+          </div>
         )}
       </section>
     </div>
@@ -400,6 +439,7 @@ export default function Dashboard({ workspace, onSignOut }) {
   const [quickMenuOpen, setQuickMenuOpen] = useState(false);
   const [clock, setClock] = useState(() => new Date());
   const [showSubscriptionPlans, setShowSubscriptionPlans] = useState(false);
+  const [isSuperAdmin, setIsSuperAdmin] = useState(null);
   const [accounts, setAccounts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [accountsError, setAccountsError] = useState('');
@@ -514,6 +554,49 @@ export default function Dashboard({ workspace, onSignOut }) {
     const timer = window.setInterval(() => setClock(new Date()), 30_000);
     return () => window.clearInterval(timer);
   }, []);
+
+  const refreshOrganization = useCallback(async () => {
+    const { data, error } = await supabase
+      .from('organizations')
+      .select('*')
+      .eq('id', workspace.org.id)
+      .single();
+    if (error) throw error;
+    setOrg(data);
+    return data;
+  }, [workspace.org.id]);
+
+  useEffect(() => {
+    let active = true;
+    supabase.rpc('is_super_admin').then(({ data, error }) => {
+      if (active) setIsSuperAdmin(!error && data === true);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Picks up a renewal made by the platform administrator without requiring a new login.
+  useEffect(() => {
+    const refreshQuietly = () => {
+      if (document.visibilityState === 'visible') refreshOrganization().catch(() => {});
+    };
+    const timer = window.setInterval(refreshQuietly, 5 * 60 * 1000);
+    document.addEventListener('visibilitychange', refreshQuietly);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refreshQuietly);
+    };
+  }, [refreshOrganization]);
+
+  useEffect(() => {
+    if (isSuperAdmin === false && activeTab === 'superAdmin') {
+      setActiveTab('reports');
+      setActiveReportTab('summary');
+      setActiveNavItem('reports');
+      setOpenSidebarGroup('dashboard');
+    }
+  }, [isSuperAdmin, activeTab]);
 
   const navigate = (item) => {
     if (item.action === 'subscription') {
@@ -672,23 +755,20 @@ export default function Dashboard({ workspace, onSignOut }) {
     { label: 'قيد يومي', labelEn: 'Journal entry', tab: 'journal', icon: FileText }
   ];
   const hasValidVat = /^\d{15}$/.test(String(org.vat_number || ''));
-  const subscriptionExempt =
-    org.is_unlimited === true ||
-    org.subscription_plan === 'active' ||
-    org.subscription_plan === 'enterprise';
-  const trialEndsAt = Date.parse(org.trial_ends_at);
-  const hasTrialEndDate = Number.isFinite(trialEndsAt);
-  const trialExpired =
-    !subscriptionExempt && hasTrialEndDate && trialEndsAt < clock.getTime();
-  const trialDaysRemaining =
-    !subscriptionExempt && hasTrialEndDate && !trialExpired
-      ? Math.max(1, Math.ceil((trialEndsAt - clock.getTime()) / (24 * 60 * 60 * 1000)))
-      : null;
+  const subscription = getSubscriptionState(org, clock.getTime());
+  const trialDaysRemaining = subscription.kind === 'trial' ? subscription.daysRemaining : null;
+  const subscriptionLocked = !subscription.hasAccess && isSuperAdmin !== true;
   const formattedClock = formatDateTime(clock, language);
   const formattedTrialDays = formatNumber(trialDaysRemaining, {
     minimumFractionDigits: 0,
     maximumFractionDigits: 0
   });
+  const subscriptionEndDate = subscription.endsAt ? formatDate(new Date(subscription.endsAt), language) : '';
+  const subscriptionPackage = subscription.period === 'annual'
+    ? t('الباقة السنوية', 'Annual plan')
+    : subscription.period === 'monthly'
+      ? t('الباقة الشهرية', 'Monthly plan')
+      : t('اشتراك فعّال', 'Active subscription');
   const dashboardPrintTitle = activeTab === 'reports'
     ? activeReportTab === 'income-statement'
       ? t('قائمة الدخل', 'Income statement')
@@ -699,10 +779,24 @@ export default function Dashboard({ workspace, onSignOut }) {
       ? t(activeNavigationItem.label, activeNavigationItem.labelEn)
       : t('تقرير لوحة التحكم', 'Dashboard report');
 
-  if (trialExpired) {
+  if (!subscription.hasAccess && isSuperAdmin === null) {
+    return (
+      <div className="subscription-gate flex min-h-screen items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-indigo-500" />
+      </div>
+    );
+  }
+
+  if (subscriptionLocked) {
     return (
       <div dir={language === 'ar' ? 'rtl' : 'ltr'} className="subscription-gate font-sans">
-        <SubscriptionPlans org={org} expired onSignOut={onSignOut} />
+        <SubscriptionPlans
+          org={org}
+          expired
+          wasPaid={subscription.wasPaid}
+          onSignOut={onSignOut}
+          onRefresh={refreshOrganization}
+        />
       </div>
     );
   }
@@ -736,7 +830,7 @@ export default function Dashboard({ workspace, onSignOut }) {
           </div>
 
           <nav className="dashboard-nav" aria-label={t('القائمة الرئيسية', 'Main navigation')}>
-            {NAV_GROUPS.map((group) => {
+            {NAV_GROUPS.filter((group) => !group.superAdminOnly || isSuperAdmin === true).map((group) => {
               const GroupIcon = group.icon;
               const isOpen = openSidebarGroup === group.id;
               return (
@@ -848,6 +942,31 @@ export default function Dashboard({ workspace, onSignOut }) {
             <div className="dashboard-clock" aria-label={t('التاريخ والوقت الحالي', 'Current date and time')}>
               <span>{formattedClock}</span>
             </div>
+
+            {subscription.kind === 'active' && (
+              <div className="dashboard-subscription-badge is-active" role="status">
+                <Crown className="h-4 w-4" />
+                <span>
+                  {subscriptionPackage}
+                  {subscriptionEndDate && ` • ${t('ينتهي', 'Ends')} ${subscriptionEndDate}`}
+                </span>
+              </div>
+            )}
+            {subscription.kind === 'unlimited' && (
+              <div className="dashboard-subscription-badge is-active" role="status">
+                <Crown className="h-4 w-4" />
+                <span>{t('اشتراك غير محدود', 'Unlimited subscription')}</span>
+              </div>
+            )}
+            {subscription.kind === 'trial' && trialDaysRemaining !== null && (
+              <div
+                className={`dashboard-subscription-badge ${trialDaysRemaining <= 3 ? 'is-warning' : 'is-trial'}`}
+                role="status"
+              >
+                <CalendarDays className="h-4 w-4" />
+                <span>{t(`تجربة • متبقي ${formattedTrialDays} يوم`, `Trial • ${formattedTrialDays} days left`)}</span>
+              </div>
+            )}
 
             <LanguageToggle />
 
@@ -1006,6 +1125,13 @@ export default function Dashboard({ workspace, onSignOut }) {
 
         {activeTab === 'settings' && (
           <OrganizationSettings org={org} onOrganizationUpdated={setOrg} />
+        )}
+        {activeTab === 'superAdmin' && isSuperAdmin === true && (
+          <SuperAdminPanel
+            onSubscriptionChanged={(changedOrgId) => {
+              if (changedOrgId === org.id) refreshOrganization().catch(() => {});
+            }}
+          />
         )}
         {activeTab === 'employees' && (
           <EmployeesManager org={org} branches={branches} activeBranch={activeBranch} />

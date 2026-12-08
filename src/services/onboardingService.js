@@ -75,6 +75,7 @@ export async function createWorkspaceTenant({
         currency_symbol: region.currency_symbol.trim(),
         tax_rate: Number(region.tax_rate),
         subscription_plan: 'trial',
+        subscription_status: 'trial',
         trial_ends_at: trialEndsAt,
         is_unlimited: false
       }
