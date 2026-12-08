@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import {
   BarChart3,
   BookOpen,
@@ -39,19 +39,18 @@ import InvoiceHistory from './InvoiceHistory';
 import ItemsManager from './ItemsManager';
 import OrganizationSettings from './OrganizationSettings';
 import NamatAiAssistant from './NamatAiAssistant';
+import DataImporter from './DataImporter';
+import BusinessPartnersManager from './BusinessPartnersManager';
+import PurchasesManager from './PurchasesManager';
+import EmployeesManager from './EmployeesManager';
+import AttendanceManager from './AttendanceManager';
+import PayrollManager from './PayrollManager';
+import WarehousesManager from './WarehousesManager';
 import { printReport } from './printReport';
 import LanguageToggle from './LanguageToggle';
 import { useLanguage } from '../i18n/LanguageContext';
 import { formatDateTime, formatNumber } from '../utils/formatters';
 import './Dashboard.css';
-
-const DataImporter = lazy(() => import('./DataImporter'));
-const BusinessPartnersManager = lazy(() => import('./BusinessPartnersManager'));
-const PurchasesManager = lazy(() => import('./PurchasesManager'));
-const EmployeesManager = lazy(() => import('./EmployeesManager'));
-const AttendanceManager = lazy(() => import('./AttendanceManager'));
-const PayrollManager = lazy(() => import('./PayrollManager'));
-const WarehousesManager = lazy(() => import('./WarehousesManager'));
 
 const ACCOUNT_TYPE_LABELS = {
   asset: { label: 'أصول', labelEn: 'Assets', color: 'bg-blue-100 text-blue-700' },
@@ -110,7 +109,7 @@ const NAV_GROUPS = [
     titleEn: 'Customers',
     icon: Users,
     items: [
-      { id: 'customerDirectory', label: 'إدارة العملاء وسجلهم', labelEn: 'Customer directory', tab: 'customers', icon: Users }
+      { id: 'customerDirectory', label: 'إدارة العملاء وسجلهم', labelEn: 'Customer directory', tab: 'customers', route: 'customers', icon: Users }
     ]
   },
   {
@@ -129,7 +128,7 @@ const NAV_GROUPS = [
     titleEn: 'Purchases',
     icon: Truck,
     items: [
-      { id: 'supplierDirectory', label: 'الموردون', labelEn: 'Suppliers', tab: 'suppliers', icon: Users },
+      { id: 'supplierDirectory', label: 'الموردون', labelEn: 'Suppliers', tab: 'suppliers', route: 'suppliers', icon: Users },
       { id: 'purchaseInvoices', label: 'فواتير المشتريات والمصروفات المباشرة', labelEn: 'Purchase invoices & direct expenses', tab: 'purchases', icon: Receipt }
     ]
   },
@@ -147,6 +146,7 @@ const NAV_GROUPS = [
         tab: 'reports',
         reportTab: 'summary',
         icon: Landmark,
+        route: 'cash-balances',
         target: 'cash-balances'
       }
     ]
@@ -179,7 +179,7 @@ const NAV_GROUPS = [
     icon: Building,
     items: [
       { id: 'branches', label: 'إدارة الفروع والصناديق', labelEn: 'Branches & cash accounts', tab: 'branches', icon: GitBranch },
-      { id: 'warehouses', label: 'إدارة المستودعات', labelEn: 'Warehouse management', tab: 'branches', icon: Boxes }
+      { id: 'warehouses', label: 'إدارة المستودعات', labelEn: 'Warehouse management', tab: 'branches', route: 'warehouses', icon: Boxes }
     ]
   },
   {
@@ -206,15 +206,73 @@ const NAV_GROUPS = [
     titleEn: 'Reports & settings',
     icon: Settings,
     items: [
-      { id: 'taxReports', label: 'تقارير الأداء والضريبة', labelEn: 'Performance & tax reports', tab: 'reports', reportTab: 'summary', icon: BarChart3 },
-      { id: 'invoicePrint', label: 'طباعة الفواتير', labelEn: 'Print invoices', tab: 'invoices', icon: FileText },
-      { id: 'voucherPrint', label: 'طباعة السندات', labelEn: 'Print vouchers', tab: 'expenses', icon: Receipt },
-      { id: 'journalPrint', label: 'طباعة القيود', labelEn: 'Print journal entries', tab: 'journal', icon: FileSpreadsheet },
+      { id: 'taxReports', label: 'تقارير الأداء والضريبة', labelEn: 'Performance & tax reports', tab: 'reports', reportTab: 'summary', route: 'tax-reports', icon: BarChart3 },
+      { id: 'invoicePrint', label: 'طباعة الفواتير', labelEn: 'Print invoices', tab: 'invoices', route: 'invoice-print', icon: FileText },
+      { id: 'voucherPrint', label: 'طباعة السندات', labelEn: 'Print vouchers', tab: 'expenses', route: 'voucher-print', icon: Receipt },
+      { id: 'journalPrint', label: 'طباعة القيود', labelEn: 'Print journal entries', tab: 'journal', route: 'journal-print', icon: FileSpreadsheet },
       { id: 'settings', label: 'بيانات المنشأة والضريبة', labelEn: 'Organization & tax settings', tab: 'settings', icon: Settings },
       { id: 'subscription', label: 'الاشتراك والباقات', labelEn: 'Subscription & plans', action: 'subscription', icon: Crown }
     ]
   }
 ];
+
+const DASHBOARD_ROUTE_STORAGE_KEY = 'namat.dashboard.activeRoute';
+
+function routeForItem(item) {
+  if (!item || item.action) return null;
+  if (item.reportTab && item.reportTab !== 'summary') return item.reportTab;
+  return item.route || item.tab;
+}
+
+function routeSlug(route) {
+  return String(route || '').replace(/^#\/?/, '').split('?')[0].toLowerCase();
+}
+
+function findNavigationByRoute(route) {
+  const slug = routeSlug(route);
+  if (!slug) return null;
+  for (const group of NAV_GROUPS) {
+    const item = group.items.find((candidate) => routeSlug(routeForItem(candidate)) === slug);
+    if (item) return { group, item };
+  }
+  return null;
+}
+
+function getInitialNavigation() {
+  if (typeof window === 'undefined') {
+    return {
+      activeTab: 'reports',
+      activeReportTab: 'summary',
+      activeNavItem: 'reports',
+      openSidebarGroup: 'dashboard'
+    };
+  }
+
+  let storedRoute = '';
+  try {
+    storedRoute = window.sessionStorage.getItem(DASHBOARD_ROUTE_STORAGE_KEY) || '';
+  } catch {
+    storedRoute = '';
+  }
+
+  const currentRoute = routeSlug(window.location.hash);
+  const navigation = findNavigationByRoute(currentRoute) || findNavigationByRoute(storedRoute);
+  if (!navigation) {
+    return {
+      activeTab: 'reports',
+      activeReportTab: 'summary',
+      activeNavItem: 'reports',
+      openSidebarGroup: 'dashboard'
+    };
+  }
+
+  return {
+    activeTab: navigation.item.tab,
+    activeReportTab: navigation.item.reportTab || 'summary',
+    activeNavItem: navigation.item.id,
+    openSidebarGroup: navigation.group.id
+  };
+}
 
 const SUBSCRIPTION_CONTACTS = [
   { label: 'واتساب السعودية', labelEn: 'WhatsApp Saudi Arabia', phone: '+966566796632' },
@@ -316,27 +374,19 @@ function SubscriptionPlans({ org, expired, onClose, onSignOut }) {
   );
 }
 
-function ModuleLoading({ t }) {
-  return (
-    <div role="status" className="flex items-center gap-2 rounded-xl bg-white p-5 text-sm text-slate-600 shadow-sm">
-      <Loader2 className="h-4 w-4 animate-spin text-emerald-700" />
-      {t('جاري تحميل الوحدة...', 'Loading module...')}
-    </div>
-  );
-}
-
 export default function Dashboard({ workspace, onSignOut }) {
   const { language, t } = useLanguage();
   const { orgUser } = workspace;
+  const [initialNavigation] = useState(getInitialNavigation);
   const [org, setOrg] = useState(workspace.org);
   const [activeBranch, setActiveBranch] = useState(workspace.branch);
   const [branches, setBranches] = useState([]);
   const [branchesLoading, setBranchesLoading] = useState(true);
   const [branchesError, setBranchesError] = useState('');
-  const [activeTab, setActiveTab] = useState('reports');
-  const [activeReportTab, setActiveReportTab] = useState('summary');
-  const [activeNavItem, setActiveNavItem] = useState('reports');
-  const [openSidebarGroup, setOpenSidebarGroup] = useState('dashboard');
+  const [activeTab, setActiveTab] = useState(initialNavigation.activeTab);
+  const [activeReportTab, setActiveReportTab] = useState(initialNavigation.activeReportTab);
+  const [activeNavItem, setActiveNavItem] = useState(initialNavigation.activeNavItem);
+  const [openSidebarGroup, setOpenSidebarGroup] = useState(initialNavigation.openSidebarGroup);
   const [quickMenuOpen, setQuickMenuOpen] = useState(false);
   const [clock, setClock] = useState(() => new Date());
   const [showSubscriptionPlans, setShowSubscriptionPlans] = useState(false);
@@ -479,6 +529,57 @@ export default function Dashboard({ workspace, onSignOut }) {
     if (reportItem) setOpenSidebarGroup(reportItem.group);
   };
 
+  const activeNavigationItem = NAV_GROUPS
+    .flatMap((group) => group.items)
+    .find((item) => item.id === activeNavItem);
+  const activeRoute = routeSlug(
+    routeForItem(activeNavigationItem) ||
+    (activeTab === 'reports'
+      ? (activeReportTab === 'summary' ? 'reports' : activeReportTab)
+      : activeTab)
+  );
+
+  useEffect(() => {
+    if (!activeRoute) return;
+    try {
+      window.sessionStorage.setItem(DASHBOARD_ROUTE_STORAGE_KEY, activeRoute);
+    } catch {
+      // The URL remains the primary navigation state when session storage is unavailable.
+    }
+
+    const expectedHash = `#/${activeRoute}`;
+    if (window.location.hash !== expectedHash) {
+      window.location.hash = `/${activeRoute}`;
+    }
+  }, [activeRoute]);
+
+  useEffect(() => {
+    const syncNavigationFromHash = () => {
+      const navigation = findNavigationByRoute(window.location.hash);
+      if (!navigation) return;
+
+      setActiveTab(navigation.item.tab);
+      setActiveReportTab(navigation.item.reportTab || 'summary');
+      setActiveNavItem(navigation.item.id);
+      setOpenSidebarGroup(navigation.group.id);
+      if (navigation.item.target) {
+        window.setTimeout(() => {
+          document.getElementById(navigation.item.target)?.scrollIntoView({
+            behavior: 'smooth',
+            block: 'start'
+          });
+        }, 0);
+      }
+    };
+
+    window.addEventListener('hashchange', syncNavigationFromHash);
+    window.addEventListener('popstate', syncNavigationFromHash);
+    return () => {
+      window.removeEventListener('hashchange', syncNavigationFromHash);
+      window.removeEventListener('popstate', syncNavigationFromHash);
+    };
+  }, []);
+
   const navigateFromAssistant = (targetTab) => {
     const targetGroup = NAV_GROUPS.find((group) =>
       group.items.some((item) =>
@@ -548,7 +649,18 @@ export default function Dashboard({ workspace, onSignOut }) {
                   <button
                     type="button"
                     aria-expanded={isOpen}
-                    onClick={() => setOpenSidebarGroup(isOpen ? '' : group.id)}
+                    onClick={() => {
+                      if (isOpen) {
+                        setOpenSidebarGroup('');
+                        return;
+                      }
+                      const firstItem = group.items.find((item) => item.tab && !item.action);
+                      if (firstItem) {
+                        navigate({ ...firstItem, group: group.id });
+                      } else {
+                        setOpenSidebarGroup(group.id);
+                      }
+                    }}
                     className="dashboard-nav-group-toggle"
                   >
                     <span className="flex items-center gap-3">
@@ -732,64 +844,45 @@ export default function Dashboard({ workspace, onSignOut }) {
         {activeTab === 'invoices' && <InvoiceHistory org={org} />}
         {activeTab === 'items' && <ItemsManager orgId={org.id} />}
         {(activeTab === 'customers' || activeTab === 'suppliers') && (
-          <Suspense fallback={<ModuleLoading t={t} />}>
-            <BusinessPartnersManager
-              key={activeTab}
-              orgId={org.id}
-              partnerType={activeTab === 'customers' ? 'customer' : 'supplier'}
-            />
-          </Suspense>
+          <BusinessPartnersManager
+            key={activeTab}
+            orgId={org.id}
+            partnerType={activeTab === 'customers' ? 'customer' : 'supplier'}
+          />
         )}
         {activeTab === 'purchases' && (
-          <Suspense fallback={<ModuleLoading t={t} />}>
-            <PurchasesManager
-              key={`${org.id}:${activeBranch?.id || 'no-active-branch'}`}
-              org={org}
-              branches={branches}
-              activeBranch={activeBranch}
-            />
-          </Suspense>
+          <PurchasesManager
+            key={`${org.id}:${activeBranch?.id || 'no-active-branch'}`}
+            org={org}
+            branches={branches}
+            activeBranch={activeBranch}
+          />
         )}
         {activeTab === 'dataImporter' && (
-          <Suspense
-            fallback={
-              <div role="status" className="flex items-center gap-2 rounded-xl bg-white p-5 text-sm text-slate-600 shadow-sm">
-                <Loader2 className="h-4 w-4 animate-spin text-emerald-700" />
-                {t('جاري تحميل مركز الاستيراد...', 'Loading the import center...')}
-              </div>
-            }
-          >
-            <DataImporter org={org} branches={branches} activeBranch={activeBranch} />
-          </Suspense>
+          <DataImporter org={org} branches={branches} activeBranch={activeBranch} />
         )}
 
         {activeTab === 'settings' && (
           <OrganizationSettings org={org} onOrganizationUpdated={setOrg} />
         )}
         {activeTab === 'employees' && (
-          <Suspense fallback={<ModuleLoading t={t} />}>
-            <EmployeesManager org={org} branches={branches} activeBranch={activeBranch} />
-          </Suspense>
+          <EmployeesManager org={org} branches={branches} activeBranch={activeBranch} />
         )}
         {activeTab === 'attendance' && (
-          <Suspense fallback={<ModuleLoading t={t} />}>
-            <AttendanceManager org={org} />
-          </Suspense>
+          <AttendanceManager org={org} />
         )}
         {activeTab === 'payroll' && (
-          <Suspense fallback={<ModuleLoading t={t} />}>
-            <PayrollManager
-              key={`${org.id}:${activeBranch?.id || 'no-active-branch'}`}
-              org={org}
-              branches={branches}
-              activeBranch={activeBranch}
-              onAddEmployee={() => navigate({
-                id: 'employeeDirectory',
-                tab: 'employees',
-                group: 'employees'
-              })}
-            />
-          </Suspense>
+          <PayrollManager
+            key={`${org.id}:${activeBranch?.id || 'no-active-branch'}`}
+            org={org}
+            branches={branches}
+            activeBranch={activeBranch}
+            onAddEmployee={() => navigate({
+              id: 'employeeDirectory',
+              tab: 'employees',
+              group: 'employees'
+            })}
+          />
         )}
 
         {/* تبويب كشف حساب (الأستاذ العام) */}
@@ -891,9 +984,7 @@ export default function Dashboard({ workspace, onSignOut }) {
                 await Promise.all([refreshAccounts(), refreshBranches()]);
               }}
             />
-            <Suspense fallback={<ModuleLoading t={t} />}>
-              <WarehousesManager org={org} branches={branches} />
-            </Suspense>
+            <WarehousesManager org={org} branches={branches} />
           </div>
         )}
 

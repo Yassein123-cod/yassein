@@ -16,6 +16,172 @@ import { useLanguage } from '../i18n/LanguageContext';
 import ReportPrintHeader from './ReportPrintHeader';
 import { formatDate, formatNumber } from '../utils/formatters';
 
+function ExecutiveSummaryCharts({ summary, cashAccounts, latestMovements, language, t }) {
+  const bars = [
+    { key: 'revenue', label: t('الإيرادات', 'Revenue'), value: Number(summary?.totalRevenue) || 0, color: '#16a34a' },
+    { key: 'expenses', label: t('المصروفات', 'Expenses'), value: Number(summary?.totalExpenses) || 0, color: '#e11d48' },
+    { key: 'profit', label: t('صافي الربح', 'Net profit'), value: Number(summary?.netProfit) || 0, color: '#2563eb' }
+  ];
+  const barScale = Math.max(1, ...bars.map((bar) => Math.abs(bar.value)));
+  const baseY = 178;
+  const maxBarHeight = 120;
+  const barCenters = [120, 300, 480];
+  const liquidity = [
+    {
+      label: t('الصناديق النقدية', 'Cash registers'),
+      color: '#16a34a',
+      value: (cashAccounts || []).reduce((total, account) => (
+        typeof account?.code === 'string' && account.code.startsWith('1101')
+          ? total + Math.max(0, Number(account.netBalance) || 0)
+          : total
+      ), 0)
+    },
+    {
+      label: t('البنوك ونقاط البيع', 'Banks & POS'),
+      color: '#2563eb',
+      value: (cashAccounts || []).reduce((total, account) => (
+        account?.code === '1102' ? total + Math.max(0, Number(account.netBalance) || 0) : total
+      ), 0)
+    },
+    {
+      label: t('شركات التقسيط', 'Installment providers'),
+      color: '#d97706',
+      value: (cashAccounts || []).reduce((total, account) => (
+        account?.code === '1103' ? total + Math.max(0, Number(account.netBalance) || 0) : total
+      ), 0)
+    }
+  ];
+  const liquidityTotal = liquidity.reduce((total, item) => total + item.value, 0);
+  const circumference = 2 * Math.PI * 50;
+  let dashOffset = 0;
+  const arcs = liquidity.map((item) => {
+    const length = liquidityTotal > 0 ? (item.value / liquidityTotal) * circumference : 0;
+    const arc = {
+      ...item,
+      dashArray: `${length} ${circumference - length}`,
+      dashOffset: -dashOffset
+    };
+    dashOffset += length;
+    return arc;
+  });
+
+  return (
+    <div className="executive-dashboard-charts">
+      <section className="executive-chart-card">
+        <h3>{t('مقارنة الإيرادات والمصروفات وصافي الربح', 'Revenue, expenses & net profit')}</h3>
+        <p className="executive-chart-caption">{t('القيم حسب الحركات المرحلة في دفتر الأستاذ', 'Based on posted general-ledger transactions')}</p>
+        <svg
+          className="executive-bar-chart"
+          viewBox="0 0 600 270"
+          role="img"
+          aria-label={t('رسم أعمدة للإيرادات والمصروفات وصافي الربح', 'Bar chart comparing revenue, expenses and net profit')}
+        >
+          {[58, 118, baseY].map((y) => (
+            <line key={y} x1="42" x2="558" y1={y} y2={y} stroke="#e2e8f0" strokeDasharray={y === baseY ? '0' : '4 5'} />
+          ))}
+          {bars.map((bar, index) => {
+            const center = barCenters[index];
+            const calculatedHeight = (Math.abs(bar.value) / barScale) * maxBarHeight;
+            const height = Math.max(2, bar.value < 0 ? Math.min(calculatedHeight, 34) : calculatedHeight);
+            const y = bar.value < 0 ? baseY : baseY - height;
+            return (
+              <g key={bar.key}>
+                <rect x={center - 30} y={y} width="60" height={height} rx="8" fill={bar.color} />
+                <text x={center} y={bar.value < 0 ? y + height + 17 : y - 9} textAnchor="middle" className="executive-chart-value">
+                  {formatNumber(bar.value)}
+                </text>
+                <text x={center} y="238" textAnchor="middle" className="executive-chart-label">
+                  {bar.label}
+                </text>
+              </g>
+            );
+          })}
+        </svg>
+      </section>
+
+      <section className="executive-chart-card">
+        <h3>{t('توزيع السيولة اللحظية', 'Live liquidity breakdown')}</h3>
+        <p className="executive-chart-caption">{t('حسب تصنيف الحسابات النقدية والبنكية', 'Grouped by cash and bank account type')}</p>
+        <div className="executive-donut-layout">
+          <svg
+            className="executive-donut-chart"
+            viewBox="0 0 180 180"
+            role="img"
+            aria-label={t('رسم حلقي لتوزيع السيولة', 'Donut chart showing liquidity distribution')}
+          >
+            <circle cx="90" cy="90" r="50" fill="none" stroke="#e2e8f0" strokeWidth="18" />
+            {arcs.map((arc) => (
+              <circle
+                key={arc.label}
+                cx="90"
+                cy="90"
+                r="50"
+                fill="none"
+                stroke={arc.color}
+                strokeWidth="18"
+                strokeDasharray={arc.dashArray}
+                strokeDashoffset={arc.dashOffset}
+                transform="rotate(-90 90 90)"
+              />
+            ))}
+            <text x="90" y="86" textAnchor="middle" className="executive-donut-total">{formatNumber(liquidityTotal)}</text>
+            <text x="90" y="106" textAnchor="middle" className="executive-donut-currency">{t('ر.س', 'SAR')}</text>
+          </svg>
+          <ul className="executive-donut-legend">
+            {liquidity.map((item) => (
+              <li key={item.label}>
+                <span className="executive-legend-label">
+                  <i style={{ backgroundColor: item.color }} />
+                  {item.label}
+                </span>
+                <strong>{formatNumber(item.value)}</strong>
+              </li>
+            ))}
+            {liquidityTotal === 0 && (
+              <li className="executive-chart-empty">{t('لا توجد أرصدة سيولة حالياً', 'No liquidity balances available')}</li>
+            )}
+          </ul>
+        </div>
+      </section>
+
+      <section className="executive-chart-card executive-recent-activity">
+        <div className="executive-activity-heading">
+          <h3>{t('أحدث الحركات المالية', 'Recent financial activity')}</h3>
+          <span>{t('آخر 5 قيود مرحلة', 'Latest 5 posted entries')}</span>
+        </div>
+        {latestMovements.length === 0 ? (
+          <p className="executive-chart-empty">{t('لا توجد حركات مالية مرحلة بعد.', 'No posted financial activity yet.')}</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="executive-activity-table">
+              <thead>
+                <tr>
+                  <th>{t('التاريخ', 'Date')}</th>
+                  <th>{t('رقم القيد', 'Entry number')}</th>
+                  <th>{t('البيان', 'Description')}</th>
+                  <th>{t('مدين', 'Debit')}</th>
+                  <th>{t('دائن', 'Credit')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {latestMovements.map((movement) => (
+                  <tr key={movement.id}>
+                    <td>{formatDate(movement.entry_date, language)}</td>
+                    <td className="font-mono">{movement.entry_number || movement.id.slice(0, 8)}</td>
+                    <td>{movement.description || '—'}</td>
+                    <td className="font-mono">{formatNumber(movement.debit)}</td>
+                    <td className="font-mono">{formatNumber(movement.credit)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
 export default function FinancialReports({
   org,
   onPrintReport,
@@ -35,9 +201,10 @@ export default function FinancialReports({
   });
   const [loading, setLoading] = useState(true);
   const [reportPeriod, setReportPeriod] = useState('');
+  const [latestMovements, setLatestMovements] = useState([]);
+  const [loadError, setLoadError] = useState('');
 
   const loadReports = useCallback(async () => {
-    setLoading(true);
     try {
       const [accountsRes, entriesRes, linesRes] = await Promise.all([
         supabase
@@ -47,11 +214,16 @@ export default function FinancialReports({
           .order('code', { ascending: true }),
         supabase
           .from('journal_entries')
-          .select('id, entry_date')
+          .select('id, entry_date, entry_number, description')
           .eq('org_id', org.id)
           .eq('status', 'posted'),
         supabase.from('journal_lines').select('entry_id, account_id, debit, credit')
       ]);
+
+      if (accountsRes.error) throw accountsRes.error;
+      if (entriesRes.error) throw entriesRes.error;
+      if (linesRes.error) throw linesRes.error;
+      setLoadError('');
 
       const accounts = accountsRes.data || [];
       const postedEntries = entriesRes.data || [];
@@ -69,12 +241,20 @@ export default function FinancialReports({
 
       // تجميع الحركات المدينة والدائنة لكل حساب
       const totalsByAccount = {};
+      const totalsByEntry = {};
       validLines.forEach((line) => {
         if (!totalsByAccount[line.account_id]) {
           totalsByAccount[line.account_id] = { debit: 0, credit: 0 };
         }
-        totalsByAccount[line.account_id].debit += Number(line.debit || 0);
-        totalsByAccount[line.account_id].credit += Number(line.credit || 0);
+        const debit = Number(line.debit || 0);
+        const credit = Number(line.credit || 0);
+        totalsByAccount[line.account_id].debit += debit;
+        totalsByAccount[line.account_id].credit += credit;
+        if (!totalsByEntry[line.entry_id]) {
+          totalsByEntry[line.entry_id] = { debit: 0, credit: 0 };
+        }
+        totalsByEntry[line.entry_id].debit += debit;
+        totalsByEntry[line.entry_id].credit += credit;
       });
 
       let grandDebit = 0;
@@ -84,7 +264,7 @@ export default function FinancialReports({
       let totalVat = 0;
 
       const tbRows = accounts
-        .filter((acc) => acc.code.length > 1) // الحسابات الفرعية التشغيلية
+        .filter((acc) => typeof acc.code === 'string' && acc.code.length > 1) // الحسابات الفرعية التشغيلية
         .map((acc) => {
           const mov = totalsByAccount[acc.id] || { debit: 0, credit: 0 };
           grandDebit += mov.debit;
@@ -114,11 +294,22 @@ export default function FinancialReports({
       // استخراج حسابات النقدية والبنوك والتقسيط (1101xx, 1102, 1103)
       const cashList = tbRows.filter(
         (r) =>
-          (r.code.startsWith('1101') && r.code.length >= 6) ||
+          (typeof r.code === 'string' && r.code.startsWith('1101') && r.code.length >= 6) ||
           r.code === '1102' ||
           r.code === '1103'
       );
 
+      setLatestMovements(
+        postedEntries
+          .slice()
+          .sort((a, b) => String(b.entry_date || '').localeCompare(String(a.entry_date || '')))
+          .slice(0, 5)
+          .map((entry) => ({
+            ...entry,
+            debit: totalsByEntry[entry.id]?.debit || 0,
+            credit: totalsByEntry[entry.id]?.credit || 0
+          }))
+      );
       setTrialBalance(tbRows);
       setCashAccounts(cashList);
       setSummary({
@@ -129,6 +320,8 @@ export default function FinancialReports({
         totalDebit: grandDebit,
         totalCredit: grandCredit
       });
+    } catch (error) {
+      setLoadError(error.message || t('تعذر تحميل بيانات التقارير.', 'Unable to load report data.'));
     } finally {
       setLoading(false);
     }
@@ -155,14 +348,37 @@ export default function FinancialReports({
             {t('قراءة لحظية من دفتر الأستاذ العام • تحديث فوري بعد كل فاتورة أو قيد', 'Live general ledger data • Updates after every invoice or journal entry')}
           </p>
         </div>
-        <button
-          onClick={loadReports}
-          className="inline-flex items-center gap-2 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition cursor-pointer"
-        >
-          <RefreshCw className="w-3.5 h-3.5" />
-          <span>{t('تحديث الأرصدة', 'Refresh balances')}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {activeReport === 'summary' && (
+            <button
+              type="button"
+              onClick={() => onPrintReport('financial-summary')}
+              className="report-print-controls inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white transition hover:bg-slate-800"
+            >
+              <Printer className="h-4 w-4" />
+              <span>{t('طباعة لوحة التحكم', 'Print dashboard')}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setLoading(true);
+              setLoadError('');
+              loadReports();
+            }}
+            className="report-print-controls inline-flex items-center gap-2 rounded-xl bg-slate-100 px-4 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-200"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>{t('تحديث الأرصدة', 'Refresh balances')}</span>
+          </button>
+        </div>
       </div>
+
+      {loadError && (
+        <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
+          {loadError}
+        </div>
+      )}
 
       <nav className="report-selector-tabs report-print-controls" role="tablist" aria-label={t('اختيار التقرير', 'Report selector')}>
         {reportTabs.map((tab) => {
@@ -209,14 +425,6 @@ export default function FinancialReports({
               />
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h3 className="font-bold text-slate-800">{t('ملخص المؤشرات والسيولة', 'KPI and liquidity summary')}</h3>
-                <button
-                  type="button"
-                  onClick={() => onPrintReport('financial-summary')}
-                  className="report-print-controls inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white transition hover:bg-slate-800"
-                >
-                  <Printer className="h-4 w-4" />
-                  <span>{t('طباعة التقرير', 'Print report')}</span>
-                </button>
               </div>
 
           {/* بطاقات الملخص المالي والضريبي */}
@@ -351,6 +559,13 @@ export default function FinancialReports({
               ))}
             </div>
           </div>
+          <ExecutiveSummaryCharts
+            summary={summary}
+            cashAccounts={cashAccounts}
+            latestMovements={latestMovements}
+            language={language}
+            t={t}
+          />
           </div>
           )}
 
