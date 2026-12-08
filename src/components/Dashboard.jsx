@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { lazy, Suspense, useEffect, useState, useCallback } from 'react';
 import {
   BarChart3,
   BookOpen,
@@ -38,6 +38,8 @@ import LanguageToggle from './LanguageToggle';
 import { useLanguage } from '../i18n/LanguageContext';
 import { formatDateTime, formatNumber } from '../utils/formatters';
 import './Dashboard.css';
+
+const DataImporter = lazy(() => import('./DataImporter'));
 
 const ACCOUNT_TYPE_LABELS = {
   asset: { label: 'أصول', labelEn: 'Assets', color: 'bg-blue-100 text-blue-700' },
@@ -111,6 +113,7 @@ const NAV_GROUPS = [
       { id: 'journal', label: 'القيود اليومية', labelEn: 'Journal entries', tab: 'journal', icon: FileText },
       { id: 'statement', label: 'كشف حساب / الأستاذ العام', labelEn: 'Account statement / ledger', tab: 'statement', icon: FileSpreadsheet },
       { id: 'accounts', label: 'دليل الحسابات الشجري', labelEn: 'Chart of accounts', tab: 'accounts', icon: BookOpen },
+      { id: 'dataImporter', label: 'مركز استيراد البيانات', labelEn: 'Data migration center', tab: 'dataImporter', icon: FileSpreadsheet },
       { id: 'settings', label: 'إعدادات المنشأة والضريبة', labelEn: 'Organization & tax settings', tab: 'settings', icon: Settings }
     ]
   },
@@ -620,6 +623,18 @@ export default function Dashboard({ workspace, onSignOut }) {
 
         {activeTab === 'invoices' && <InvoiceHistory org={org} />}
         {activeTab === 'items' && <ItemsManager orgId={org.id} />}
+        {activeTab === 'dataImporter' && (
+          <Suspense
+            fallback={
+              <div role="status" className="flex items-center gap-2 rounded-xl bg-white p-5 text-sm text-slate-600 shadow-sm">
+                <Loader2 className="h-4 w-4 animate-spin text-emerald-700" />
+                {t('جاري تحميل مركز الاستيراد...', 'Loading the import center...')}
+              </div>
+            }
+          >
+            <DataImporter org={org} branches={branches} activeBranch={activeBranch} />
+          </Suspense>
+        )}
 
         {activeTab === 'settings' && (
           <OrganizationSettings org={org} onOrganizationUpdated={setOrg} />

@@ -100,7 +100,8 @@ export async function createManualJournalEntry({
   entryDate,
   description,
   lines,
-  entryNumber
+  entryNumber,
+  referenceType = 'manual'
 }) {
   const prepared = prepareEntry({ branchId, entryDate, description, lines });
   const { cleanDescription, normalizedLines, totalDebitCents, totalCreditCents } = prepared;
@@ -115,7 +116,7 @@ export async function createManualJournalEntry({
       entry_number: newEntryNumber,
       entry_date: entryDate,
       description: cleanDescription,
-      reference_type: 'manual',
+      reference_type: referenceType,
       status: 'draft'
     }])
     .select()
