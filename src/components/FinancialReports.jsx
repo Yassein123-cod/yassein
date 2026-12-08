@@ -172,10 +172,13 @@ function ExecutiveSummaryCharts({ summary, latestMovements, language, t }) {
             const calculatedHeight = (Math.abs(bar.value) / barScale) * maxBarHeight;
             const height = Math.max(2, bar.value < 0 ? Math.min(calculatedHeight, 34) : calculatedHeight);
             const y = bar.value < 0 ? baseY : baseY - height;
+            const valueLabelY = bar.value < 0
+              ? (bar.key === 'profit' ? 224 : y + height + 17)
+              : y - 9;
             return (
               <g key={bar.key}>
                 <rect x={center - 30} y={y} width="60" height={height} rx="8" fill={bar.color} />
-                <text x={center} y={bar.value < 0 ? y + height + 17 : y - 9} textAnchor="middle" className="executive-chart-value">
+                <text x={center} y={valueLabelY} textAnchor="middle" className="executive-chart-value">
                   {formatNumber(bar.value)}
                 </text>
                 <text x={center} y="238" textAnchor="middle" className="executive-chart-label">
