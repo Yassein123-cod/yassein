@@ -51,6 +51,7 @@ import PayrollManager from './PayrollManager';
 import WarehousesManager from './WarehousesManager';
 import SuperAdminPanel from './SuperAdminPanel';
 import BankReconciliation from './BankReconciliation';
+import ExecutiveDashboard from './ExecutiveDashboard';
 import { printReport } from './printReport';
 import LanguageToggle from './LanguageToggle';
 import { useLanguage } from '../i18n/LanguageContext';
@@ -81,6 +82,15 @@ const NAV_GROUPS = [
     titleEn: 'Dashboard',
     icon: LayoutDashboard,
     items: [
+      {
+        id: 'executive',
+        label: 'لوحة تحكم المالك',
+        labelEn: 'Executive dashboard',
+        tab: 'executive',
+        route: 'executive',
+        icon: Crown,
+        ownerAdminOnly: true
+      },
       {
         id: 'reports',
         label: 'ملخص المؤشرات والسيولة',
@@ -578,7 +588,6 @@ export default function Dashboard({ workspace, onSignOut }) {
     };
   }, []);
 
-  // Picks up a renewal made by the platform administrator without requiring a new login.
   useEffect(() => {
     const refreshQuietly = () => {
       if (document.visibilityState === 'visible') refreshOrganization().catch(() => {});
@@ -650,7 +659,7 @@ export default function Dashboard({ workspace, onSignOut }) {
     try {
       window.sessionStorage.setItem(DASHBOARD_ROUTE_STORAGE_KEY, activeRoute);
     } catch {
-      // The URL remains the primary navigation state when session storage is unavailable.
+      // Ignore storage failure
     }
 
     const expectedHash = `#/${activeRoute}`;
@@ -663,7 +672,7 @@ export default function Dashboard({ workspace, onSignOut }) {
     try {
       window.localStorage.setItem('namat-dashboard-sidebar-collapsed', String(sidebarCollapsed));
     } catch {
-      // Keep the in-memory toggle usable when browser storage is unavailable.
+      // Ignore storage failure
     }
   }, [sidebarCollapsed]);
 
@@ -698,7 +707,7 @@ export default function Dashboard({ workspace, onSignOut }) {
     try {
       window.sessionStorage.setItem(`namat-tax-banner-dismissed:${org.id}`, 'true');
     } catch {
-      // Keep the banner dismissed for the current render when session storage is unavailable.
+      // Ignore storage failure
     }
   };
 
@@ -707,7 +716,7 @@ export default function Dashboard({ workspace, onSignOut }) {
     try {
       window.sessionStorage.setItem(`namat-trial-banner-dismissed:${org.id}`, 'true');
     } catch {
-      // Keep the banner dismissed for the current render when session storage is unavailable.
+      // Ignore storage failure
     }
   };
 
@@ -864,22 +873,24 @@ export default function Dashboard({ workspace, onSignOut }) {
                   </button>
                   {isOpen && (
                     <div className="dashboard-nav-items">
-                      {group.items.map((item) => {
-                        const ItemIcon = item.icon;
-                        const isActive = activeNavItem === item.id;
-                        return (
-                          <button
-                            key={item.id}
-                            type="button"
-                            onClick={() => navigate({ ...item, group: group.id })}
-                            aria-current={isActive ? 'page' : undefined}
-                            className={`dashboard-nav-item${isActive ? ' is-active' : ''}`}
-                          >
-                            <ItemIcon className="h-4 w-4 shrink-0" />
-                            <span>{t(item.label, item.labelEn)}</span>
-                          </button>
-                        );
-                      })}
+                      {group.items
+                        .filter((item) => !item.ownerAdminOnly || ['owner', 'admin'].includes(orgUser.role))
+                        .map((item) => {
+                          const ItemIcon = item.icon;
+                          const isActive = activeNavItem === item.id;
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onClick={() => navigate({ ...item, group: group.id })}
+                              aria-current={isActive ? 'page' : undefined}
+                              className={`dashboard-nav-item${isActive ? ' is-active' : ''}`}
+                            >
+                              <ItemIcon className="h-4 w-4 shrink-0" />
+                              <span>{t(item.label, item.labelEn)}</span>
+                            </button>
+                          );
+                        })}
                     </div>
                   )}
                 </section>
@@ -1095,6 +1106,14 @@ export default function Dashboard({ workspace, onSignOut }) {
               </div>
             </div>
           )}
+
+        {activeTab === 'executive' && (
+          <ExecutiveDashboard
+            orgId={org.id}
+            userRole={orgUser.role}
+            currency={org.currency || 'SAR'}
+          />
+        )}
 
         {/* تبويب التقارير والأرصدة */}
         {activeTab === 'reports' && (
