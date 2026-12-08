@@ -9,6 +9,20 @@ function normalizeDigits(value) {
     .replace(/٬/g, ',');
 }
 
+export function normalizeArabic(value) {
+  return normalizeDigits(String(value ?? '').normalize('NFKC'))
+    .toLowerCase()
+    .replace(/[\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ؤ/g, 'و')
+    .replace(/ئ/g, 'ي')
+    .replace(/ء/g, '')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function parseAmount(value) {
   let normalized = value.replace(/\s/g, '');
   if (normalized.includes(',') && !normalized.includes('.')) {
@@ -20,6 +34,12 @@ function parseAmount(value) {
   }
   const amount = Number(normalized);
   return Number.isFinite(amount) && amount > 0 ? amount : null;
+}
+
+export function parseStandaloneAmount(value) {
+  const normalized = normalizeDigits(String(value ?? '').trim());
+  if (!/^\d[\d,.]*$/.test(normalized)) return null;
+  return parseAmount(normalized);
 }
 
 function extractTrailingAmount(message) {
@@ -41,7 +61,7 @@ function extractTrailingAmount(message) {
 
 function stripActionPrefix(value) {
   return value
-    .replace(/^(?:(?:من فضلك|لو سمحت)\s*)?(?:أضف|اضف|أضيف|اضيف|ضيف|إضافة|اضافة|أنشئ|انشئ|سجل|سجّل|أريد|اريد|add|create|new|record)\s*/i, '')
+    .replace(/^(?:(?:من فضلك|لو سمحت)\s*)?(?:عايز\s+(?:(?:أضف|اضف|أضيف|اضيف|ضيف|سجل)\s*)?|أضف|اضف|أضيف|اضيف|ضيف|إضافة|اضافة|أنشئ|انشئ|سجل|سجّل|أريد|اريد|عايز|هات|add|create|new|record)\s*/i, '')
     .replace(/^(?:لي\s*)?(?:صنف|منتج|خدمة|item|product|service)\s*/i, '')
     .replace(/^(?:جديد(?:ة)?\s*)/i, '')
     .replace(/\s+/g, ' ')
@@ -50,10 +70,28 @@ function stripActionPrefix(value) {
 
 export function parseLocalAssistantIntent(message) {
   const text = String(message || '').trim();
-  const normalized = normalizeDigits(text);
+  const normalized = normalizeArabic(text);
   if (!text) return { type: 'unknown' };
 
-  if (/(?:كيف|طريقة|شرح|اشرح)|\b(?:help|how|guide|explain)\b/i.test(normalized)) {
+  const wantsPrint = /(?:^|\s)(?:اطبع|طباعه|print)(?:\s|$)/i.test(normalized);
+  const incomeStatementRequested = /(?:قايمه\s*الدخل|income\s*statement)/i.test(normalized);
+  const trialBalanceRequested = /(?:ميزان\s*(?:المراجعه|مراجعه)|trial\s*balance)/i.test(normalized);
+  if (incomeStatementRequested || trialBalanceRequested) {
+    const reportTab = incomeStatementRequested ? 'income-statement' : 'trial-balance';
+    return {
+      type: wantsPrint ? 'print-report' : 'report-navigation',
+      reportTab
+    };
+  }
+
+  if (wantsPrint && /(?:موشرات|موشر|ملخص|dashboard|summary)/i.test(normalized)) {
+    return { type: 'print-report', reportTab: 'summary' };
+  }
+  if (wantsPrint && /(?:تقرير|report)/i.test(normalized)) {
+    return { type: 'print-report', reportTab: null };
+  }
+
+  if (/(?:كيف|طريقه|شرح|اشرح)|\b(?:help|how|guide|explain)\b/i.test(normalized)) {
     return { type: 'guide', query: text };
   }
 
@@ -78,19 +116,17 @@ export function parseLocalAssistantIntent(message) {
     };
   }
 
-  if (/(?:إيراد|ايراد|مصروفات|صافي\s*الربح|ربح|سيولة|أرصدة|ارصدة|كشف\s*مالي|استعلام\s*مالي|financial|revenue|expenses|profit|cash\s*balance|balances)/i.test(normalized)) {
+  if (/(?:ايراد|مصروفات|صافي\s*الربح|ربح|سيوله|ارصده|رصيد|كشف\s*مالي|استعلام\s*مالي|financial|revenue|expenses|profit|cash\s*balance|balances)/i.test(normalized)) {
     return { type: 'financial-query' };
   }
 
-  if (/(?:أضف|اضف|أضيف|اضيف|ضيف|إضافة|اضافة|أنشئ|انشئ|add|create|new)/i.test(normalized) &&
-      /(?:صنف|منتج|خدمة|item|product|service)/i.test(normalized)) {
+  if (/(?:^|\s)(?:اضف|اضيف|اضافه|ضيف|سجل|انشئ|انشاء|عايز|هات|add|create|new)(?=\s|$)/i.test(normalized) &&
+      /(?:صنف|منتج|خدمه|item|product|service)/i.test(normalized)) {
     const extracted = extractTrailingAmount(text);
-    if (!extracted) return { type: 'clarify', prompt: 'item-price' };
-
-    const itemType = /(?:خدمة|service)/i.test(normalized) ? 'service' : 'product';
+    const itemType = /(?:خدمه|service)/i.test(normalized) ? 'service' : 'product';
     const name = stripActionPrefix(
-      extracted.textWithoutAmount
-        .replace(/(?:صنف|منتج|خدمة|item|product|service)/ig, '')
+      (extracted?.textWithoutAmount || text)
+        .replace(/(?:صنف|منتج|خدمة|خدمه|item|product|service)/ig, '')
         .trim()
     );
     if (!name) return { type: 'clarify', prompt: 'item-name' };
@@ -98,7 +134,7 @@ export function parseLocalAssistantIntent(message) {
     return {
       type: 'add-item',
       itemName: name.replace(/[،,;؛]+$/g, '').trim(),
-      salePrice: extracted.amount,
+      salePrice: extracted?.amount ?? null,
       itemType
     };
   }

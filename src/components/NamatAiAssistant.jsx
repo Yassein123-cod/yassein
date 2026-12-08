@@ -17,6 +17,8 @@ import { formatCurrency } from '../utils/formatters';
 import { createExpenseVoucherAndEntry } from '../services/voucherService';
 import {
   isGeminiAssistantEnabled,
+  normalizeArabic,
+  parseStandaloneAmount,
   parseLocalAssistantIntent,
   parseWithGemini
 } from '../services/namatAssistantParser';
@@ -46,13 +48,18 @@ const QUICK_PROMPTS = [
 ];
 
 const GUIDE_TARGETS = ['pos', 'items', 'expenses', 'journal', 'branches', 'settings', 'reports'];
+const REPORT_PRINT_TARGETS = {
+  summary: 'financial-summary',
+  'income-statement': 'income-statement',
+  'trial-balance': 'trial-balance'
+};
 
 function createMessageId() {
   return globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`;
 }
 
 function getGuide(query, t) {
-  const text = query.toLowerCase();
+  const text = normalizeArabic(query);
   let target = 'reports';
   let title = t('استخدام التقارير المالية', 'Using financial reports');
   let steps = [
@@ -61,7 +68,7 @@ function getGuide(query, t) {
     t('استخدم زر الطباعة أو التحديث أعلى التقرير عند الحاجة.', 'Use the report’s print or refresh button when needed.')
   ];
 
-  if (/(?:نقاط\s*البيع|فاتورة|pos|point\s+of\s+sale|invoice)/i.test(text)) {
+  if (/(?:نقاط\s*البيع|فاتوره|pos|point\s+of\s+sale|invoice)/i.test(text)) {
     target = 'pos';
     title = t('استخدام نقطة البيع', 'Using point of sale');
     steps = [
@@ -93,7 +100,7 @@ function getGuide(query, t) {
       t('أدخل الرقم الضريبي والعنوان وبيانات المنشأة.', 'Enter the VAT number, address, and organization details.'),
       t('احفظ التغييرات لتظهر في الفواتير والتقارير.', 'Save changes to use them on invoices and reports.')
     ];
-  } else if (/(?:صنف|منتج|خدمة|مخزون|item|product|service|inventory)/i.test(text)) {
+  } else if (/(?:صنف|منتج|خدمه|مخزون|item|product|service|inventory)/i.test(text)) {
     target = 'items';
     title = t('إضافة صنف أو خدمة', 'Adding an item or service');
     steps = [
@@ -184,7 +191,14 @@ async function loadFinancialSnapshot(orgId) {
   };
 }
 
-export default function NamatAiAssistant({ org, activeBranch, onNavigate }) {
+export default function NamatAiAssistant({
+  org,
+  activeBranch,
+  activeTab,
+  activeReportTab,
+  onNavigate,
+  onPrintReport
+}) {
   const { language, t } = useLanguage();
   const dir = language === 'ar' ? 'rtl' : 'ltr';
   const [isOpen, setIsOpen] = useState(false);
@@ -227,12 +241,12 @@ export default function NamatAiAssistant({ org, activeBranch, onNavigate }) {
   };
 
   const getGuideTarget = (query) => {
-    const text = query.toLowerCase();
-    if (/(?:نقاط\s*البيع|فاتورة|pos|point\s+of\s+sale|invoice)/i.test(text)) return 'pos';
+    const text = normalizeArabic(query);
+    if (/(?:نقاط\s*البيع|فاتوره|pos|point\s+of\s+sale|invoice)/i.test(text)) return 'pos';
     if (/(?:قيد|قيود|journal|entry)/i.test(text)) return 'journal';
     if (/(?:فرع|فروع|branch)/i.test(text)) return 'branches';
     if (/(?:ضريب|zatca|vat|tax)/i.test(text)) return 'settings';
-    if (/(?:صنف|منتج|خدمة|مخزون|item|product|service|inventory)/i.test(text)) return 'items';
+    if (/(?:صنف|منتج|خدمه|مخزون|item|product|service|inventory)/i.test(text)) return 'items';
     if (/(?:مصروف|سند|تحويل|expense|voucher|transfer)/i.test(text)) return 'expenses';
     return 'reports';
   };
@@ -240,13 +254,23 @@ export default function NamatAiAssistant({ org, activeBranch, onNavigate }) {
   const prepareAction = async (intent) => {
     setActionError('');
     if (intent.type === 'add-item') {
+      const salePrice = Number(intent.salePrice);
+      const hasSalePrice = Number.isFinite(salePrice) && salePrice > 0;
       setPendingAction({
         type: 'item',
         itemName: intent.itemName,
-        salePrice: String(intent.salePrice),
+        salePrice: hasSalePrice ? String(salePrice) : '',
         itemType: intent.itemType || 'service',
         taxRate: '15'
       });
+      if (!hasSalePrice) {
+        addAssistantMessage({
+          text: t(
+            `ما سعر بيع «${intent.itemName}»؟ أرسل السعر رقماً فقط.`,
+            `What is the sale price for “${intent.itemName}”? Reply with the number only.`
+          )
+        });
+      }
       return;
     }
 
@@ -295,6 +319,37 @@ export default function NamatAiAssistant({ org, activeBranch, onNavigate }) {
       return;
     }
 
+    if (intent.type === 'report-navigation') {
+      onNavigate('reports', intent.reportTab);
+      if (intent.reportTab === 'income-statement') {
+        const snapshot = await loadFinancialSnapshot(org.id);
+        addAssistantMessage({
+          type: 'financial',
+          text: t('تم فتح قائمة الدخل. ملخص صافي الربح من القيود المرحلة:', 'Income statement opened. Net profit summary from posted entries:'),
+          data: snapshot
+        });
+      } else {
+        addAssistantMessage({
+          text: t('تم فتح ميزان المراجعة.', 'Trial balance opened.')
+        });
+      }
+      return;
+    }
+
+    if (intent.type === 'print-report') {
+      const reportTab = intent.reportTab ||
+        (activeTab === 'reports' ? activeReportTab : 'summary');
+      const printTarget = REPORT_PRINT_TARGETS[reportTab] || REPORT_PRINT_TARGETS.summary;
+      onNavigate('reports', reportTab);
+      addAssistantMessage({
+        text: t('تم فتح التقرير وبدء الطباعة.', 'The report is open and printing will start.')
+      });
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => onPrintReport(printTarget));
+      });
+      return;
+    }
+
     if (intent.type === 'clarify') {
       const prompts = {
         'item-price': t('ما سعر بيع الصنف؟ أرسل الاسم والسعر معاً، مثلاً: أضف خدمة مساج 150 ريال.', 'What is the sale price? Send the name and price, for example: Add massage service for 150 SAR.'),
@@ -333,13 +388,36 @@ export default function NamatAiAssistant({ org, activeBranch, onNavigate }) {
     });
   };
 
+  const persistItem = async (itemAction) => {
+    const salePrice = Number(itemAction.salePrice);
+    const taxRate = Number(itemAction.taxRate);
+    const itemName = itemAction.itemName.trim();
+    if (!itemName || !Number.isFinite(salePrice) || salePrice <= 0 ||
+        !Number.isFinite(taxRate) || taxRate < 0 || taxRate > 100) {
+      throw new Error(t('تحقق من الاسم والسعر ونسبة الضريبة.', 'Check the item name, price, and tax rate.'));
+    }
+
+    const { error } = await supabase.from('items').insert([{
+      org_id: org.id,
+      name_ar: itemName,
+      sale_price: salePrice,
+      tax_rate: taxRate,
+      item_type: itemAction.itemType,
+      is_active: true
+    }]);
+    if (error) throw error;
+
+    addAssistantMessage({
+      text: t(`تمت إضافة «${itemName}» إلى قائمة المنشأة.`, `“${itemName}” was added to the organization catalog.`)
+    });
+  };
+
   const processMessage = async (message) => {
     const text = message.trim();
     if (!text || busy) return;
 
     setInput('');
     setBusy(true);
-    setPendingAction(null);
     setActionError('');
     setMessages((current) => [...current, {
       id: createMessageId(),
@@ -348,6 +426,28 @@ export default function NamatAiAssistant({ org, activeBranch, onNavigate }) {
     }]);
 
     try {
+      if (pendingAction?.type === 'item' && !pendingAction.salePrice) {
+        const salePrice = parseStandaloneAmount(text);
+        if (salePrice === null || salePrice <= 0) {
+          addAssistantMessage({
+            text: t('أرسل سعر البيع كرقم فقط لإكمال إضافة الصنف.', 'Reply with the sale price as a number only to finish adding the item.')
+          });
+          return;
+        }
+
+        const pricedAction = { ...pendingAction, salePrice: String(salePrice) };
+        setPendingAction(pricedAction);
+        setSaving(true);
+        try {
+          await persistItem(pricedAction);
+          setPendingAction(null);
+        } finally {
+          setSaving(false);
+        }
+        return;
+      }
+
+      setPendingAction(null);
       let intent = parseLocalAssistantIntent(text);
       if (intent.type === 'unknown' && isGeminiAssistantEnabled) {
         intent = await parseWithGemini(text);
@@ -376,27 +476,7 @@ export default function NamatAiAssistant({ org, activeBranch, onNavigate }) {
     setActionError('');
     try {
       if (pendingAction.type === 'item') {
-        const salePrice = Number(pendingAction.salePrice);
-        const taxRate = Number(pendingAction.taxRate);
-        const itemName = pendingAction.itemName.trim();
-        if (!itemName || !Number.isFinite(salePrice) || salePrice <= 0 ||
-            !Number.isFinite(taxRate) || taxRate < 0 || taxRate > 100) {
-          throw new Error(t('تحقق من الاسم والسعر ونسبة الضريبة.', 'Check the item name, price, and tax rate.'));
-        }
-
-        const { error } = await supabase.from('items').insert([{
-          org_id: org.id,
-          name_ar: itemName,
-          sale_price: salePrice,
-          tax_rate: taxRate,
-          item_type: pendingAction.itemType,
-          is_active: true
-        }]);
-        if (error) throw error;
-
-        addAssistantMessage({
-          text: t(`تمت إضافة «${itemName}» إلى قائمة المنشأة.`, `“${itemName}” was added to the organization catalog.`)
-        });
+        await persistItem(pendingAction);
       } else {
         const amount = Number(pendingAction.amount);
         if (!Number.isFinite(amount) || amount <= 0 || !pendingAction.description.trim()) {

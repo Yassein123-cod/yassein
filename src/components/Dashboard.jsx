@@ -580,16 +580,17 @@ export default function Dashboard({ workspace, onSignOut }) {
     };
   }, []);
 
-  const navigateFromAssistant = (targetTab) => {
+  const navigateFromAssistant = (targetTab, reportTab) => {
+    const targetReportTab = targetTab === 'reports' ? (reportTab || 'summary') : null;
     const targetGroup = NAV_GROUPS.find((group) =>
       group.items.some((item) =>
         item.tab === targetTab &&
-        (targetTab !== 'reports' || item.reportTab === 'summary')
+        (targetTab !== 'reports' || item.reportTab === targetReportTab)
       )
     );
     const targetItem = targetGroup?.items.find((item) =>
       item.tab === targetTab &&
-      (targetTab !== 'reports' || item.reportTab === 'summary')
+      (targetTab !== 'reports' || item.reportTab === targetReportTab)
     );
     if (targetGroup && targetItem) navigate({ ...targetItem, group: targetGroup.id });
   };
@@ -1030,7 +1031,10 @@ export default function Dashboard({ workspace, onSignOut }) {
       <NamatAiAssistant
         org={org}
         activeBranch={activeBranch}
+        activeTab={activeTab}
+        activeReportTab={activeReportTab}
         onNavigate={navigateFromAssistant}
+        onPrintReport={printReport}
       />
     </div>
   );
