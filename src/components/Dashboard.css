@@ -1447,4 +1447,12 @@
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
+
+  svg,
+  svg rect,
+  svg circle,
+  svg path {
+    fill-opacity: 1 !important;
+    visibility: visible !important;
+  }
 }
