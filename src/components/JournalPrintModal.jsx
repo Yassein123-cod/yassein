@@ -2,24 +2,11 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Printer, X } from 'lucide-react';
 import { amountInWords } from '../lib/arabicAmountWords';
 import { useLanguage } from '../i18n/LanguageContext';
+import { formatDate as formatLocalizedDate, formatNumber } from '../utils/formatters';
 import './JournalPrintModal.css';
 
-function formatAmount(value, language) {
-  return Number(value || 0).toLocaleString(language === 'ar' ? 'ar-SA' : 'en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2
-  });
-}
-
-function formatDate(value, language) {
-  if (!value) return '—';
-  const date = new Date(`${value}T00:00:00`);
-  if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat(language === 'ar' ? 'ar-SA' : 'en-US', {
-    dateStyle: 'long',
-    calendar: 'gregory',
-    numberingSystem: 'latn'
-  }).format(date);
+function formatAmount(value) {
+  return formatNumber(value);
 }
 
 export default function JournalPrintModal({ entry, org, onClose }) {
@@ -83,7 +70,7 @@ export default function JournalPrintModal({ entry, org, onClose }) {
             <div className="journal-print-reference">
               <span>{t('رقم القيد', 'Entry number')}</span>
               <strong dir="ltr">{entry.entry_number}</strong>
-              <span>{t('التاريخ:', 'Date:')} {formatDate(entry.entry_date, language)}</span>
+              <span>{t('التاريخ:', 'Date:')} {formatLocalizedDate(entry.entry_date, language, { dateStyle: 'long' })}</span>
             </div>
           </header>
 
@@ -106,16 +93,16 @@ export default function JournalPrintModal({ entry, org, onClose }) {
                   <td dir="ltr">{line.account?.code || '—'}</td>
                   <td>{line.account?.name_ar || t('حساب غير معروف', 'Unknown account')}</td>
                   <td>{line.memo || '—'}</td>
-                  <td dir="ltr">{formatAmount(line.debit, language)}</td>
-                  <td dir="ltr">{formatAmount(line.credit, language)}</td>
+                  <td dir="ltr">{formatAmount(line.debit)}</td>
+                  <td dir="ltr">{formatAmount(line.credit)}</td>
                 </tr>
               ))}
             </tbody>
             <tfoot>
               <tr>
                 <th colSpan="3">{t('الإجمالي', 'Total')}</th>
-                <th dir="ltr">{formatAmount(totals.debit, language)}</th>
-                <th dir="ltr">{formatAmount(totals.credit, language)}</th>
+                <th dir="ltr">{formatAmount(totals.debit)}</th>
+                <th dir="ltr">{formatAmount(totals.credit)}</th>
               </tr>
             </tfoot>
           </table>

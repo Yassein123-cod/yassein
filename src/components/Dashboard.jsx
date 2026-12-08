@@ -35,6 +35,7 @@ import OrganizationSettings from './OrganizationSettings';
 import { printReport } from './printReport';
 import LanguageToggle from './LanguageToggle';
 import { useLanguage } from '../i18n/LanguageContext';
+import { formatDateTime, formatNumber } from '../utils/formatters';
 import './Dashboard.css';
 
 const ACCOUNT_TYPE_LABELS = {
@@ -368,11 +369,11 @@ export default function Dashboard({ workspace, onSignOut }) {
     !subscriptionExempt && hasTrialEndDate && !trialExpired
       ? Math.max(1, Math.ceil((trialEndsAt - clock.getTime()) / (24 * 60 * 60 * 1000)))
       : null;
-  const formattedClock = new Intl.DateTimeFormat(language === 'ar' ? 'ar-SA' : 'en-US', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-    timeZone: 'Asia/Riyadh'
-  }).format(clock);
+  const formattedClock = formatDateTime(clock, language);
+  const formattedTrialDays = formatNumber(trialDaysRemaining, {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0
+  });
 
   if (trialExpired) {
     return (
@@ -536,8 +537,8 @@ export default function Dashboard({ workspace, onSignOut }) {
                 <CalendarDays className="h-5 w-5 shrink-0" />
                 <span>
                   {t(
-                    `أنت في الفترة التجريبية المجانية — متبقي ${trialDaysRemaining} يوم`,
-                    `You are on the free trial — ${trialDaysRemaining} days remaining`
+                    `أنت في الفترة التجريبية المجانية — متبقي ${formattedTrialDays} يوم`,
+                    `You are on the free trial — ${formattedTrialDays} days remaining`
                   )}
                 </span>
               </div>
@@ -609,7 +610,10 @@ export default function Dashboard({ workspace, onSignOut }) {
                 </p>
               </div>
               <span className="text-xs font-bold bg-indigo-50 text-indigo-700 px-3 py-1.5 rounded-lg">
-                {t(`إجمالي الحسابات: ${accounts.length}`, `Total accounts: ${accounts.length}`)}
+                {t(
+                  `إجمالي الحسابات: ${formatNumber(accounts.length, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`,
+                  `Total accounts: ${formatNumber(accounts.length, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`
+                )}
               </span>
             </div>
 

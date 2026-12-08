@@ -3,8 +3,14 @@ import { Eye, Loader2, Receipt, RefreshCw } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import PosReceiptModal from './PosReceiptModal';
 import { useLanguage } from '../i18n/LanguageContext';
+import {
+  formatCurrency as formatLocalizedCurrency,
+  formatDate,
+  formatDateTime,
+  formatNumber
+} from '../utils/formatters';
 
-const formatAmount = (value) => Number(value || 0).toFixed(2);
+const formatAmount = (value) => formatNumber(value, { useGrouping: false });
 
 function readInvoiceItems(value) {
   if (Array.isArray(value)) return value;
@@ -58,13 +64,7 @@ function createTlvPayload(values, t) {
 export default function InvoiceHistory({ org }) {
   const { language, t } = useLanguage();
   const dir = language === 'ar' ? 'rtl' : 'ltr';
-  const locale = language === 'ar' ? 'ar-SA' : 'en-US';
-  const formatCurrency = (value) => new Intl.NumberFormat(locale, {
-    style: 'currency',
-    currency: 'SAR',
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2
-  }).format(Number(value || 0));
+  const formatCurrency = (value) => formatLocalizedCurrency(value, language);
   const [invoices, setInvoices] = useState([]);
   const [branchesById, setBranchesById] = useState({});
   const [selectedInvoice, setSelectedInvoice] = useState(null);
@@ -232,12 +232,8 @@ export default function InvoiceHistory({ org }) {
                   </td>
                   <td className="px-5 py-3.5 text-slate-600">
                     {invoice.created_at
-                      ? new Intl.DateTimeFormat(locale, {
-                          dateStyle: 'medium',
-                          timeStyle: 'short',
-                          timeZone: 'Asia/Riyadh'
-                        }).format(new Date(invoice.created_at))
-                      : invoice.invoice_date || '—'}
+                      ? formatDateTime(invoice.created_at, language)
+                      : formatDate(invoice.invoice_date, language)}
                   </td>
                   <td className="px-5 py-3.5 text-slate-600">
                     {branchesById[invoice.branch_id] || '—'}

@@ -16,22 +16,16 @@ import {
   listOrganizationVouchers
 } from '../services/voucherService';
 import VoucherPrintModal from './VoucherPrintModal';
+import {
+  formatCurrency as formatLocalizedCurrency,
+  formatDate as formatLocalizedDate
+} from '../utils/formatters';
 
 export default function ExpensesAndTransfers({ org, activeBranch }) {
   const { language, t } = useLanguage();
   const dir = language === 'ar' ? 'rtl' : 'ltr';
-  const locale = language === 'ar' ? 'ar-SA' : 'en-US';
-  const formatCurrency = (value) => new Intl.NumberFormat(locale, {
-    style: 'currency',
-    currency: 'SAR',
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2
-  }).format(Number(value || 0));
-  const formatDate = (value) => {
-    if (!value) return '—';
-    const date = new Date(`${value}T00:00:00`);
-    return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(date);
-  };
+  const formatCurrency = (value) => formatLocalizedCurrency(value, language);
+  const formatDate = (value) => formatLocalizedDate(value, language);
   const [mode, setMode] = useState('expense'); // 'expense' | 'transfer'
   const [expenseAccounts, setExpenseAccounts] = useState([]);
   const [liquidityAccounts, setLiquidityAccounts] = useState([]);

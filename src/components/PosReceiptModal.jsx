@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import JsBarcode from 'jsbarcode';
 import { Printer, X } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext';
+import { formatDateTime, formatNumber } from '../utils/formatters';
 import './PosReceiptModal.css';
 
 function isZatcaTlvPayload(payload) {
@@ -28,11 +29,7 @@ function isZatcaTlvPayload(payload) {
 export default function PosReceiptModal({ receipt, invoice, org, onClose }) {
   const { language, t } = useLanguage();
   const dir = language === 'ar' ? 'rtl' : 'ltr';
-  const locale = language === 'ar' ? 'ar-SA' : 'en-US';
-  const formatAmount = (value) => new Intl.NumberFormat(locale, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2
-  }).format(Number(value || 0));
+  const formatAmount = (value) => formatNumber(value);
   const paymentMethods = {
     cash: t('نقدي (كاش)', 'Cash'),
     card: t('شبكة / مدى', 'Card / Mada'),
@@ -96,11 +93,7 @@ export default function PosReceiptModal({ receipt, invoice, org, onClose }) {
   const issuedDate = receipt.issuedAt ? new Date(receipt.issuedAt) : null;
   const formattedDate =
     issuedDate && !Number.isNaN(issuedDate.getTime())
-      ? new Intl.DateTimeFormat(locale, {
-          dateStyle: 'short',
-          timeStyle: 'short',
-          timeZone: 'Asia/Riyadh'
-        }).format(issuedDate)
+      ? formatDateTime(issuedDate, language, { dateStyle: 'short' })
       : t('غير متوفر', 'Unavailable');
   const paymentMethod = paymentMethods[receipt.paymentMethod] || receipt.paymentMethod || t('غير محدد', 'Unspecified');
 
@@ -206,7 +199,7 @@ export default function PosReceiptModal({ receipt, invoice, org, onClose }) {
                 receipt.items.map((item, index) => (
                   <tr key={`${item.name}-${index}`}>
                     <td>{item.name}</td>
-                    <td>{item.qty}</td>
+                    <td>{formatNumber(item.qty, { minimumFractionDigits: 0, maximumFractionDigits: 3 })}</td>
                     <td>{formatAmount(item.price)}</td>
                     <td>{formatAmount(Number(item.price) * Number(item.qty))}</td>
                   </tr>

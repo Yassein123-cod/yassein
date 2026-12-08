@@ -11,28 +11,11 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useLanguage } from '../i18n/LanguageContext';
+import { formatDate, formatNumber } from '../utils/formatters';
 
 const ALL_ACCOUNTS = 'ALL';
 const toCents = (value) => Math.round(Number(value || 0) * 100);
 const fromCents = (value) => value / 100;
-
-function formatNumber(value, language) {
-  return Number(value || 0).toLocaleString(language === 'ar' ? 'ar-SA' : 'en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2
-  });
-}
-
-function formatDate(value, language) {
-  if (!value) return '—';
-  const date = new Date(`${value}T00:00:00`);
-  if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat(language === 'ar' ? 'ar-SA' : 'en-US', {
-    dateStyle: 'medium',
-    calendar: 'gregory',
-    numberingSystem: 'latn'
-  }).format(date);
-}
 
 export default function AccountStatement({ org, onPrintReport }) {
   const { language, t } = useLanguage();
@@ -255,7 +238,7 @@ export default function AccountStatement({ org, onPrintReport }) {
           t('الرصيد الافتتاحي للفترة', 'Opening balance'),
           '0.00',
           '0.00',
-          transactions.openingBalance.toFixed(2)
+          formatNumber(transactions.openingBalance, { useGrouping: false })
         ];
 
     const dataRows = transactions.rows.map((r) => [
@@ -264,9 +247,9 @@ export default function AccountStatement({ org, onPrintReport }) {
       r.entryNumber,
       r.branchName,
       r.memo,
-      r.debit.toFixed(2),
-      r.credit.toFixed(2),
-      r.runningBalance.toFixed(2)
+      formatNumber(r.debit, { useGrouping: false }),
+      formatNumber(r.credit, { useGrouping: false }),
+      formatNumber(r.runningBalance, { useGrouping: false })
     ]);
 
     const closingRow = [
@@ -275,11 +258,11 @@ export default function AccountStatement({ org, onPrintReport }) {
       '-',
       '-',
       transactions.isAllAccounts ? t('إجمالي الحركات وصافي الحركة', 'Total transactions and net movement') : t('الإجمالي والرصيد الختامي', 'Total and closing balance'),
-      transactions.totalDebit.toFixed(2),
-      transactions.totalCredit.toFixed(2),
+      formatNumber(transactions.totalDebit, { useGrouping: false }),
+      formatNumber(transactions.totalCredit, { useGrouping: false }),
       transactions.isAllAccounts
-        ? transactions.netMovement.toFixed(2)
-        : transactions.closingBalance.toFixed(2)
+        ? formatNumber(transactions.netMovement, { useGrouping: false })
+        : formatNumber(transactions.closingBalance, { useGrouping: false })
     ];
 
     const csvContent = [
@@ -415,7 +398,7 @@ export default function AccountStatement({ org, onPrintReport }) {
           <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm">
             <div className="text-xs font-semibold text-slate-500 mb-1">{t('الرصيد الافتتاحي للفترة', 'Opening balance')}</div>
             <div className="text-xl font-extrabold font-mono text-slate-800">
-              {formatNumber(transactions.openingBalance, language)} <span className="text-xs font-sans">{t('ر.س', 'SAR')}</span>
+              {formatNumber(transactions.openingBalance)} <span className="text-xs font-sans">{t('ر.س', 'SAR')}</span>
             </div>
           </div>
 
@@ -425,7 +408,7 @@ export default function AccountStatement({ org, onPrintReport }) {
               <ArrowDownLeft className="w-4 h-4 text-emerald-600" />
             </div>
             <div className="text-xl font-extrabold font-mono text-emerald-700">
-              {formatNumber(transactions.totalDebit, language)} <span className="text-xs font-sans">{t('ر.س', 'SAR')}</span>
+              {formatNumber(transactions.totalDebit)} <span className="text-xs font-sans">{t('ر.س', 'SAR')}</span>
             </div>
           </div>
 
@@ -435,14 +418,14 @@ export default function AccountStatement({ org, onPrintReport }) {
               <ArrowUpRight className="w-4 h-4 text-rose-600" />
             </div>
             <div className="text-xl font-extrabold font-mono text-rose-700">
-              {formatNumber(transactions.totalCredit, language)} <span className="text-xs font-sans">{t('ر.س', 'SAR')}</span>
+              {formatNumber(transactions.totalCredit)} <span className="text-xs font-sans">{t('ر.س', 'SAR')}</span>
             </div>
           </div>
 
           <div className="bg-indigo-600 rounded-2xl p-5 text-white shadow-sm">
             <div className="text-xs font-semibold text-indigo-100 mb-1">{t('الرصيد الختامي الحالي', 'Current closing balance')}</div>
             <div className="text-xl font-extrabold font-mono">
-              {formatNumber(transactions.closingBalance, language)}{' '}
+              {formatNumber(transactions.closingBalance)}{' '}
               <span className="text-xs font-sans text-indigo-200">{t('ر.س', 'SAR')}</span>
             </div>
           </div>
@@ -456,7 +439,7 @@ export default function AccountStatement({ org, onPrintReport }) {
               <ArrowDownLeft className="w-4 h-4 text-emerald-600" />
             </div>
             <div className="text-xl font-extrabold font-mono text-emerald-700">
-              {formatNumber(transactions.totalDebit, language)} <span className="text-xs font-sans">{t('ر.س', 'SAR')}</span>
+              {formatNumber(transactions.totalDebit)} <span className="text-xs font-sans">{t('ر.س', 'SAR')}</span>
             </div>
           </div>
           <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm">
@@ -465,7 +448,7 @@ export default function AccountStatement({ org, onPrintReport }) {
               <ArrowUpRight className="w-4 h-4 text-rose-600" />
             </div>
             <div className="text-xl font-extrabold font-mono text-rose-700">
-              {formatNumber(transactions.totalCredit, language)} <span className="text-xs font-sans">{t('ر.س', 'SAR')}</span>
+              {formatNumber(transactions.totalCredit)} <span className="text-xs font-sans">{t('ر.س', 'SAR')}</span>
             </div>
           </div>
           <div className="bg-indigo-600 rounded-2xl p-5 text-white shadow-sm">
@@ -473,7 +456,7 @@ export default function AccountStatement({ org, onPrintReport }) {
               {t('صافي الحركة (مدين − دائن)', 'Net movement (debit − credit)')}
             </div>
             <div className="text-xl font-extrabold font-mono">
-              {formatNumber(transactions.netMovement, language)}{' '}
+              {formatNumber(transactions.netMovement)}{' '}
               <span className="text-xs font-sans text-indigo-200">{t('ر.س', 'SAR')}</span>
             </div>
           </div>
@@ -493,7 +476,10 @@ export default function AccountStatement({ org, onPrintReport }) {
             </h3>
           </div>
           <span className="text-xs text-slate-500 font-semibold">
-            {t('عدد الحركات:', 'Transactions:')} {transactions?.rows?.length || 0}
+            {t('عدد الحركات:', 'Transactions:')} {formatNumber(transactions?.rows?.length || 0, {
+              minimumFractionDigits: 0,
+              maximumFractionDigits: 0
+            })}
           </span>
         </div>
 
@@ -545,13 +531,13 @@ export default function AccountStatement({ org, onPrintReport }) {
                     <td className="py-3 px-5 text-xs text-slate-600">{row.branchName}</td>
                     <td className="py-3 px-5 text-slate-800">{row.memo}</td>
                     <td className="py-3 px-5 font-mono text-emerald-700 font-semibold">
-                      {formatNumber(row.debit > 0 ? row.debit : 0, language)}
+                      {formatNumber(row.debit > 0 ? row.debit : 0)}
                     </td>
                     <td className="py-3 px-5 font-mono text-rose-700 font-semibold">
-                      {formatNumber(row.credit > 0 ? row.credit : 0, language)}
+                      {formatNumber(row.credit > 0 ? row.credit : 0)}
                     </td>
                     <td className="py-3 px-5 font-mono font-extrabold text-slate-900 bg-slate-50/60">
-                      {formatNumber(row.runningBalance, language)} {t('ر.س', 'SAR')}
+                      {formatNumber(row.runningBalance)} {t('ر.س', 'SAR')}
                     </td>
                   </tr>
                 ))}

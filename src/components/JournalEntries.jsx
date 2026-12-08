@@ -15,24 +15,7 @@ import ManualJournalEntryModal from './ManualJournalEntryModal';
 import JournalPrintModal from './JournalPrintModal';
 import ReportPrintHeader from './ReportPrintHeader';
 import { createManualEntryNumber } from '../services/journalService';
-
-function formatNumber(value, language) {
-  return Number(value || 0).toLocaleString(language === 'ar' ? 'ar-SA' : 'en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2
-  });
-}
-
-function formatDate(value, language) {
-  if (!value) return '—';
-  const date = new Date(`${value}T00:00:00`);
-  if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat(language === 'ar' ? 'ar-SA' : 'en-US', {
-    dateStyle: 'medium',
-    calendar: 'gregory',
-    numberingSystem: 'latn'
-  }).format(date);
-}
+import { formatDate, formatNumber } from '../utils/formatters';
 
 export default function JournalEntries({ org, onPrintReport }) {
   const { language, t } = useLanguage();
@@ -308,10 +291,10 @@ export default function JournalEntries({ org, onPrintReport }) {
                           </td>
                           <td className="py-2.5 px-5 text-xs text-slate-500">{line.memo}</td>
                           <td className="py-2.5 px-5 font-mono font-semibold text-slate-900">
-                            {formatNumber(Number(line.debit) > 0 ? Number(line.debit) : 0, language)}
+                            {formatNumber(Number(line.debit) > 0 ? Number(line.debit) : 0)}
                           </td>
                           <td className="py-2.5 px-5 font-mono font-semibold text-slate-900">
-                            {formatNumber(Number(line.credit) > 0 ? Number(line.credit) : 0, language)}
+                            {formatNumber(Number(line.credit) > 0 ? Number(line.credit) : 0)}
                           </td>
                         </tr>
                       ))}
@@ -319,8 +302,8 @@ export default function JournalEntries({ org, onPrintReport }) {
                     <tfoot className="bg-slate-50 font-bold text-xs text-slate-800 border-t border-slate-200">
                       <tr>
                         <td colSpan="3" className="py-2.5 px-5 text-left">{t('إجمالي القيد:', 'Entry total:')}</td>
-                        <td className="py-2.5 px-5 font-mono text-indigo-700">{formatNumber(totalDebit, language)}</td>
-                        <td className="py-2.5 px-5 font-mono text-indigo-700">{formatNumber(totalCredit, language)}</td>
+                        <td className="py-2.5 px-5 font-mono text-indigo-700">{formatNumber(totalDebit)}</td>
+                        <td className="py-2.5 px-5 font-mono text-indigo-700">{formatNumber(totalCredit)}</td>
                       </tr>
                     </tfoot>
                   </table>

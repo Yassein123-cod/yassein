@@ -14,23 +14,7 @@ import {
 import { supabase } from '../lib/supabase';
 import { useLanguage } from '../i18n/LanguageContext';
 import ReportPrintHeader from './ReportPrintHeader';
-
-function formatNumber(value, language) {
-  return Number(value || 0).toLocaleString(language === 'ar' ? 'ar-SA' : 'en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2
-  });
-}
-
-function formatDate(value, language) {
-  const date = new Date(`${value}T00:00:00`);
-  if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat(language === 'ar' ? 'ar-SA' : 'en-US', {
-    dateStyle: 'medium',
-    calendar: 'gregory',
-    numberingSystem: 'latn'
-  }).format(date);
-}
+import { formatDate, formatNumber } from '../utils/formatters';
 
 export default function FinancialReports({ org, onPrintReport }) {
   const { language, t } = useLanguage();
@@ -185,7 +169,7 @@ export default function FinancialReports({ org, onPrintReport }) {
                 <TrendingUp className="w-4 h-4 text-emerald-600" />
               </div>
               <div className="text-2xl font-extrabold font-mono text-slate-900">
-                {formatNumber(summary.totalRevenue, language)} <span className="text-xs font-sans text-slate-500">{t('ر.س', 'SAR')}</span>
+                {formatNumber(summary.totalRevenue)} <span className="text-xs font-sans text-slate-500">{t('ر.س', 'SAR')}</span>
               </div>
             </div>
 
@@ -195,7 +179,7 @@ export default function FinancialReports({ org, onPrintReport }) {
                 <Receipt className="w-4 h-4 text-amber-600" />
               </div>
               <div className="text-2xl font-extrabold font-mono text-amber-700">
-                {formatNumber(summary.totalVat, language)} <span className="text-xs font-sans text-slate-500">{t('ر.س', 'SAR')}</span>
+                {formatNumber(summary.totalVat)} <span className="text-xs font-sans text-slate-500">{t('ر.س', 'SAR')}</span>
               </div>
             </div>
 
@@ -205,7 +189,7 @@ export default function FinancialReports({ org, onPrintReport }) {
                 <BarChart3 className="w-4 h-4 text-rose-600" />
               </div>
               <div className="text-2xl font-extrabold font-mono text-slate-900">
-                {formatNumber(summary.totalExpenses, language)} <span className="text-xs font-sans text-slate-500">{t('ر.س', 'SAR')}</span>
+                {formatNumber(summary.totalExpenses)} <span className="text-xs font-sans text-slate-500">{t('ر.س', 'SAR')}</span>
               </div>
             </div>
 
@@ -215,7 +199,7 @@ export default function FinancialReports({ org, onPrintReport }) {
                 <Scale className="w-4 h-4 text-white" />
               </div>
               <div className="text-2xl font-extrabold font-mono">
-                {formatNumber(summary.netProfit, language)} <span className="text-xs font-sans text-indigo-200">{t('ر.س', 'SAR')}</span>
+                {formatNumber(summary.netProfit)} <span className="text-xs font-sans text-indigo-200">{t('ر.س', 'SAR')}</span>
               </div>
             </div>
           </div>
@@ -254,17 +238,17 @@ export default function FinancialReports({ org, onPrintReport }) {
                 <tbody>
                   <tr>
                     <td className="py-3 px-5">{t('إجمالي الإيرادات', 'Total revenue')}</td>
-                    <td className="py-3 px-5 font-mono">{formatNumber(summary.totalRevenue, language)}</td>
+                    <td className="py-3 px-5 font-mono">{formatNumber(summary.totalRevenue)}</td>
                   </tr>
                   <tr>
                     <td className="py-3 px-5">{t('إجمالي المصروفات', 'Total expenses')}</td>
-                    <td className="py-3 px-5 font-mono">{formatNumber(summary.totalExpenses, language)}</td>
+                    <td className="py-3 px-5 font-mono">{formatNumber(summary.totalExpenses)}</td>
                   </tr>
                 </tbody>
                 <tfoot className="bg-slate-900 text-white font-bold">
                   <tr>
                     <td className="py-3 px-5">{t('صافي الربح', 'Net profit')}</td>
-                    <td className="py-3 px-5 font-mono">{formatNumber(summary.netProfit, language)}</td>
+                    <td className="py-3 px-5 font-mono">{formatNumber(summary.netProfit)}</td>
                   </tr>
                 </tfoot>
               </table>
@@ -290,7 +274,7 @@ export default function FinancialReports({ org, onPrintReport }) {
                   </div>
                   <div className="text-left">
                     <div className="font-mono font-extrabold text-base text-slate-900">
-                      {formatNumber(acc.netBalance, language)}
+                      {formatNumber(acc.netBalance)}
                     </div>
                     <div className="text-[11px] text-slate-500">{t('ر.س', 'SAR')}</div>
                   </div>
@@ -362,10 +346,10 @@ export default function FinancialReports({ org, onPrintReport }) {
                       >
                         <td className="py-3 px-6 font-mono text-xs text-indigo-700">{row.code}</td>
                         <td className="py-3 px-6 text-slate-800">{row.name_ar}</td>
-                        <td className="py-3 px-6 font-mono">{formatNumber(row.debit, language)}</td>
-                        <td className="py-3 px-6 font-mono">{formatNumber(row.credit, language)}</td>
+                        <td className="py-3 px-6 font-mono">{formatNumber(row.debit)}</td>
+                        <td className="py-3 px-6 font-mono">{formatNumber(row.credit)}</td>
                         <td className="py-3 px-6 font-mono font-bold text-slate-900">
-                          {formatNumber(Math.abs(row.netBalance), language)}
+                          {formatNumber(Math.abs(row.netBalance))}
                         </td>
                         <td className="py-3 px-6 text-xs">
                           {row.netBalance === 0
@@ -386,13 +370,13 @@ export default function FinancialReports({ org, onPrintReport }) {
                   <tr>
                     <td colSpan="2" className="py-3.5 px-6">{t('الإجمالي العام لميزان المراجعة', 'Trial balance grand total')}</td>
                     <td className="py-3.5 px-6 font-mono text-emerald-400">
-                      {formatNumber(summary.totalDebit, language)} {t('ر.س', 'SAR')}
+                      {formatNumber(summary.totalDebit)} {t('ر.س', 'SAR')}
                     </td>
                     <td className="py-3.5 px-6 font-mono text-emerald-400">
-                      {formatNumber(summary.totalCredit, language)} {t('ر.س', 'SAR')}
+                      {formatNumber(summary.totalCredit)} {t('ر.س', 'SAR')}
                     </td>
                     <td colSpan="2" className="py-3.5 px-6 text-slate-300">
-                      {t('الفرق:', 'Difference:')} {formatNumber(summary.totalDebit - summary.totalCredit, language)}
+                      {t('الفرق:', 'Difference:')} {formatNumber(summary.totalDebit - summary.totalCredit)}
                     </td>
                   </tr>
                 </tfoot>

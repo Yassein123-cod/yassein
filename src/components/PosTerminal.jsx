@@ -17,17 +17,12 @@ import { calculatePosTotals } from '../services/posCalculations';
 import { supabase } from '../lib/supabase';
 import PosReceiptModal from './PosReceiptModal';
 import { useLanguage } from '../i18n/LanguageContext';
+import { formatCurrency as formatLocalizedCurrency, formatNumber } from '../utils/formatters';
 
 export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
   const { language, t } = useLanguage();
   const dir = language === 'ar' ? 'rtl' : 'ltr';
-  const locale = language === 'ar' ? 'ar-SA' : 'en-US';
-  const formatCurrency = (value) => new Intl.NumberFormat(locale, {
-    style: 'currency',
-    currency: 'SAR',
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2
-  }).format(Number(value || 0));
+  const formatCurrency = (value) => formatLocalizedCurrency(value, language);
   const [catalog, setCatalog] = useState([]);
   const [loadingCatalog, setLoadingCatalog] = useState(true);
   const [catalogError, setCatalogError] = useState('');
@@ -200,7 +195,10 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
                         {formatCurrency(item.sale_price)}
                       </span>
                       <span className="mt-1 block text-[10px] text-slate-500">
-                        {item.tax_rate > 0 ? t(`شامل ضريبة ${item.tax_rate}%`, `Includes ${item.tax_rate}% tax`) : t('معفى من الضريبة', 'Tax exempt')}
+                        {item.tax_rate > 0 ? t(
+                          `شامل ضريبة ${formatNumber(item.tax_rate, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}%`,
+                          `Includes ${formatNumber(item.tax_rate, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}% tax`
+                        ) : t('معفى من الضريبة', 'Tax exempt')}
                       </span>
                     </span>
                     <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-100 transition group-hover:bg-indigo-600 group-hover:text-white">
@@ -296,10 +294,13 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
                   <div className="min-w-0">
                     <div className="font-semibold text-sm text-slate-800 truncate">{item.name_ar}</div>
                     <div className="text-xs text-slate-500 font-mono">
-                      {formatCurrency(item.sale_price)} × {item.qty}
+                      {formatCurrency(item.sale_price)} × {formatNumber(item.qty, { minimumFractionDigits: 0, maximumFractionDigits: 3 })}
                     </div>
                     <div className="mt-1 text-[10px] text-slate-400">
-                      {item.tax_rate > 0 ? t(`شامل ضريبة ${item.tax_rate}%`, `Includes ${item.tax_rate}% tax`) : t('معفى من الضريبة', 'Tax exempt')}
+                      {item.tax_rate > 0 ? t(
+                        `شامل ضريبة ${formatNumber(item.tax_rate, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}%`,
+                        `Includes ${formatNumber(item.tax_rate, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}% tax`
+                      ) : t('معفى من الضريبة', 'Tax exempt')}
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -310,7 +311,9 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
                     >
                       <Minus className="w-3.5 h-3.5" />
                     </button>
-                    <span className="w-6 text-center text-xs font-bold">{item.qty}</span>
+                    <span className="w-6 text-center text-xs font-bold">
+                      {formatNumber(item.qty, { minimumFractionDigits: 0, maximumFractionDigits: 3 })}
+                    </span>
                     <button
                       type="button"
                       onClick={() => updateQty(item.id, 1)}

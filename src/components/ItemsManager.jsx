@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, Loader2, Pencil, Plus, Save, Trash2, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useLanguage } from '../i18n/LanguageContext';
+import { formatNumber } from '../utils/formatters';
 
 const EMPTY_FORM = {
   name_ar: '',
@@ -13,11 +14,7 @@ const EMPTY_FORM = {
 export default function ItemsManager({ orgId }) {
   const { language, t } = useLanguage();
   const dir = language === 'ar' ? 'rtl' : 'ltr';
-  const locale = language === 'ar' ? 'ar-SA' : 'en-US';
-  const formatPrice = (price) => new Intl.NumberFormat(locale, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2
-  }).format(Number(price || 0));
+  const formatPrice = (price) => formatNumber(price);
   const [items, setItems] = useState([]);
   const [form, setForm] = useState(EMPTY_FORM);
   const [editingItemId, setEditingItemId] = useState(null);
@@ -360,7 +357,7 @@ export default function ItemsManager({ orgId }) {
                         <td className="px-5 py-3.5 font-semibold text-slate-800">{item.name_ar}</td>
                         <td className="px-5 py-3.5 font-mono">{formatPrice(item.sale_price)} {t('ر.س', 'SAR')}</td>
                         <td className="px-5 py-3.5 text-xs">
-                          {Number(item.tax_rate ?? 15)}%
+                          {formatNumber(Number(item.tax_rate ?? 15), { minimumFractionDigits: 0, maximumFractionDigits: 2 })}%
                         </td>
                         <td className="px-5 py-3.5 text-xs">
                           {item.item_type === 'product' ? t('منتج', 'Product') : t('خدمة', 'Service')}

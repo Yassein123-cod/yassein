@@ -2,24 +2,11 @@ import React, { useEffect, useState } from 'react';
 import { Printer, X } from 'lucide-react';
 import { amountInWords } from '../lib/arabicAmountWords';
 import { useLanguage } from '../i18n/LanguageContext';
+import { formatDate as formatLocalizedDate, formatNumber } from '../utils/formatters';
 import './VoucherPrintModal.css';
 
-function formatAmount(value, language) {
-  return Number(value || 0).toLocaleString(language === 'ar' ? 'ar-SA' : 'en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2
-  });
-}
-
-function formatDate(value, language) {
-  if (!value) return '—';
-  const date = new Date(`${value}T00:00:00`);
-  if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat(language === 'ar' ? 'ar-SA' : 'en-US', {
-    dateStyle: 'long',
-    calendar: 'gregory',
-    numberingSystem: 'latn'
-  }).format(date);
+function formatAmount(value) {
+  return formatNumber(value);
 }
 
 export default function VoucherPrintModal({ voucher, org, onClose }) {
@@ -93,9 +80,9 @@ export default function VoucherPrintModal({ voucher, org, onClose }) {
             <tbody>
               <tr>
                 <th>{t('التاريخ', 'Date')}</th>
-                <td>{formatDate(voucher.entryDate, language)}</td>
+                <td>{formatLocalizedDate(voucher.entryDate, language, { dateStyle: 'long' })}</td>
                 <th>{t('المبلغ', 'Amount')}</th>
-                <td className="voucher-amount">{formatAmount(voucher.amount, language)} {t('ر.س', 'SAR')}</td>
+                <td className="voucher-amount">{formatAmount(voucher.amount)} {t('ر.س', 'SAR')}</td>
               </tr>
               <tr>
                 <th>{t('المبلغ كتابةً', 'Amount')}</th>
@@ -110,7 +97,7 @@ export default function VoucherPrintModal({ voucher, org, onClose }) {
               {!isTransfer && (
                 <tr>
                   <th>{t('الضريبة المستردة', 'Recoverable tax')}</th>
-                  <td colSpan="3">{formatAmount(voucher.vatAmount, language)} {t('ر.س', 'SAR')}</td>
+                  <td colSpan="3">{formatAmount(voucher.vatAmount)} {t('ر.س', 'SAR')}</td>
                 </tr>
               )}
               <tr>

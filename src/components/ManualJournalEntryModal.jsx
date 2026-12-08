@@ -6,6 +6,7 @@ import {
   createManualJournalEntry,
   updateManualJournalEntry
 } from '../services/journalService';
+import { formatNumber } from '../utils/formatters';
 
 const createLine = (id) => ({
   id,
@@ -20,15 +21,9 @@ function toCents(value) {
   return Number.isFinite(amount) && amount >= 0 ? Math.round(amount * 100) : 0;
 }
 
-function formatCurrency(cents, language) {
-  return (cents / 100).toLocaleString(language === 'ar' ? 'ar-SA' : 'en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2
-  });
-}
-
 export default function ManualJournalEntryModal({ org, initialEntry, onClose, onCreated }) {
   const { language, t } = useLanguage();
+  const formatCurrency = (cents) => formatNumber(cents / 100);
   const [accounts, setAccounts] = useState([]);
   const [branches, setBranches] = useState([]);
   const [entryDate, setEntryDate] = useState(initialEntry?.entryDate || '');
@@ -312,7 +307,7 @@ export default function ManualJournalEntryModal({ org, initialEntry, onClose, on
                 <p className={`text-sm font-bold ${balanced ? 'text-emerald-700' : 'text-amber-700'}`} role="status">
                   {balanced
                     ? t('القيد متوازن وجاهز للترحيل', 'Entry is balanced and ready to post')
-                    : `${t('فرق القيد:', 'Difference:')} ${formatCurrency(Math.abs(totals.debit - totals.credit), language)} ${t('ر.س', 'SAR')}`}
+                    : `${t('فرق القيد:', 'Difference:')} ${formatNumber(Math.abs(totals.debit - totals.credit) / 100)} ${t('ر.س', 'SAR')}`}
                 </p>
               </div>
             </>
