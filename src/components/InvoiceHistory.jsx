@@ -172,7 +172,7 @@ export default function InvoiceHistory({ org }) {
   };
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" dir={dir}>
+    <section className="invoice-history-screen print-report-area overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" dir={dir}>
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 p-6">
         <div>
           <div className="flex items-center gap-2">
@@ -245,6 +245,8 @@ export default function InvoiceHistory({ org }) {
                       ? t('شبكة / مدى', 'Card / Mada')
                       : invoice.payment_method === 'bnpl'
                       ? t('تابي / تمارا', 'Tabby / Tamara')
+                      : invoice.payment_method === 'customer'
+                      ? t('آجل - ذمم العملاء', 'Credit - customer receivable')
                       : invoice.payment_method || '—'}
                   </td>
                   <td className="px-5 py-3.5 font-mono text-slate-700">

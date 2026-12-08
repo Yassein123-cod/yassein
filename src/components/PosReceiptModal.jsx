@@ -33,7 +33,8 @@ export default function PosReceiptModal({ receipt, invoice, org, onClose }) {
   const paymentMethods = {
     cash: t('نقدي (كاش)', 'Cash'),
     card: t('شبكة / مدى', 'Card / Mada'),
-    bnpl: t('تابي / تمارا', 'Tabby / Tamara')
+    bnpl: t('تابي / تمارا', 'Tabby / Tamara'),
+    customer: t('آجل - ذمم العملاء', 'Credit - customer receivable')
   };
   const [qrImage, setQrImage] = useState('');
   const [qrError, setQrError] = useState('');

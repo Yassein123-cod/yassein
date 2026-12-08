@@ -9,7 +9,8 @@ export async function createPosInvoiceAndEntry({
   org,
   branch,
   items,
-  paymentMethod, // 'cash' | 'card' | 'bnpl'
+  paymentMethod, // 'cash' | 'card' | 'bnpl' | 'customer'
+  debitAccountId = null
 }) {
   const invoiceItems = items.map((item) => ({
     name: item.name_ar,
@@ -31,15 +32,22 @@ export async function createPosInvoiceAndEntry({
   }
 
   // تحديد الحساب المدين (حسب وسيلة الدفع والفرع)
-  let debitAccount = null;
-  if (paymentMethod === 'cash') {
+  let debitAccount = debitAccountId
+    ? orgAccounts.find((account) => account.id === debitAccountId && account.account_type === 'asset')
+    : null;
+  if (!debitAccount && paymentMethod === 'cash') {
     debitAccount =
       orgAccounts.find((a) => a.id === branch.cash_account_id) ||
       orgAccounts.find((a) => a.code === '110101');
-  } else if (paymentMethod === 'card') {
+  } else if (!debitAccount && paymentMethod === 'card') {
     debitAccount = orgAccounts.find((a) => a.code === '1102');
-  } else if (paymentMethod === 'bnpl') {
+  } else if (!debitAccount && paymentMethod === 'bnpl') {
     debitAccount = orgAccounts.find((a) => a.code === '1103');
+  } else if (!debitAccount && paymentMethod === 'customer') {
+    debitAccount = orgAccounts.find(
+      (account) => account.account_type === 'asset' &&
+        /(?:ذمم\s*العملاء|حسابات\s*العملاء|عملاء)/i.test(account.name_ar || '')
+    );
   }
 
   // تحديد حساب الإيرادات وحساب الضريبة (الطرف الدائن)
@@ -85,7 +93,7 @@ export async function createPosInvoiceAndEntry({
         vat_amount: vatAmount,
         total_amount: totalAmount,
         payment_method: paymentMethod,
-        payment_status: 'paid',
+        payment_status: paymentMethod === 'customer' ? 'unpaid' : 'paid',
         zatca_uuid: zatcaUuid,
         zatca_qr: zatcaQr,
         items: invoiceItems
@@ -124,7 +132,7 @@ export async function createPosInvoiceAndEntry({
       account_id: debitAccount.id,
       debit: totalAmount,
       credit: 0,
-      memo: `تحصيل فاتورة ${invoiceNumber} (${paymentMethod === 'cash' ? 'نقدي' : paymentMethod === 'card' ? 'شبكة' : 'تقسيط'})`
+      memo: `فاتورة ${invoiceNumber} (${paymentMethod === 'cash' ? 'نقدي' : paymentMethod === 'card' ? 'شبكة' : paymentMethod === 'customer' ? 'آجل - ذمم العملاء' : 'تقسيط'})`
     },
     {
       entry_id: journalEntry.id,

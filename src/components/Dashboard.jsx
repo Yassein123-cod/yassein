@@ -1035,6 +1035,8 @@ export default function Dashboard({ workspace, onSignOut }) {
         activeReportTab={activeReportTab}
         onNavigate={navigateFromAssistant}
         onPrintReport={printReport}
+        onAccountsUpdated={refreshAccounts}
+        onBranchesUpdated={refreshBranches}
       />
     </div>
   );

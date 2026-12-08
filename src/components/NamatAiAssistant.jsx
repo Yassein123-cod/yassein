@@ -15,6 +15,7 @@ import { supabase } from '../lib/supabase';
 import { useLanguage } from '../i18n/LanguageContext';
 import { formatCurrency } from '../utils/formatters';
 import { createExpenseVoucherAndEntry } from '../services/voucherService';
+import { createPosInvoiceAndEntry } from '../services/posService';
 import {
   isGeminiAssistantEnabled,
   normalizeArabic,
@@ -47,12 +48,72 @@ const QUICK_PROMPTS = [
   }
 ];
 
-const GUIDE_TARGETS = ['pos', 'items', 'expenses', 'journal', 'branches', 'settings', 'reports'];
+const GUIDE_TARGETS = ['pos', 'items', 'expenses', 'journal', 'branches', 'settings', 'reports', 'accounts', 'employees', 'payroll', 'invoices', 'statement'];
 const REPORT_PRINT_TARGETS = {
   summary: 'financial-summary',
   'income-statement': 'income-statement',
   'trial-balance': 'trial-balance'
 };
+
+function getPaymentMethodFromText(value) {
+  const text = normalizeArabic(value);
+  if (/(?:عميل|العملاء|اجل|ذمم)/i.test(text)) return 'customer';
+  if (/(?:تابي|تمارا|تقسيط|bnpl)/i.test(text)) return 'bnpl';
+  const asksBank = /(?:بنك|البنك|شبكه|مدي|فيزا|card|bank)/i.test(text);
+  const asksCash = /(?:صندوق|الصندوق|نقد|كاش|cash)/i.test(text);
+  if (asksBank !== asksCash) return asksBank ? 'card' : 'cash';
+  return null;
+}
+
+function getAccountTypeFromText(value) {
+  const text = normalizeArabic(value);
+  if (/(?:مصروف|expense)/i.test(text)) return 'expense';
+  if (/(?:ايراد|revenue)/i.test(text)) return 'revenue';
+  if (/(?:خصم|التزام|liabilit)/i.test(text)) return 'liability';
+  if (/(?:ملكيه|راس\s*المال|equity)/i.test(text)) return 'equity';
+  if (/(?:اصل|asset|صندوق|بنك|نقد)/i.test(text)) return 'asset';
+  return null;
+}
+
+function missingFieldForAction(action) {
+  if (action.type === 'sale') {
+    if (action.amount === null || action.amount === undefined || action.amount === '' ||
+        !Number.isFinite(Number(action.amount)) || Number(action.amount) <= 0) return 'amount';
+    if (!action.paymentMethod) return 'paymentMethod';
+    if (!action.branchId) return 'branchName';
+  }
+  if (action.type === 'employee') {
+    if (action.salary === null || action.salary === undefined || action.salary === '' ||
+        !Number.isFinite(Number(action.salary)) || Number(action.salary) < 0) return 'salary';
+    if (!action.branchId) return 'branchName';
+  }
+  if (action.type === 'account') {
+    if (!String(action.accountName || '').trim()) return 'accountName';
+    if (!action.accountType) return 'accountType';
+  }
+  return null;
+}
+
+async function nextAccountCode(orgId, prefix, codeLength) {
+  const { data, error } = await supabase
+    .from('accounts')
+    .select('code')
+    .eq('org_id', orgId)
+    .like('code', `${prefix}%`);
+  if (error) throw error;
+
+  const suffixLength = codeLength - prefix.length;
+  const nextNumber = (data || [])
+    .map((account) => String(account.code || ''))
+    .filter((code) => code.length === codeLength && code.startsWith(prefix))
+    .map((code) => Number(code.slice(prefix.length)))
+    .filter((number) => Number.isInteger(number) && number >= 0)
+    .reduce((highest, number) => Math.max(highest, number), 0) + 1;
+  if (nextNumber >= 10 ** suffixLength) {
+    throw new Error('لا توجد رموز حسابات متاحة ضمن هذا التصنيف.');
+  }
+  return `${prefix}${String(nextNumber).padStart(suffixLength, '0')}`;
+}
 
 function createMessageId() {
   return globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`;
@@ -91,6 +152,45 @@ function getGuide(query, t) {
       t('افتح «الفروع والصناديق المستقلة» من القائمة الجانبية.', 'Open “Branches & cash accounts” from the sidebar.'),
       t('أدخل اسم الفرع والمدينة ثم احفظ.', 'Enter the branch name and city, then save.'),
       t('ينشئ النظام حساب صندوق مستقل للفرع الجديد.', 'The system creates a separate cash account for the new branch.')
+    ];
+  } else if (/(?:موظف|موظفين|عامل|employees|worker)/i.test(text)) {
+    target = 'employees';
+    title = t('إدارة الموظفين', 'Managing employees');
+    steps = [
+      t('افتح دليل الموظفين من القائمة.', 'Open the employee directory.'),
+      t('أدخل الاسم والمسمى والفرع والراتب الأساسي.', 'Enter the name, job title, branch, and base salary.'),
+      t('راجع البيانات ثم أكد الإضافة.', 'Review the details and confirm the addition.')
+    ];
+  } else if (/(?:راتب|رواتب|مسير|payroll|salary)/i.test(text)) {
+    target = 'payroll';
+    title = t('إعداد مسير الرواتب', 'Preparing payroll');
+    steps = [
+      t('افتح مسير الرواتب الشهري من القائمة.', 'Open monthly payroll.'),
+      t('راجع عدد الموظفين والإجمالي وحساب الدفع.', 'Review employee count, total, and payment account.'),
+      t('أكد الترحيل بعد التحقق من تفاصيل المسير.', 'Confirm posting after reviewing the run details.')
+    ];
+  } else if (/(?:كشف\s*الحساب|الاستاذ|statement|ledger)/i.test(text)) {
+    target = 'statement';
+    title = t('كشف الحساب', 'Account statement');
+    steps = [
+      t('افتح كشف الحساب من القائمة.', 'Open the account statement.'),
+      t('حدد الحساب والفترة الزمنية.', 'Select an account and date range.'),
+      t('استخدم زر الطباعة لتصدير الكشف.', 'Use Print to print the statement.')
+    ];
+  } else if (/(?:شجره\s*الحسابات|دليل\s*الحسابات|حساب|account)/i.test(text)) {
+    target = 'accounts';
+    title = t('دليل الحسابات', 'Chart of accounts');
+    steps = [
+      t('افتح دليل الحسابات من القائمة.', 'Open the chart of accounts.'),
+      t('حدد اسم الحساب وتصنيفه المحاسبي.', 'Choose an account name and accounting type.'),
+      t('راجع الرمز المقترح قبل تأكيد الإضافة.', 'Review the suggested account code before confirming.')
+    ];
+  } else if (/(?:فاتور|فواتير|invoice)/i.test(text)) {
+    target = 'invoices';
+    title = t('سجل الفواتير', 'Invoice register');
+    steps = [
+      t('افتح سجل الفواتير من القائمة.', 'Open the invoice register.'),
+      t('اختر الفاتورة لمعاينتها أو طباعتها.', 'Select an invoice to review or print it.')
     ];
   } else if (/(?:ضريب|zatca|vat|tax)/i.test(text)) {
     target = 'settings';
@@ -197,7 +297,9 @@ export default function NamatAiAssistant({
   activeTab,
   activeReportTab,
   onNavigate,
-  onPrintReport
+  onPrintReport,
+  onAccountsUpdated,
+  onBranchesUpdated
 }) {
   const { language, t } = useLanguage();
   const dir = language === 'ar' ? 'rtl' : 'ltr';
@@ -245,6 +347,11 @@ export default function NamatAiAssistant({
     if (/(?:نقاط\s*البيع|فاتوره|pos|point\s+of\s+sale|invoice)/i.test(text)) return 'pos';
     if (/(?:قيد|قيود|journal|entry)/i.test(text)) return 'journal';
     if (/(?:فرع|فروع|branch)/i.test(text)) return 'branches';
+    if (/(?:موظف|موظفين|عامل|employees|worker)/i.test(text)) return 'employees';
+    if (/(?:رواتب|مسير|payroll|salary)/i.test(text)) return 'payroll';
+    if (/(?:كشف\s*الحساب|الاستاذ|statement|ledger)/i.test(text)) return 'statement';
+    if (/(?:شجره\s*الحسابات|دليل\s*الحسابات|حساب|account)/i.test(text)) return 'accounts';
+    if (/(?:فاتور|فواتير|invoice)/i.test(text)) return 'invoices';
     if (/(?:ضريب|zatca|vat|tax)/i.test(text)) return 'settings';
     if (/(?:صنف|منتج|خدمه|مخزون|item|product|service|inventory)/i.test(text)) return 'items';
     if (/(?:مصروف|سند|تحويل|expense|voucher|transfer)/i.test(text)) return 'expenses';
@@ -271,6 +378,126 @@ export default function NamatAiAssistant({
           )
         });
       }
+      return;
+    }
+
+    if (intent.type === 'add-branch') {
+      setPendingAction({
+        type: 'branch',
+        branchName: intent.branchName,
+        city: intent.city || intent.branchName
+      });
+      return;
+    }
+
+    if (intent.type === 'add-account') {
+      const action = {
+        type: 'account',
+        accountName: intent.accountName,
+        accountType: intent.accountType,
+        accountKind: intent.accountKind,
+        branchName: intent.branchName
+      };
+      action.missingField = missingFieldForAction(action);
+      setPendingAction(action);
+      if (action.missingField) {
+        addAssistantMessage({
+          text: action.missingField === 'accountType'
+            ? t('ما تصنيف الحساب؟ اكتب مثلاً: مصروف أو إيراد أو أصل أو خصم.', 'What is the account type? Reply with expense, revenue, asset, liability, or equity.')
+            : t('ما اسم الحساب؟', 'What is the account name?')
+        });
+      }
+      return;
+    }
+
+    if (intent.type === 'add-employee') {
+      const action = {
+        type: 'employee',
+        employeeName: intent.employeeName,
+        jobTitle: intent.jobTitle || 'موظف',
+        salary: intent.salary,
+        branchId: activeBranch?.id || null,
+        branchName: activeBranch?.name || ''
+      };
+      action.missingField = missingFieldForAction(action);
+      setPendingAction(action);
+      if (action.missingField) {
+        addAssistantMessage({
+          text: action.missingField === 'salary'
+            ? t(`ما الراتب الأساسي للموظف «${action.employeeName}»؟ أرسل المبلغ رقماً فقط.`, `What is the base salary for “${action.employeeName}”? Reply with the amount only.`)
+            : t('ما اسم الفرع الذي سيعمل فيه الموظف؟', 'Which branch should the employee be assigned to?')
+        });
+      }
+      return;
+    }
+
+    if (intent.type === 'add-sale') {
+      const action = {
+        type: 'sale',
+        amount: intent.amount,
+        description: intent.description,
+        paymentMethod: intent.paymentMethod,
+        branchId: activeBranch?.id || null,
+        branchName: activeBranch?.name || ''
+      };
+      action.missingField = missingFieldForAction(action);
+      setPendingAction(action);
+      if (action.missingField) {
+        const prompt = action.missingField === 'amount'
+          ? t('ما إجمالي مبلغ البيع شامل الضريبة؟ أرسل المبلغ رقماً فقط.', 'What is the sale total including VAT? Reply with the amount only.')
+          : action.missingField === 'paymentMethod'
+          ? t('حدد طريقة التحصيل: الصندوق، البنك/الشبكة، التقسيط، أو البيع الآجل على ذمم العملاء.', 'Choose cash, bank/card, installments, or customer credit.')
+          : t('ما اسم الفرع المستخدم لإصدار الفاتورة؟', 'Which branch should issue the invoice?');
+        addAssistantMessage({ text: prompt });
+      }
+      return;
+    }
+
+    if (intent.type === 'post-payroll') {
+      const [{ data: branches, error: branchesError }, { data: employees, error: employeesError },
+        { data: runs, error: runsError }, availableAccounts] = await Promise.all([
+        supabase.from('branches').select('id, name, cash_account_id').eq('org_id', org.id).order('created_at'),
+        supabase.from('employees').select('id, basic_salary, status').eq('org_id', org.id).eq('status', 'active'),
+        supabase.from('payroll_runs').select('id').eq('org_id', org.id).eq('payroll_month', `${new Date().toISOString().slice(0, 7)}-01`),
+        accounts.length ? Promise.resolve(accounts) : fetchAccounts()
+      ]);
+      if (branchesError) throw branchesError;
+      if (employeesError) throw employeesError;
+      if (runsError) throw runsError;
+
+      const payrollMonth = `${new Date().toISOString().slice(0, 7)}-01`;
+      if (runs?.length) {
+        addAssistantMessage({ text: t('يوجد مسير رواتب مرحّل لهذا الشهر بالفعل.', 'A payroll run has already been posted for this month.') });
+        return;
+      }
+      const activeEmployees = employees || [];
+      const totalAmount = activeEmployees.reduce((sum, employee) => sum + Number(employee.basic_salary || 0), 0);
+      if (!activeEmployees.length || totalAmount <= 0) {
+        addAssistantMessage({ text: t('لا يوجد موظفون نشطون برواتب مستحقة لإنشاء المسير.', 'There are no active employees with payable salaries for a payroll run.') });
+        return;
+      }
+      const branch = (branches || []).find((item) => item.id === activeBranch?.id) || branches?.[0];
+      if (!branch) {
+        addAssistantMessage({ text: t('أنشئ فرعاً أولاً قبل إعداد مسير الرواتب.', 'Create a branch before preparing payroll.') });
+        return;
+      }
+      const paymentAccount = availableAccounts.find((account) => account.id === branch.cash_account_id) ||
+        availableAccounts.find((account) => account.code === '1102') ||
+        availableAccounts.find((account) => account.code === '110101');
+      if (!paymentAccount || !availableAccounts.some((account) => account.code === '5101' && account.account_type === 'expense')) {
+        addAssistantMessage({ text: t('يلزم وجود حساب مصروف الرواتب 5101 وحساب صندوق أو بنك قبل الترحيل.', 'Payroll requires expense account 5101 and a cash or bank account.') });
+        return;
+      }
+      setPendingAction({
+        type: 'payroll',
+        branchId: branch.id,
+        branchName: branch.name,
+        payrollMonth,
+        employeeCount: activeEmployees.length,
+        totalAmount,
+        paymentAccountId: paymentAccount.id,
+        paymentAccountName: `${paymentAccount.code} - ${paymentAccount.name_ar}`
+      });
       return;
     }
 
@@ -314,8 +541,43 @@ export default function NamatAiAssistant({
   };
 
   const handleIntent = async (intent, originalMessage) => {
-    if (intent.type === 'add-item' || intent.type === 'add-expense') {
+    if ([
+      'add-item',
+      'add-expense',
+      'add-branch',
+      'add-account',
+      'add-employee',
+      'add-sale',
+      'post-payroll'
+    ].includes(intent.type)) {
       await prepareAction(intent);
+      return;
+    }
+
+    if (intent.type === 'screen-navigation') {
+      onNavigate(intent.target);
+      addAssistantMessage({
+        text: t('تم فتح الشاشة المطلوبة.', 'The requested screen is open.')
+      });
+      return;
+    }
+
+    if (intent.type === 'print-screen') {
+      onNavigate(intent.target);
+      addAssistantMessage({
+        text: t('تم فتح الشاشة وبدء الطباعة.', 'The screen is open and printing will start.')
+      });
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          if (intent.target === 'statement') {
+            onPrintReport('account-statement');
+          } else if (intent.target === 'invoices') {
+            onPrintReport('invoice-history');
+          } else {
+            onPrintReport('active-screen');
+          }
+        });
+      });
       return;
     }
 
@@ -355,7 +617,11 @@ export default function NamatAiAssistant({
         'item-price': t('ما سعر بيع الصنف؟ أرسل الاسم والسعر معاً، مثلاً: أضف خدمة مساج 150 ريال.', 'What is the sale price? Send the name and price, for example: Add massage service for 150 SAR.'),
         'item-name': t('ما اسم الصنف أو الخدمة؟ أرسل الاسم والسعر معاً.', 'What is the item or service name? Send the name and price together.'),
         'expense-amount': t('ما مبلغ المصروف؟ أرسل البيان والمبلغ، مثلاً: سجل مصروف كهرباء 500 ريال.', 'What is the expense amount? Send the description and amount, for example: Record electricity expense for 500 SAR.'),
-        'expense-description': t('ما بيان المصروف؟ أرسل البيان والمبلغ معاً.', 'What is the expense description? Send the description and amount together.')
+        'expense-description': t('ما بيان المصروف؟ أرسل البيان والمبلغ معاً.', 'What is the expense description? Send the description and amount together.'),
+        'branch-name': t('ما اسم الفرع المطلوب إنشاؤه؟', 'What is the name of the branch to create?'),
+        'employee-name': t('ما اسم الموظف أو العامل؟', 'What is the employee or worker’s name?'),
+        'account-name': t('ما اسم الحساب المطلوب؟', 'What is the account name?'),
+        'account-type': t('حدد تصنيف الحساب: أصل، خصم، حقوق ملكية، إيراد، أو مصروف.', 'Choose an account type: asset, liability, equity, revenue, or expense.')
       };
       addAssistantMessage({ text: prompts[intent.prompt] });
       return;
@@ -427,6 +693,11 @@ export default function NamatAiAssistant({
 
     try {
       if (pendingAction?.type === 'item' && !pendingAction.salePrice) {
+        if (/^(?:الغاء|الغى|cancel)$/i.test(normalizeArabic(text))) {
+          setPendingAction(null);
+          addAssistantMessage({ text: t('تم إلغاء إضافة الصنف.', 'Item creation was cancelled.') });
+          return;
+        }
         const salePrice = parseStandaloneAmount(text);
         if (salePrice === null || salePrice <= 0) {
           addAssistantMessage({
@@ -443,6 +714,91 @@ export default function NamatAiAssistant({
           setPendingAction(null);
         } finally {
           setSaving(false);
+        }
+        return;
+      }
+
+      if (pendingAction?.missingField) {
+        if (/^(?:الغاء|الغى|cancel)$/i.test(normalizeArabic(text))) {
+          setPendingAction(null);
+          addAssistantMessage({ text: t('تم إلغاء الطلب.', 'The request was cancelled.') });
+          return;
+        }
+        const action = { ...pendingAction };
+        const field = action.missingField;
+        if (field === 'amount' || field === 'salary') {
+          const amount = parseStandaloneAmount(text);
+          if (amount === null) {
+            addAssistantMessage({
+              text: t('أرسل المبلغ كرقم فقط لإكمال الطلب.', 'Reply with a number only to complete the request.')
+            });
+            return;
+          }
+          action[field] = amount;
+        } else if (field === 'paymentMethod') {
+          const paymentMethod = getPaymentMethodFromText(text);
+          if (!paymentMethod) {
+            addAssistantMessage({
+              text: t('اختر الصندوق أو البنك/الشبكة أو التقسيط أو البيع الآجل للعميل.', 'Choose cash, bank/card, installments, or customer credit.')
+            });
+            return;
+          }
+          action.paymentMethod = paymentMethod;
+        } else if (field === 'branchName') {
+          const branchName = normalizeArabic(text).replace(/^(?:فرع|branch)\s*/i, '').trim();
+          if (!branchName) {
+            addAssistantMessage({ text: t('اكتب اسم الفرع.', 'Enter a branch name.') });
+            return;
+          }
+          const { data: branches, error: branchesError } = await supabase
+            .from('branches')
+            .select('id, name')
+            .eq('org_id', org.id);
+          if (branchesError) throw branchesError;
+          const matches = (branches || []).filter(
+            (branch) => normalizeArabic(branch.name) === branchName
+          );
+          if (matches.length !== 1) {
+            addAssistantMessage({
+              text: matches.length
+                ? t('يوجد أكثر من فرع بهذا الاسم؛ اكتب اسماً أوضح.', 'More than one branch matches. Enter a more specific name.')
+                : t(`لم أجد فرعاً باسم «${branchName}». أرسل اسماً موجوداً في قائمة الفروع.`, `No branch named “${branchName}” was found. Use a name from the branch list.`)
+            });
+            return;
+          }
+          action.branchId = matches[0].id;
+          action.branchName = matches[0].name;
+        } else if (field === 'accountType') {
+          action.accountType = getAccountTypeFromText(text);
+          if (!action.accountType) {
+            addAssistantMessage({
+              text: t('اكتب تصنيفاً واضحاً: أصل أو خصم أو حقوق ملكية أو إيراد أو مصروف.', 'Enter a valid type: asset, liability, equity, revenue, or expense.')
+            });
+            return;
+          }
+        } else if (field === 'accountName') {
+          action.accountName = text.trim();
+        }
+
+        action.missingField = missingFieldForAction(action);
+        setPendingAction(action);
+        if (action.missingField) {
+          const prompt = action.missingField === 'amount'
+            ? t('ما إجمالي مبلغ البيع شامل الضريبة؟ أرسل المبلغ رقماً فقط.', 'What is the sale total including VAT? Reply with the amount only.')
+            : action.missingField === 'paymentMethod'
+            ? t('حدد طريقة التحصيل: الصندوق، البنك/الشبكة، أو التقسيط.', 'Choose cash, bank/card, or installments.')
+            : action.missingField === 'salary'
+            ? t(`ما الراتب الأساسي للموظف «${action.employeeName}»؟ أرسل المبلغ رقماً فقط.`, `What is the base salary for “${action.employeeName}”? Reply with the amount only.`)
+            : action.missingField === 'branchName'
+            ? t('ما اسم الفرع المطلوب؟', 'What is the branch name?')
+            : action.missingField === 'accountType'
+            ? t('حدد تصنيف الحساب: أصل أو خصم أو حقوق ملكية أو إيراد أو مصروف.', 'Choose an account type: asset, liability, equity, revenue, or expense.')
+            : t('ما اسم الحساب المطلوب؟', 'What is the account name?');
+          addAssistantMessage({ text: prompt });
+        } else {
+          addAssistantMessage({
+            text: t('اكتملت البيانات. راجع التفاصيل أدناه ثم أكد التنفيذ.', 'The details are complete. Review them below and confirm to proceed.')
+          });
         }
         return;
       }
@@ -477,7 +833,7 @@ export default function NamatAiAssistant({
     try {
       if (pendingAction.type === 'item') {
         await persistItem(pendingAction);
-      } else {
+      } else if (pendingAction.type === 'expense') {
         const amount = Number(pendingAction.amount);
         if (!Number.isFinite(amount) || amount <= 0 || !pendingAction.description.trim()) {
           throw new Error(t('تحقق من مبلغ المصروف وبيانه.', 'Check the expense amount and description.'));
@@ -499,6 +855,273 @@ export default function NamatAiAssistant({
             `Expense voucher ${result.journalEntry.entry_number} was recorded and its journal entry posted.`
           )
         });
+      } else if (pendingAction.type === 'branch') {
+        const branchName = String(pendingAction.branchName || '').trim();
+        const city = String(pendingAction.city || branchName).trim();
+        if (!branchName || !city) throw new Error(t('أدخل اسم الفرع والمدينة.', 'Enter a branch name and city.'));
+        const { data: branches, error: branchesError } = await supabase
+            .from('branches')
+            .select('name')
+            .eq('org_id', org.id);
+        if (branchesError) throw branchesError;
+        if ((branches || []).some((branch) => normalizeArabic(branch.name) === normalizeArabic(branchName))) {
+            throw new Error(t('يوجد فرع بهذا الاسم بالفعل.', 'A branch with this name already exists.'));
+        }
+
+        const cashCode = await nextAccountCode(org.id, '1101', 6);
+        const { data: cashAccount, error: accountError } = await supabase
+            .from('accounts')
+            .insert([{
+              org_id: org.id,
+              code: cashCode,
+              name_ar: `صندوق نقدية - ${branchName}`,
+              account_type: 'asset',
+              is_system: true
+            }])
+            .select('id')
+            .single();
+        if (accountError) throw accountError;
+
+        const { error: branchError } = await supabase.from('branches').insert([{
+            org_id: org.id,
+            name: branchName,
+            city,
+            is_main: false,
+            cash_account_id: cashAccount.id
+        }]);
+        if (branchError) {
+            const { error: cleanupError } = await supabase
+              .from('accounts')
+              .delete()
+              .eq('org_id', org.id)
+              .eq('id', cashAccount.id);
+            if (cleanupError) {
+              throw new Error(`${branchError.message} ${t('كما تعذر تنظيف حساب الصندوق الذي أُنشئ جزئياً:', 'Cash account cleanup also failed:')} ${cleanupError.message}`);
+            }
+            throw branchError;
+        }
+        setAccounts((current) => [...current, {
+            id: cashAccount.id,
+            code: cashCode,
+            name_ar: `صندوق نقدية - ${branchName}`,
+            account_type: 'asset'
+        }]);
+        await Promise.all([onAccountsUpdated?.(), onBranchesUpdated?.()]);
+        addAssistantMessage({ text: t(`تم إنشاء الفرع «${branchName}» وربطه بحساب الصندوق ${cashCode}.`, `Branch “${branchName}” was created with cash account ${cashCode}.`) });
+        onNavigate('branches');
+      } else if (pendingAction.type === 'account') {
+        const accountName = String(pendingAction.accountName || '').trim();
+        const accountType = pendingAction.accountType;
+        if (!accountName || !['asset', 'liability', 'equity', 'revenue', 'expense'].includes(accountType)) {
+            throw new Error(t('تحقق من اسم الحساب وتصنيفه.', 'Check the account name and type.'));
+        }
+        const { data: existingAccounts, error: existingError } = await supabase
+            .from('accounts')
+            .select('id, name_ar')
+            .eq('org_id', org.id);
+        if (existingError) throw existingError;
+
+        let branch = null;
+        if (pendingAction.accountKind === 'cash' && pendingAction.branchName) {
+          const { data: branches, error: branchesError } = await supabase
+            .from('branches')
+            .select('id, name, cash_account_id')
+            .eq('org_id', org.id);
+          if (branchesError) throw branchesError;
+          branch = (branches || []).find(
+            (item) => normalizeArabic(item.name) === normalizeArabic(pendingAction.branchName)
+          );
+        }
+        if (pendingAction.accountKind === 'cash' && pendingAction.branchName && !branch) {
+            throw new Error(t(`لم يتم العثور على الفرع «${pendingAction.branchName}».`, `Branch “${pendingAction.branchName}” was not found.`));
+        }
+        if (branch?.cash_account_id) {
+            throw new Error(t('هذا الفرع مرتبط بحساب صندوق بالفعل.', 'This branch already has a linked cash account.'));
+        }
+
+        const finalName = pendingAction.accountKind === 'cash'
+            ? branch
+              ? `صندوق نقدية - ${branch.name}`
+              : `صندوق نقدية - ${accountName}`
+            : pendingAction.accountKind === 'bank'
+            ? `بنك ${accountName}`
+            : accountName;
+        if ((existingAccounts || []).some((account) => normalizeArabic(account.name_ar) === normalizeArabic(finalName))) {
+            throw new Error(t('يوجد حساب بهذا الاسم بالفعل.', 'An account with this name already exists.'));
+        }
+
+        const codePrefix = pendingAction.accountKind === 'cash'
+            ? '1101'
+            : pendingAction.accountKind === 'bank'
+            ? '1102'
+            : accountType === 'expense'
+            ? '51'
+            : accountType === 'revenue'
+            ? '41'
+            : accountType === 'liability'
+            ? '21'
+            : accountType === 'equity'
+            ? '31'
+            : '12';
+        const code = await nextAccountCode(org.id, codePrefix, codePrefix.length === 4 ? 6 : 4);
+        const { data: createdAccount, error: createError } = await supabase
+            .from('accounts')
+            .insert([{
+              org_id: org.id,
+              code,
+              name_ar: finalName,
+              account_type: accountType,
+              is_system: false
+            }])
+            .select('id')
+            .single();
+        if (createError) throw createError;
+
+        if (branch) {
+            const { data: linkedBranch, error: linkError } = await supabase
+              .from('branches')
+              .update({ cash_account_id: createdAccount.id })
+              .eq('org_id', org.id)
+              .eq('id', branch.id)
+              .is('cash_account_id', null)
+              .select('id')
+              .maybeSingle();
+            if (linkError || !linkedBranch) {
+              const { error: cleanupError } = await supabase
+                .from('accounts')
+                .delete()
+                .eq('org_id', org.id)
+                .eq('id', createdAccount.id);
+              const linkFailure = linkError || new Error(t('تعذر ربط حساب الصندوق بالفرع المحدد.', 'Unable to link the cash account to the selected branch.'));
+              if (cleanupError) {
+                throw new Error(`${linkFailure.message} ${t('كما تعذر تنظيف الحساب الذي أُنشئ جزئياً:', 'Account cleanup also failed:')} ${cleanupError.message}`);
+              }
+              throw linkFailure;
+            }
+        }
+        setAccounts((current) => [...current, {
+            id: createdAccount.id,
+            code,
+            name_ar: finalName,
+            account_type: accountType
+        }]);
+        await Promise.all([onAccountsUpdated?.(), branch ? onBranchesUpdated?.() : null]);
+        addAssistantMessage({ text: t(`تم إنشاء الحساب «${finalName}» بالرمز ${code}.`, `Account “${finalName}” was created with code ${code}.`) });
+        onNavigate('accounts');
+      } else if (pendingAction.type === 'employee') {
+        const salary = Number(pendingAction.salary);
+        if (!pendingAction.employeeName.trim() || !pendingAction.jobTitle.trim() ||
+              !pendingAction.branchId || !Number.isFinite(salary) || salary < 0 ||
+              Math.abs(salary * 100 - Math.round(salary * 100)) > 1e-7) {
+            throw new Error(t('تحقق من اسم الموظف والفرع والراتب الأساسي.', 'Check the employee name, branch, and base salary.'));
+        }
+        const { data: branch, error: branchError } = await supabase
+            .from('branches')
+            .select('id')
+            .eq('org_id', org.id)
+            .eq('id', pendingAction.branchId)
+            .maybeSingle();
+        if (branchError) throw branchError;
+        if (!branch) throw new Error(t('الفرع المحدد غير موجود في المنشأة.', 'The selected branch does not belong to this organization.'));
+
+        const { error } = await supabase.from('employees').insert([{
+            org_id: org.id,
+            branch_id: pendingAction.branchId,
+            full_name: pendingAction.employeeName.trim(),
+            job_title: pendingAction.jobTitle.trim(),
+            basic_salary: salary,
+            status: 'active'
+        }]);
+        if (error) throw error;
+        addAssistantMessage({ text: t(`تمت إضافة الموظف «${pendingAction.employeeName}» براتب أساسي ${formatCurrency(salary, language)}.`, `Employee “${pendingAction.employeeName}” was added with a base salary of ${formatCurrency(salary, language)}.`) });
+        onNavigate('employees');
+      } else if (pendingAction.type === 'sale') {
+        const amount = Number(pendingAction.amount);
+        if (!Number.isFinite(amount) || amount <= 0 || !pendingAction.description.trim()) {
+            throw new Error(t('تحقق من مبلغ البيع والبيان.', 'Check the sale amount and description.'));
+        }
+        const { data: branch, error: branchError } = await supabase
+            .from('branches')
+            .select('id, name, cash_account_id')
+            .eq('org_id', org.id)
+            .eq('id', pendingAction.branchId)
+            .maybeSingle();
+        if (branchError) throw branchError;
+        if (!branch) throw new Error(t('الفرع المحدد غير موجود في المنشأة.', 'The selected branch does not belong to this organization.'));
+
+        let debitAccountId = null;
+        if (pendingAction.paymentMethod === 'customer') {
+            const availableAccounts = accounts.length ? accounts : await fetchAccounts();
+            let receivableAccount = availableAccounts.find(
+              (account) => account.account_type === 'asset' &&
+                /(?:ذمم\s*العملاء|حسابات\s*العملاء|عملاء)/i.test(account.name_ar || '')
+            );
+            if (!receivableAccount) {
+              const code = await nextAccountCode(org.id, '12', 4);
+              const { data: createdReceivable, error: receivableError } = await supabase
+                .from('accounts')
+                .insert([{
+                  org_id: org.id,
+                  code,
+                  name_ar: 'ذمم العملاء',
+                  account_type: 'asset',
+                  is_system: false
+                }])
+                .select('id')
+                .single();
+              if (receivableError) throw receivableError;
+              receivableAccount = createdReceivable;
+              setAccounts((current) => [...current, {
+                ...createdReceivable,
+                code,
+                name_ar: 'ذمم العملاء',
+                account_type: 'asset'
+              }]);
+              await onAccountsUpdated?.();
+            }
+            debitAccountId = receivableAccount.id;
+        }
+
+        const result = await createPosInvoiceAndEntry({
+            orgId: org.id,
+            org,
+            branch,
+            items: [{
+              id: `assistant-${createMessageId()}`,
+              name_ar: pendingAction.description.trim(),
+              sale_price: amount,
+              qty: 1,
+              tax_rate: 15
+            }],
+            paymentMethod: pendingAction.paymentMethod,
+            debitAccountId
+        });
+        addAssistantMessage({
+            text: t(
+              `تم إصدار الفاتورة ${result.invoice.invoice_number} وترحيل القيد ${result.journalEntry.entry_number} إلى ${result.debitAccountName}.`,
+              `Invoice ${result.invoice.invoice_number} was issued and journal entry ${result.journalEntry.entry_number} was posted to ${result.debitAccountName}.`
+            )
+        });
+        onNavigate('invoices');
+      } else if (pendingAction.type === 'payroll') {
+        const { data, error } = await supabase.rpc('post_payroll_run', {
+            p_org_id: org.id,
+            p_branch_id: pendingAction.branchId,
+            p_payroll_month: pendingAction.payrollMonth,
+            p_payment_account_id: pendingAction.paymentAccountId
+        });
+        if (error) throw error;
+        const run = Array.isArray(data) ? data[0] : data;
+        if (!run?.payroll_run_id || !run?.entry_number) {
+            throw new Error(t('لم تُرجع قاعدة البيانات نتيجة مسير صالحة.', 'The database did not return a valid payroll result.'));
+        }
+        addAssistantMessage({
+            text: t(
+              `تم ترحيل مسير ${pendingAction.payrollMonth.slice(0, 7)} لعدد ${run.employee_count} موظفاً بإجمالي ${formatCurrency(run.total_amount, language)}، رقم القيد ${run.entry_number}.`,
+              `Payroll for ${pendingAction.payrollMonth.slice(0, 7)} was posted for ${run.employee_count} employees, totaling ${formatCurrency(run.total_amount, language)}. Entry ${run.entry_number}.`
+            )
+        });
+        onNavigate('payroll');
       }
       setPendingAction(null);
     } catch (error) {
@@ -603,7 +1226,7 @@ export default function NamatAiAssistant({
             {!messages.length && (
               <div className="namat-ai-welcome">
                 <Sparkles className="h-5 w-5" />
-                <p>{t('مرحباً! أستطيع مساعدتك في الأصناف والمصروفات والاستفسارات المالية واستخدام النظام.', 'Hello! I can help with items, expenses, financial questions, and using the system.')}</p>
+                <p>{t('مرحباً! أستطيع إدارة الأصناف والمصروفات والفروع والحسابات والموظفين والمبيعات والرواتب، وفتح التقارير وطباعتها.', 'Hello! I can help with items, expenses, branches, accounts, employees, sales, payroll, and opening or printing reports.')}</p>
                 {isGeminiAssistantEnabled && (
                   <small>{t('عند الحاجة للتحليل، يُرسل نص طلبك فقط إلى Gemini.', 'For complex parsing, only your request text is sent to Gemini.')}</small>
                 )}
@@ -616,7 +1239,7 @@ export default function NamatAiAssistant({
               </div>
             ))}
 
-            {pendingAction && (
+            {pendingAction && (!pendingAction.missingField || pendingAction.type === 'item') ? (
               <div className="namat-ai-confirmation">
                 <div className="namat-ai-confirmation-heading">
                   <Check className="h-4 w-4" />
@@ -667,7 +1290,7 @@ export default function NamatAiAssistant({
                       />
                     </label>
                   </>
-                ) : (
+                ) : pendingAction.type === 'expense' ? (
                   <>
                     <label>
                       {t('بيان المصروف', 'Expense description')}
@@ -723,7 +1346,50 @@ export default function NamatAiAssistant({
                       {t(`الفرع النشط: ${activeBranch?.name || '—'}`, `Active branch: ${activeBranch?.name || '—'}`)}
                     </p>
                   </>
-                )}
+                ) : pendingAction.type === 'branch' ? (
+                  <dl className="namat-ai-action-summary">
+                    <div><dt>{t('اسم الفرع', 'Branch')}</dt><dd>{pendingAction.branchName}</dd></div>
+                    <div><dt>{t('المدينة', 'City')}</dt><dd>{pendingAction.city}</dd></div>
+                    <div className="namat-ai-muted">{t('سيُنشأ حساب صندوق مستقل ويرتبط بالفرع.', 'A separate cash account will be created and linked to this branch.')}</div>
+                  </dl>
+                ) : pendingAction.type === 'account' ? (
+                  <dl className="namat-ai-action-summary">
+                    <div><dt>{t('اسم الحساب', 'Account')}</dt><dd>{pendingAction.accountName}</dd></div>
+                    <div><dt>{t('التصنيف', 'Type')}</dt><dd>{t(
+                      { asset: 'أصل', liability: 'خصم', equity: 'حقوق ملكية', revenue: 'إيراد', expense: 'مصروف' }[pendingAction.accountType] || 'غير محدد',
+                      { asset: 'Asset', liability: 'Liability', equity: 'Equity', revenue: 'Revenue', expense: 'Expense' }[pendingAction.accountType] || 'Unspecified'
+                    )}</dd></div>
+                    {pendingAction.branchName && <div><dt>{t('الفرع', 'Branch')}</dt><dd>{pendingAction.branchName}</dd></div>}
+                    <div className="namat-ai-muted">{t('سيُولّد رمز الحساب التالي ضمن تصنيفه تلقائياً.', 'The next account code in this category will be generated automatically.')}</div>
+                  </dl>
+                ) : pendingAction.type === 'employee' ? (
+                  <dl className="namat-ai-action-summary">
+                    <div><dt>{t('الموظف', 'Employee')}</dt><dd>{pendingAction.employeeName}</dd></div>
+                    <div><dt>{t('المسمى', 'Job title')}</dt><dd>{pendingAction.jobTitle}</dd></div>
+                    <div><dt>{t('الفرع', 'Branch')}</dt><dd>{pendingAction.branchName}</dd></div>
+                    <div><dt>{t('الراتب الأساسي', 'Base salary')}</dt><dd>{formatCurrency(pendingAction.salary, language)}</dd></div>
+                  </dl>
+                ) : pendingAction.type === 'sale' ? (
+                  <dl className="namat-ai-action-summary">
+                    <div><dt>{t('البيان', 'Description')}</dt><dd>{pendingAction.description}</dd></div>
+                    <div><dt>{t('الإجمالي شامل الضريبة', 'Total including VAT')}</dt><dd>{formatCurrency(pendingAction.amount, language)}</dd></div>
+                    <div><dt>{t('طريقة التحصيل', 'Payment method')}</dt><dd>{t(
+                      { cash: 'الصندوق', card: 'البنك / الشبكة', bnpl: 'التقسيط', customer: 'آجل - ذمم العملاء' }[pendingAction.paymentMethod] || 'غير محددة',
+                      { cash: 'Cash', card: 'Bank / card', bnpl: 'Installments', customer: 'Credit - customer receivable' }[pendingAction.paymentMethod] || 'Unspecified'
+                    )}</dd></div>
+                    <div><dt>{t('الفرع', 'Branch')}</dt><dd>{pendingAction.branchName}</dd></div>
+                    <div className="namat-ai-muted">{t('سيتم إصدار فاتورة ضريبية وترحيل قيد المبيعات بعد التأكيد.', 'A tax invoice and posted sales entry will be created after confirmation.')}</div>
+                  </dl>
+                ) : pendingAction.type === 'payroll' ? (
+                  <dl className="namat-ai-action-summary">
+                    <div><dt>{t('الشهر', 'Month')}</dt><dd>{pendingAction.payrollMonth.slice(0, 7)}</dd></div>
+                    <div><dt>{t('عدد الموظفين', 'Employees')}</dt><dd>{pendingAction.employeeCount}</dd></div>
+                    <div><dt>{t('الإجمالي', 'Total')}</dt><dd>{formatCurrency(pendingAction.totalAmount, language)}</dd></div>
+                    <div><dt>{t('الفرع', 'Branch')}</dt><dd>{pendingAction.branchName}</dd></div>
+                    <div><dt>{t('حساب الدفع', 'Payment account')}</dt><dd>{pendingAction.paymentAccountName}</dd></div>
+                    <div className="namat-ai-muted">{t('سيُرحّل قيد الرواتب مرة واحدة للشهر المحدد.', 'A payroll journal entry will be posted once for the selected month.')}</div>
+                  </dl>
+                ) : null}
 
                 {actionError && <p className="namat-ai-error" role="alert">{actionError}</p>}
                 <div className="namat-ai-confirmation-actions">
@@ -736,7 +1402,7 @@ export default function NamatAiAssistant({
                   </button>
                 </div>
               </div>
-            )}
+            ) : null}
 
             {busy && (
               <div className="namat-ai-message is-assistant namat-ai-thinking">

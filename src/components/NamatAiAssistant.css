@@ -278,6 +278,33 @@
   font-size: 12px;
 }
 
+.namat-ai-action-summary {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+.namat-ai-action-summary > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.namat-ai-action-summary dt {
+  color: #64748b;
+}
+
+.namat-ai-action-summary dd {
+  margin: 0;
+  color: #172033;
+  font-weight: 700;
+  text-align: end;
+}
+
+.namat-ai-action-summary > .namat-ai-muted {
+  display: block;
+}
+
 .namat-ai-confirmation label {
   display: grid;
   min-width: 0;

@@ -1192,7 +1192,8 @@
   body[data-print-target] .dashboard-content,
   body[data-print-target] .financial-reports-screen,
   body[data-print-target] .journal-entries-screen,
-  body[data-print-target] .account-statement-screen {
+  body[data-print-target] .account-statement-screen,
+  body[data-print-target] .invoice-history-screen {
     display: block !important;
     position: static !important;
     width: auto !important;
@@ -1229,6 +1230,7 @@
   body[data-print-target="financial-summary"] .dashboard-content > *:not(.financial-reports-screen),
   body[data-print-target="journal-entries"] .dashboard-content > *:not(.journal-entries-screen),
   body[data-print-target="account-statement"] .dashboard-content > *:not(.account-statement-screen),
+  body[data-print-target="invoice-history"] .dashboard-content > *:not(.invoice-history-screen),
   body[data-print-target="trial-balance"] .financial-reports-screen > :not(.trial-balance-report),
   body[data-print-target="income-statement"] .financial-reports-screen > :not(.income-statement-report),
   body[data-print-target="financial-summary"] .financial-reports-screen > :not(.financial-summary-report),
@@ -1241,7 +1243,8 @@
   body[data-print-target="income-statement"] .income-statement-report,
   body[data-print-target="financial-summary"] .financial-summary-report,
   body[data-print-target="journal-entries"] .journal-entries-report,
-  body[data-print-target="account-statement"] .account-statement-print-area {
+  body[data-print-target="account-statement"] .account-statement-print-area,
+  body[data-print-target="invoice-history"] .invoice-history-screen {
     display: block !important;
     position: static !important;
     width: 100% !important;
@@ -1264,6 +1267,38 @@
   body[data-print-target="account-statement"] .account-statement-print-area,
   body[data-print-target="account-statement"] .account-statement-print-area * {
     visibility: visible !important;
+  }
+
+  body[data-print-target="invoice-history"] .invoice-history-screen,
+  body[data-print-target="invoice-history"] .invoice-history-screen * {
+    visibility: visible !important;
+  }
+
+  body[data-print-target="active-screen"] .dashboard-content,
+  body[data-print-target="active-screen"] .dashboard-content * {
+    visibility: visible !important;
+  }
+
+  body[data-print-target="active-screen"] .dashboard-content > * {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  body[data-print-target="active-screen"] .dashboard-content .trial-subscription-banner,
+  body[data-print-target="active-screen"] .dashboard-content button,
+  body[data-print-target="active-screen"] .dashboard-content input,
+  body[data-print-target="active-screen"] .dashboard-content select {
+    display: none !important;
+  }
+
+  body[data-print-target="invoice-history"] .invoice-history-screen button,
+  body[data-print-target="invoice-history"] .invoice-history-screen th:last-child,
+  body[data-print-target="invoice-history"] .invoice-history-screen td:last-child {
+    display: none !important;
   }
 
   .report-print-header {
