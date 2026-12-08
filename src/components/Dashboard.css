@@ -1057,7 +1057,6 @@
 }
 
 .safe-donut-visual {
-  position: relative;
   width: 100%;
   max-width: 150px;
   aspect-ratio: 1;
@@ -1075,23 +1074,18 @@
   transition: stroke-dasharray 180ms ease;
 }
 
-.safe-donut-center {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  pointer-events: none;
-}
-
-.safe-donut-center strong {
-  color: #172033;
+.safe-donut-center-value {
+  fill: #172033;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 13px;
+  font-size: 10px;
   font-weight: 800;
 }
 
-.safe-donut-center small,
+.safe-donut-center-currency {
+  fill: #64748b;
+  font-size: 8px;
+}
+
 .safe-donut-legend li > span:last-child small {
   color: #64748b;
   font-size: 10px;
@@ -1267,7 +1261,7 @@
 
 @page {
   size: A4 portrait;
-  margin: 12mm;
+  margin: 10mm;
 }
 
 @media print {
@@ -1573,6 +1567,7 @@
       "balances balances"
       "recent liquidity" !important;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    align-items: start !important;
     gap: 10px !important;
   }
 
@@ -1595,6 +1590,15 @@
     break-inside: avoid;
     page-break-inside: avoid;
     padding: 10px !important;
+  }
+
+  body[data-print-target="financial-summary"] .safe-donut-card,
+  body[data-print-target="financial-summary"] .executive-chart-card {
+    display: block !important;
+    position: static !important;
+    float: none !important;
+    overflow: visible !important;
+    min-width: 0 !important;
   }
 
   body[data-print-target="financial-summary"] .financial-summary-report > .grid > div,
@@ -1629,10 +1633,6 @@
   body[data-print-target="financial-summary"] .executive-donut-chart {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
-  }
-
-  body[data-print-target="financial-summary"] .executive-recent-activity {
-    grid-column: 1 / -1 !important;
   }
 
   body[data-print-target="financial-summary"] .executive-activity-table {

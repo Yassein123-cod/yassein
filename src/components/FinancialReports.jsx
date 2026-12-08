@@ -69,11 +69,23 @@ function SafeDonutChart({ title, items }) {
                   transform="rotate(-90 60 60)"
                 />
               ))}
+              <text
+                x="60"
+                y="58"
+                textAnchor="middle"
+                className="safe-donut-center-value"
+              >
+                {Number(total || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </text>
+              <text
+                x="60"
+                y="73"
+                textAnchor="middle"
+                className="safe-donut-center-currency"
+              >
+                SAR
+              </text>
             </svg>
-            <div className="safe-donut-center">
-              <strong>{Number(total || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
-              <small>SAR</small>
-            </div>
           </div>
           <ul className="safe-donut-legend">
             {safeItems.map((item) => (
