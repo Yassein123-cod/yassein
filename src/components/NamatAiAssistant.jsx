@@ -547,6 +547,7 @@ export default function NamatAiAssistant({
   const handleIntent = async (intent, originalMessage) => {
     if ([
       'add-item',
+      'free-item-candidate',
       'add-expense',
       'add-branch',
       'add-account',
@@ -612,6 +613,17 @@ export default function NamatAiAssistant({
       });
       window.requestAnimationFrame(() => {
         window.requestAnimationFrame(() => onPrintReport(printTarget));
+      });
+      return;
+    }
+
+    if (intent.type === 'greeting') {
+      addAssistantMessage({
+        text: t(
+          'أهلاً بك! اكتب مباشرة ما تريد فعله، مثلاً: «ضيف خدمة» أو «حمام مغربي 150» أو «مصروف كهرباء 300» أو «كم الإيرادات؟».',
+          'Welcome! Type what you want directly, e.g., “Add service”, “Massage 150”, “Electricity expense 300”, or “Show revenue”.'
+        ),
+        quickReplies: [t('ضيف خدمة', 'Add service'), t('سجل مصروف', 'Record expense'), t('ما إجمالي الإيرادات والمصروفات؟', 'Show revenue and expenses')]
       });
       return;
     }
@@ -1183,7 +1195,35 @@ export default function NamatAiAssistant({
       );
     }
 
-    return <p>{message.text}</p>;
+    return (
+      <>
+        <p>{message.text}</p>
+        {Array.isArray(message.quickReplies) && message.quickReplies.length > 0 && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '8px' }}>
+            {message.quickReplies.map((reply) => (
+              <button
+                key={reply}
+                type="button"
+                onClick={() => processMessage(reply)}
+                disabled={busy || saving}
+                style={{
+                  padding: '4px 10px',
+                  borderRadius: '999px',
+                  border: '1px solid #16a34a',
+                  background: '#f0fdf4',
+                  color: '#15803d',
+                  fontSize: '0.8rem',
+                  fontWeight: 600,
+                  cursor: 'pointer'
+                }}
+              >
+                {reply}
+              </button>
+            ))}
+          </div>
+        )}
+      </>
+    );
   };
 
   const expenseAccounts = accounts.filter(
@@ -1244,7 +1284,7 @@ export default function NamatAiAssistant({
               </div>
             ))}
 
-            {pendingAction && (!pendingAction.missingField || pendingAction.type === 'item') ? (
+            {pendingAction && !pendingAction.missingField ? (
               <div className="namat-ai-confirmation">
                 <div className="namat-ai-confirmation-heading">
                   <Check className="h-4 w-4" />

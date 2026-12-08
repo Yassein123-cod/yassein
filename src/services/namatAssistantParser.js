@@ -39,7 +39,9 @@ function parseAmount(value) {
 }
 
 export function parseStandaloneAmount(value) {
-  const normalized = normalizeDigits(String(value ?? '').trim());
+  const normalized = normalizeDigits(String(value ?? '').trim())
+    .replace(/(?:ر\.?\s*س|ريال(?:\s*سعودي)?|sar)$/i, '')
+    .trim();
   if (!/^\d[\d,.]*$/.test(normalized)) return null;
   return parseAmount(normalized);
 }
@@ -95,16 +97,16 @@ function extractAmount(message) {
 
 function stripCommandWords(value) {
   return value
-    .replace(/^(?:(?:من فضلك|لو سمحت)\s*)?(?:(?:عايز|اريد)\s*)?(?:افتح|انشئ|انشي|انشاء|اضف|اضيف|اضافه|ضيف|سجل|اعمل|اصرف|رحل|نفذ|هات|add|create|new|record|open)\s*/i, '')
+    .replace(/^(?:(?:من فضلك|لو سمحت)\s*)?(?:(?:عايز|ابي|ابغى|ابغا|اريد)\s*)?(?:افتح|انشئ|انشي|انشاء|اضف|اضيف|اضافه|ضيف|سجل|اعمل|اصرف|رحل|نفذ|هات|add|create|new|record|open)\s*/i, '')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
 function stripActionPrefix(value) {
   return value
-    .replace(/^(?:(?:من فضلك|لو سمحت)\s*)?(?:عايز\s+(?:(?:أضف|اضف|أضيف|اضيف|ضيف|سجل)\s*)?|أضف|اضف|أضيف|اضيف|ضيف|إضافة|اضافة|أنشئ|انشئ|انشي|إنشاء|انشاء|سجل|سجّل|أريد|اريد|عايز|هات|add|create|new|record)\s*/i, '')
-    .replace(/^(?:لي\s*)?(?:صنف|منتج|خدمة|item|product|service)\s*/i, '')
-    .replace(/^(?:جديد(?:ة)?\s*)/i, '')
+    .replace(/^(?:(?:من فضلك|لو سمحت)\s*)?(?:(?:عايز|ابي|ابغى|ابغا|اريد)\s+(?:(?:أضف|اضف|أضيف|اضيف|ضيف|سجل)\s*)?|أضف|اضف|أضيف|اضيف|ضيف|إضافة|اضافة|أنشئ|انشئ|انشي|إنشاء|انشاء|سجل|سجّل|أريد|اريد|عايز|ابي|ابغى|ابغا|هات|add|create|new|record)\s*/i, '')
+    .replace(/^(?:لي\s*)?(?:صنف|منتج|خدمة|خدمه|item|product|service)\s*/i, '')
+    .replace(/^(?:جديد(?:ة|ه)?\s*)/i, '')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -113,6 +115,10 @@ export function parseLocalAssistantIntent(message) {
   const text = String(message || '').trim();
   const normalized = normalizeArabic(text);
   if (!text) return { type: 'unknown' };
+
+  if (/^(?:مرحبا|هلا|اهلا|السلام عليكم|صباح الخير|مساء الخير|hi|hello)$/i.test(normalized)) {
+    return { type: 'greeting' };
+  }
 
   const wantsPrint = /(?:^|\s)(?:اطبع|طباعه|print)(?:\s|$)/i.test(normalized);
   const incomeStatementRequested = /(?:(?:ال)?قايمه\s*الدخل|income\s*statement)/i.test(normalized);
@@ -139,7 +145,7 @@ export function parseLocalAssistantIntent(message) {
     return { type: 'post-payroll' };
   }
 
-  if (mutationVerb && /(?:مبيعات|بيع|ايراد|sales|revenue)/i.test(normalized)) {
+  if (/(?:مبيعات|بيع|ايراد|sales|revenue)/i.test(normalized) && (mutationVerb || /\d/.test(normalizeDigits(text)))) {
     const extracted = extractAmount(text);
     const asksCash = /(?:صندوق|الصندوق|نقد|كاش|cash)/i.test(normalized);
     const asksBank = /(?:بنك|البنك|شبكه|مدي|فيزا|card|bank)/i.test(normalized);
@@ -235,6 +241,43 @@ export function parseLocalAssistantIntent(message) {
       : { type: 'clarify', prompt: 'account-name' };
   }
 
+  if (/(?:^|\s)(?:صنف|منتج|خدمه|item|product|service)(?:\s|$)/i.test(normalized) &&
+      !/(?:كيف|طريقه|شرح|اشرح|فواتير|نقطه|تقرير)/i.test(normalized)) {
+    const extracted = extractTrailingAmount(text);
+    const itemType = /(?:خدمه|service)/i.test(normalized) ? 'service' : 'product';
+    const name = stripActionPrefix(
+      (extracted?.textWithoutAmount || text)
+        .replace(/(?:صنف|منتج|خدمة|خدمه|item|product|service)/ig, '')
+        .trim()
+    ).replace(/[،,;؛]+$/g, '').trim();
+
+    return {
+      type: 'add-item',
+      itemName: name || '',
+      salePrice: extracted?.amount ?? null,
+      itemType
+    };
+  }
+
+  if (/(?:مصروف|سند\s*صرف|expense|payment\s+voucher|record\s+(?:an?\s+)?expense)/i.test(normalized) &&
+      !/(?:كيف|طريقه|شرح|اشرح|اجمالي|كم|ما\s+اجمالي)/i.test(normalized)) {
+    const extracted = extractTrailingAmount(text);
+    const description = stripActionPrefix(
+      (extracted?.textWithoutAmount || text)
+        .replace(/(?:مصروف|سند\s*صرف|expense|payment\s+voucher|record)\s*/ig, '')
+        .replace(/^(?:an?\s+|for\s+|of\s+)/i, '')
+        .replace(/^(?:for|of)\s+/i, '')
+        .replace(/\s+for$/i, '')
+        .trim()
+    ).replace(/[،,;؛]+$/g, '').trim();
+
+    return {
+      type: 'add-expense',
+      amount: extracted?.amount ?? null,
+      description: description || ''
+    };
+  }
+
   const screenMatch = normalized.match(/(?:كشف\s*(?:ال\s*)?حساب|الاستاذ\s*العام|فواتير|فاتوره|نقطه\s*البيع|نقاط\s*البيع|الموظفين|دليل\s*الموظفين|مسير\s*الرواتب|الرواتب|الفروع|فرع|الصناديق|دليل\s*الحسابات|شجره\s*الحسابات|الحسابات|القيود\s*اليوميه|القيود|items|invoices|employees|payroll|branches|accounts|statement|ledger|pos|journal)/i);
   if (screenMatch) {
     const phrase = screenMatch[0];
@@ -262,47 +305,20 @@ export function parseLocalAssistantIntent(message) {
     return { type: 'guide', query: text };
   }
 
-  if (/(?:مصروف|سند\s*صرف|expense|payment\s+voucher|record\s+(?:an?\s+)?expense)/i.test(normalized)) {
-    const extracted = extractTrailingAmount(text);
-    if (!extracted) return { type: 'clarify', prompt: 'expense-amount' };
-
-    const description = stripActionPrefix(
-      extracted.textWithoutAmount
-        .replace(/(?:مصروف|سند\s*صرف|expense|payment\s+voucher|record)\s*/ig, '')
-        .replace(/^(?:an?\s+|for\s+|of\s+)/i, '')
-        .replace(/^(?:for|of)\s+/i, '')
-        .replace(/\s+for$/i, '')
-        .trim()
-    );
-    if (!description) return { type: 'clarify', prompt: 'expense-description' };
-
-    return {
-      type: 'add-expense',
-      amount: extracted.amount,
-      description: description.replace(/[،,;؛]+$/g, '').trim()
-    };
-  }
-
   if (/(?:ايراد|مصروفات|صافي\s*الربح|ربح|سيوله|ارصده|رصيد|كشف\s*مالي|استعلام\s*مالي|financial|revenue|expenses|profit|cash\s*balance|balances)/i.test(normalized)) {
     return { type: 'financial-query' };
   }
 
-  if (/(?:^|\s)(?:اضف|اضيف|اضافه|ضيف|سجل|انشئ|انشي|انشاء|عايز|هات|add|create|new)(?=\s|$)/i.test(normalized) &&
-      /(?:صنف|منتج|خدمه|item|product|service)/i.test(normalized)) {
-    const extracted = extractTrailingAmount(text);
-    const itemType = /(?:خدمه|service)/i.test(normalized) ? 'service' : 'product';
-    const name = stripActionPrefix(
-      (extracted?.textWithoutAmount || text)
-        .replace(/(?:صنف|منتج|خدمة|خدمه|item|product|service)/ig, '')
-        .trim()
-    );
-    if (!name) return { type: 'clarify', prompt: 'item-name' };
+  const extractedFreeText = extractTrailingAmount(text);
+  const candidateName = stripActionPrefix(extractedFreeText?.textWithoutAmount || text)
+    .replace(/[،,;؛؟?!.]+$/g, '')
+    .trim();
 
+  if (candidateName && candidateName.length >= 2 && candidateName.length <= 60 && !/[؟?]/.test(text)) {
     return {
-      type: 'add-item',
-      itemName: name.replace(/[،,;؛]+$/g, '').trim(),
-      salePrice: extracted?.amount ?? null,
-      itemType
+      type: 'free-item-candidate',
+      itemName: candidateName,
+      salePrice: extractedFreeText?.amount ?? null
     };
   }
 
@@ -358,13 +374,13 @@ export async function parseWithGemini(message) {
 
   if (result.type === 'add-item') {
     const salePrice = Number(result.salePrice);
-    if (!String(result.itemName || '').trim() || !Number.isFinite(salePrice) || salePrice <= 0) {
+    if (!String(result.itemName || '').trim()) {
       return { type: 'unknown' };
     }
     return {
       type: 'add-item',
       itemName: String(result.itemName).trim().slice(0, 120),
-      salePrice,
+      salePrice: Number.isFinite(salePrice) && salePrice > 0 ? salePrice : null,
       itemType: result.itemType === 'product' ? 'product' : 'service'
     };
   }
@@ -372,11 +388,11 @@ export async function parseWithGemini(message) {
   if (result.type === 'add-expense') {
     const amount = Number(result.amount);
     const description = String(result.description || '').trim();
-    if (!description || !Number.isFinite(amount) || amount <= 0) return { type: 'unknown' };
+    if (!description) return { type: 'unknown' };
     return {
       type: 'add-expense',
       description: description.slice(0, 180),
-      amount
+      amount: Number.isFinite(amount) && amount > 0 ? amount : null
     };
   }
 
