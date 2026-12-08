@@ -538,7 +538,7 @@ export default function NamatAiAssistant({
       type: 'expense',
       amount: String(intent.amount),
       description: intent.description,
-      expenseAccountId: expenseAccounts[0].id,
+      expenseAccountId: (expenseAccounts.find((a) => a.code !== '5101') || expenseAccounts[0]).id,
       paymentAccountId: paymentAccount.id,
       hasVat: false
     });
