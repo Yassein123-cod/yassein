@@ -33,7 +33,7 @@ const FEATURES = [
     icon: FileCheck2,
     title: 'فواتير ضريبية مبسطة',
     titleEn: 'Simple tax invoices',
-    description: 'أصدر فاتورة واضحة مع ضريبة القيمة المضافة ورمز QR للفوترة الإلكترونية.',
+    description: 'أصدر فواتير ضريبية مبسطة ومعتمدة متوافقة مع متطلبات هيئة الزكاة والضريبة والجمارك (ZATCA) مع ضريبة القيمة المضافة 15% ورمز QR.',
     descriptionEn: 'Create clear invoices with VAT and a QR code for e-invoicing.'
   },
   {
@@ -47,7 +47,7 @@ const FEATURES = [
     icon: GitBranch,
     title: 'فروع وصناديق مستقلة',
     titleEn: 'Independent branches and cash drawers',
-    description: 'تابع الفروع والصناديق المرتبطة بها واعرف أرصدة السيولة بسهولة.',
+    description: 'أدر الفروع المتعددة ومراكز التكلفة والصناديق النقدية المستقلة لكل فرع مع تقارير الأرباح والخسائر اللحظية.',
     descriptionEn: 'Track branches and their cash drawers, and check balances with ease.'
   }
 ];
@@ -169,9 +169,9 @@ export default function LandingPage({ onLogin, onSignUp }) {
                 <span className="landing-eyebrow-dot" />
                 {t('إدارة أعمالك تبدأ من هنا', 'Manage your business from here')}
               </div>
-              <h1>{t('نظام محاسبي وفواتير إلكترونية سحابي للشركات والمحلات', 'Cloud accounting and e-invoicing for businesses and shops')}</h1>
+              <h1>{t('نظام نمط السحابي (Namat ERP) — برنامج محاسبة ونقاط بيع POS وفوترة إلكترونية ZATCA في السعودية', 'Namat Cloud ERP — Cloud Accounting, POS & ZATCA E-Invoicing System in Saudi Arabia')}</h1>
               <p>
-                {t('نظّم مبيعاتك وحساباتك في مكان واحد. ادعم ضريبة القيمة المضافة ورمز QR للفوترة الإلكترونية، وأدر فروعك وصناديقك من أي مكان.', 'Organize sales and accounts in one place. Support VAT and QR-code e-invoicing, and manage branches and cash drawers from anywhere.')}
+                {t('نظام ERP سحابي متكامل لإدارة الحسابات، الفوترة الإلكترونية المتوافقة مع هيئة الزكاة والضريبة والجمارك (ZATCA)، نقاط البيع السريعة POS، المخزون، القيود المحاسبية التلقائية، وإدارة الفروع والصناديق المستقلة.', 'All-in-one cloud ERP system for accounting, ZATCA-compliant e-invoicing, fast POS, inventory, automatic journal entries, and multi-branch cash management.')}
               </p>
               <div className="landing-hero-actions">
                 <button type="button" className="landing-primary-button landing-primary-large" onClick={() => goToAuth('signup')}>
