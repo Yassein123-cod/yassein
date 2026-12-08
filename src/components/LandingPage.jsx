@@ -18,6 +18,7 @@ import {
 import { useLanguage } from '../i18n/LanguageContext';
 import LanguageToggle from './LanguageToggle';
 import FaqAccordion from './FaqAccordion';
+import { AnnouncementMarquee, WhyNamat } from './MarketingSections';
 import './LandingPage.css';
 
 const FEATURES = [
@@ -107,6 +108,7 @@ export default function LandingPage({ onLogin, onSignUp }) {
   return (
     <div dir={language === 'ar' ? 'rtl' : 'ltr'} className="landing-page">
       <header className="landing-header">
+        <AnnouncementMarquee />
         <div className="landing-header-inner">
           <a className="landing-brand" href="#home" onClick={closeMobileMenu}>
             <span className="landing-brand-mark">
@@ -122,6 +124,7 @@ export default function LandingPage({ onLogin, onSignUp }) {
             <a href="#features" onClick={closeMobileMenu}>{t('المزايا', 'Features')}</a>
             <a href="#industries" onClick={closeMobileMenu}>{t('مجالات العمل', 'Industries')}</a>
             <a href="#pricing" onClick={closeMobileMenu}>{t('الباقات والأسعار', 'Plans and pricing')}</a>
+            <a href="#why-namat" onClick={closeMobileMenu}>{t('لماذا نمط؟', 'Why Namat?')}</a>
             <a href="#faq" onClick={closeMobileMenu}>{t('الأسئلة الشائعة', 'FAQ')}</a>
             <div className="landing-mobile-actions">
               <button type="button" className="landing-login-link" onClick={() => goToAuth('login')}>
@@ -312,6 +315,10 @@ export default function LandingPage({ onLogin, onSignUp }) {
               </article>
             ))}
           </div>
+        </section>
+
+        <section id="why-namat" className="landing-section landing-why-section">
+          <WhyNamat />
         </section>
 
         <section id="faq" className="landing-section landing-faq-section">

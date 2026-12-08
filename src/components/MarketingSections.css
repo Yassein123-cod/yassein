@@ -1,0 +1,273 @@
+.marketing-announcement {
+  position: relative;
+  display: flex;
+  min-height: 42px;
+  align-items: center;
+  overflow: hidden;
+  background: linear-gradient(105deg, #0b2545 0%, #123d53 55%, #12613d 100%);
+  color: #fff;
+  isolation: isolate;
+}
+
+.marketing-announcement-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+.marketing-announcement-track {
+  display: flex;
+  width: max-content;
+  flex: 0 0 auto;
+  align-items: center;
+  animation: marketing-ticker-scroll 42s linear infinite;
+  will-change: transform;
+}
+
+.marketing-announcement[dir='rtl'] .marketing-announcement-track {
+  animation-name: marketing-ticker-scroll-rtl;
+}
+
+.marketing-announcement-copy {
+  display: block;
+  flex: 0 0 auto;
+  padding-inline: 32px;
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+.marketing-announcement:hover .marketing-announcement-track,
+.marketing-announcement:focus-within .marketing-announcement-track {
+  animation-play-state: paused;
+}
+
+@keyframes marketing-ticker-scroll {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes marketing-ticker-scroll-rtl {
+  to {
+    transform: translateX(50%);
+  }
+}
+
+.why-namat-section {
+  width: min(100%, 1160px);
+  margin: 0 auto;
+  color: #172033;
+}
+
+.why-namat-heading {
+  max-width: 720px;
+  margin: 0 auto 34px;
+  text-align: center;
+}
+
+.why-namat-heading > span {
+  display: inline-block;
+  margin-bottom: 10px;
+  color: #15803d;
+  font-size: 11px;
+  font-weight: 850;
+  letter-spacing: 0.08em;
+}
+
+.why-namat-heading h2 {
+  margin: 0;
+  color: #0b2545;
+  font-size: clamp(1.55rem, 3vw, 2.2rem);
+  font-weight: 900;
+  letter-spacing: -0.035em;
+  line-height: 1.45;
+}
+
+.why-namat-heading p {
+  margin: 10px 0 0;
+  color: #64748b;
+  font-size: 0.92rem;
+  line-height: 1.8;
+}
+
+.why-namat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 15px;
+}
+
+.why-namat-card {
+  min-height: 200px;
+  border: 1px solid #e4eaf0;
+  border-radius: 18px;
+  background: linear-gradient(150deg, #fff 60%, #f9fbfc);
+  padding: 21px;
+  box-shadow: 0 5px 16px rgb(11 37 69 / 4%);
+  transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.why-namat-card:hover {
+  transform: translateY(-3px);
+  border-color: #bfdbc8;
+  box-shadow: 0 13px 28px rgb(11 37 69 / 8%);
+}
+
+.why-namat-icon {
+  display: inline-flex;
+  width: 45px;
+  height: 45px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 14px;
+}
+
+.why-namat-icon-1,
+.why-namat-icon-3,
+.why-namat-icon-6 {
+  background: #eaf6ed;
+  color: #15803d;
+}
+
+.why-namat-icon-2,
+.why-namat-icon-5 {
+  background: #fbf5e5;
+  color: #9a7413;
+}
+
+.why-namat-icon-4 {
+  background: #edf2f8;
+  color: #0b2545;
+}
+
+.why-namat-card h3 {
+  margin: 16px 0 7px;
+  color: #0b2545;
+  font-size: 0.98rem;
+  font-weight: 850;
+  line-height: 1.6;
+}
+
+.why-namat-card p {
+  margin: 0;
+  color: #64748b;
+  font-size: 0.83rem;
+  line-height: 1.85;
+}
+
+.auth-announcement {
+  width: calc(100% + 3rem);
+  margin-inline: -1.5rem;
+}
+
+.auth-marketing-panel {
+  width: 100%;
+  max-width: 48rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 1.5rem;
+  background: #fff;
+  padding: 1.5rem;
+  box-shadow: 0 25px 55px rgb(2 6 23 / 25%);
+}
+
+.auth-language-row {
+  display: flex;
+  width: 100%;
+  max-width: 48rem;
+  justify-content: flex-end;
+}
+
+.landing-section.landing-why-section {
+  width: 100%;
+  max-width: none;
+  background: #f7f9fb;
+  padding: 88px max(24px, calc((100% - 1160px) / 2));
+}
+
+.landing-section.landing-faq-section {
+  background: #fff;
+}
+
+@media (max-width: 960px) {
+  .why-namat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .marketing-announcement {
+    min-height: 40px;
+  }
+
+  .marketing-announcement-copy {
+    padding-inline: 20px;
+    font-size: 11px;
+  }
+
+  .why-namat-grid {
+    gap: 10px;
+  }
+
+  .why-namat-card {
+    min-height: 190px;
+    border-radius: 15px;
+    padding: 16px;
+  }
+
+  .why-namat-card h3 {
+    font-size: 0.9rem;
+  }
+
+  .why-namat-card p {
+    font-size: 0.77rem;
+  }
+
+  .auth-marketing-panel {
+    padding: 1.2rem;
+  }
+
+  .landing-section.landing-why-section {
+    padding: 68px 17px;
+  }
+}
+
+@media (max-width: 480px) {
+  .why-namat-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .why-namat-card {
+    min-height: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marketing-announcement-track {
+    width: 100%;
+    animation: none;
+    transform: none;
+    will-change: auto;
+  }
+
+  .marketing-announcement-copy {
+    width: 100%;
+    padding: 8px 14px;
+    text-align: center;
+    white-space: normal;
+  }
+
+  .marketing-announcement-copy + .marketing-announcement-copy {
+    display: none;
+  }
+
+  .why-namat-card {
+    transition: none;
+  }
+}

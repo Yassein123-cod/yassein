@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import { useLanguage } from '../i18n/LanguageContext';
 import LanguageToggle from './LanguageToggle';
 import FaqAccordion from './FaqAccordion';
+import { AnnouncementMarquee, WhyNamat } from './MarketingSections';
 
 export default function AuthScreen({
   initialMode = 'login',
@@ -85,8 +86,9 @@ export default function AuthScreen({
   }[errorMsg] || errorMsg;
 
   return (
-    <div dir={language === 'ar' ? 'rtl' : 'ltr'} className="relative min-h-screen bg-slate-950 flex flex-col items-center justify-start gap-8 p-6 pt-20 font-sans">
-      <div className="absolute top-5" style={{ insetInlineEnd: '1.25rem' }}>
+    <div dir={language === 'ar' ? 'rtl' : 'ltr'} className="relative min-h-screen bg-slate-950 flex flex-col items-center justify-start gap-7 p-6 pt-0 font-sans">
+      <AnnouncementMarquee className="auth-announcement" />
+      <div className="auth-language-row">
         <LanguageToggle className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 shadow-sm" />
       </div>
       <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden border border-slate-200">
@@ -239,7 +241,10 @@ export default function AuthScreen({
           )}
         </div>
       </div>
-      <div className="w-full max-w-3xl rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl sm:p-8">
+      <div className="auth-marketing-panel">
+        <WhyNamat />
+      </div>
+      <div className="auth-marketing-panel mb-8">
         <FaqAccordion />
       </div>
     </div>
