@@ -374,6 +374,39 @@ export default function FinancialReports({
     loadReports();
   }, [loadReports]);
 
+  useEffect(() => {
+    const printTargets = {
+      summary: 'financial-summary',
+      'income-statement': 'income-statement',
+      'trial-balance': 'trial-balance'
+    };
+    const printTarget = printTargets[activeReport];
+    let setPrintTarget = false;
+
+    const handleBeforePrint = () => {
+      if (!document.body.dataset.printTarget && printTarget) {
+        document.body.dataset.printTarget = printTarget;
+        setPrintTarget = true;
+      }
+    };
+
+    const handleAfterPrint = () => {
+      if (setPrintTarget && document.body.dataset.printTarget === printTarget) {
+        delete document.body.dataset.printTarget;
+        setPrintTarget = false;
+      }
+    };
+
+    window.addEventListener('beforeprint', handleBeforePrint);
+    window.addEventListener('afterprint', handleAfterPrint);
+
+    return () => {
+      window.removeEventListener('beforeprint', handleBeforePrint);
+      window.removeEventListener('afterprint', handleAfterPrint);
+      handleAfterPrint();
+    };
+  }, [activeReport]);
+
   const isBalanced = Math.abs(summary.totalDebit - summary.totalCredit) < 0.01;
   const reportTabs = [
     { id: 'summary', label: 'ملخص المؤشرات والسيولة', labelEn: 'KPI & liquidity summary', icon: Wallet },
