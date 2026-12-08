@@ -3,6 +3,7 @@ import { Printer, X } from 'lucide-react';
 import { amountInWords } from '../lib/arabicAmountWords';
 import { useLanguage } from '../i18n/LanguageContext';
 import { formatDate as formatLocalizedDate, formatNumber } from '../utils/formatters';
+import { currencyLabel } from '../config/regions';
 import './JournalPrintModal.css';
 
 function formatAmount(value) {
@@ -11,6 +12,7 @@ function formatAmount(value) {
 
 export default function JournalPrintModal({ entry, org, onClose }) {
   const { language, t } = useLanguage();
+  const currency = currencyLabel(org, language);
   const [logoSrc, setLogoSrc] = useState(org.logo_url || '/logo.png');
   const totals = useMemo(
     () => entry.lines.reduce(
@@ -83,8 +85,8 @@ export default function JournalPrintModal({ entry, org, onClose }) {
                 <th>{t('رمز الحساب', 'Account code')}</th>
                 <th>{t('اسم الحساب', 'Account name')}</th>
                 <th>{t('البيان', 'Description')}</th>
-                <th>{t('مدين (ر.س)', 'Debit (SAR)')}</th>
-                <th>{t('دائن (ر.س)', 'Credit (SAR)')}</th>
+                <th>{t('مدين', 'Debit')} ({currency})</th>
+                <th>{t('دائن', 'Credit')} ({currency})</th>
               </tr>
             </thead>
             <tbody>
@@ -108,7 +110,7 @@ export default function JournalPrintModal({ entry, org, onClose }) {
           </table>
 
           <p className="journal-print-amount-words">
-            {t('إجمالي القيد كتابةً:', 'Entry total amount:')} {amountInWords(totals.debit, language)}
+            {t('إجمالي القيد كتابةً:', 'Entry total amount:')} {amountInWords(totals.debit, language, org)}
           </p>
 
           <footer className="journal-print-signatures">

@@ -22,11 +22,16 @@ export function formatCurrency(value, language = 'ar', options = {}) {
   const number = Number(value);
   if (!Number.isFinite(number)) return '—';
 
+  const { currencySymbol, currency = 'SAR', ...numberOptions } = options;
+  if (currencySymbol) {
+    const amount = formatNumber(number, numberOptions);
+    return `${amount} ${language === 'ar' ? currencySymbol : currency}`;
+  }
   return new Intl.NumberFormat(getDateLocale(language), {
     style: 'currency',
-    currency: 'SAR',
+    currency,
     ...DEFAULT_NUMBER_OPTIONS,
-    ...options,
+    ...numberOptions,
     numberingSystem: 'latn'
   }).format(number);
 }

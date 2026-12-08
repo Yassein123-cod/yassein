@@ -939,7 +939,7 @@ export default function Dashboard({ workspace, onSignOut }) {
             </div>
           )}
 
-          {activeTab === 'reports' && !hasValidVat && !taxBannerDismissed && (
+          {activeTab === 'reports' && (org.country_code ?? 'SA') === 'SA' && !hasValidVat && !taxBannerDismissed && (
             <div role="alert" className="dashboard-vat-alert">
               <div>
                 <strong>{t('الرقم الضريبي غير مكتمل', 'Tax number is incomplete')}</strong>
@@ -984,7 +984,7 @@ export default function Dashboard({ workspace, onSignOut }) {
         )}
 
         {activeTab === 'invoices' && <InvoiceHistory org={org} />}
-        {activeTab === 'items' && <ItemsManager orgId={org.id} />}
+        {activeTab === 'items' && <ItemsManager org={org} />}
         {(activeTab === 'customers' || activeTab === 'suppliers') && (
           <BusinessPartnersManager
             key={activeTab}

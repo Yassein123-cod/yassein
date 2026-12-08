@@ -4,6 +4,8 @@ import { createWorkspaceTenant } from '../services/onboardingService';
 import { supabase } from '../lib/supabase';
 import { useLanguage } from '../i18n/LanguageContext';
 import LanguageToggle from './LanguageToggle';
+import RegionFields from './RegionFields';
+import { regionDefaults, validRegion } from '../config/regions';
 
 export default function OnboardingWizard({ authUser, onComplete }) {
   const { language, t } = useLanguage();
@@ -11,12 +13,17 @@ export default function OnboardingWizard({ authUser, onComplete }) {
   const [orgName, setOrgName] = useState('');
   const [businessType, setBusinessType] = useState('salon_spa');
   const [ownerName, setOwnerName] = useState(authUser?.user_metadata?.full_name || '');
-  const [city, setCity] = useState(() => t('الرياض', 'Riyadh'));
+  const [city, setCity] = useState('');
+  const [region, setRegion] = useState(() => regionDefaults('SA'));
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!validRegion(region)) {
+      setErrorMsg(t('تحقق من رمز العملة واختصارها ونسبة الضريبة.', 'Check the currency code, symbol and tax rate.'));
+      return;
+    }
     setLoading(true);
     setErrorMsg('');
 
@@ -26,6 +33,7 @@ export default function OnboardingWizard({ authUser, onComplete }) {
         businessType,
         ownerName,
         city,
+        region,
         authUser
       });
       onComplete(workspace);
@@ -70,6 +78,7 @@ export default function OnboardingWizard({ authUser, onComplete }) {
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
+          <RegionFields idPrefix="onboarding" value={region} onChange={setRegion} />
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1.5">{t('اسم المنشأة / العلامة التجارية', 'Business or brand name')}</label>
             <input
@@ -118,7 +127,7 @@ export default function OnboardingWizard({ authUser, onComplete }) {
               <input
                 type="text"
                 required
-                placeholder={t('الرياض', 'Riyadh')}
+                placeholder={t('مدينة الفرع', 'Branch city')}
                 value={city}
                 onChange={(e) => setCity(e.target.value)}
                 className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"

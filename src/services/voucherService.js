@@ -33,10 +33,14 @@ export async function createExpenseVoucherAndEntry({
   paymentAccountId,
   amount,
   hasVat = true,
+  taxRate,
   description,
   entryDate
 }) {
   const rawAmount = Number(Number(amount).toFixed(2));
+  if (!Number.isFinite(Number(taxRate)) || Number(taxRate) < 0 || Number(taxRate) > 100) {
+    throw new Error('نسبة الضريبة غير صالحة');
+  }
   if (rawAmount <= 0) {
     throw new Error('يجب أن يكون مبلغ المصروف أكبر من صفر');
   }
@@ -45,7 +49,7 @@ export async function createExpenseVoucherAndEntry({
   let vatAmount = 0;
 
   if (hasVat) {
-    netExpense = Number((rawAmount / 1.15).toFixed(2));
+    netExpense = Number((rawAmount / (1 + Number(taxRate) / 100)).toFixed(2));
     vatAmount = Number((rawAmount - netExpense).toFixed(2));
   }
 
@@ -111,7 +115,7 @@ export async function createExpenseVoucherAndEntry({
       account_id: vatAccount.id,
       debit: vatAmount,
       credit: 0,
-      memo: `ضريبة مدخلات 15% - ${entryNumber}`
+      memo: `ضريبة مدخلات ${taxRate}% - ${entryNumber}`
     });
   }
 

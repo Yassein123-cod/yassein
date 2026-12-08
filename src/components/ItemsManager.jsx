@@ -3,20 +3,24 @@ import { CheckCircle2, Loader2, Pencil, Plus, Save, Trash2, X } from 'lucide-rea
 import { supabase } from '../lib/supabase';
 import { useLanguage } from '../i18n/LanguageContext';
 import { formatNumber } from '../utils/formatters';
+import { currencyLabel, organizationRegion } from '../config/regions';
 
 const EMPTY_FORM = {
   name_ar: '',
   sale_price: '',
-  tax_rate: '15',
+  tax_rate: '',
   item_type: 'service'
 };
 
-export default function ItemsManager({ orgId }) {
+export default function ItemsManager({ org }) {
   const { language, t } = useLanguage();
+  const orgId = org.id;
+  const region = organizationRegion(org);
+  const currency = currencyLabel(org, language);
   const dir = language === 'ar' ? 'rtl' : 'ltr';
   const formatPrice = (price) => formatNumber(price);
   const [items, setItems] = useState([]);
-  const [form, setForm] = useState(EMPTY_FORM);
+  const [form, setForm] = useState(() => ({ ...EMPTY_FORM, tax_rate: String(region.tax_rate) }));
   const [editingItemId, setEditingItemId] = useState(null);
   const [editForm, setEditForm] = useState(EMPTY_FORM);
   const [loading, setLoading] = useState(true);
@@ -92,7 +96,7 @@ export default function ItemsManager({ orgId }) {
       }]);
 
       if (error) throw error;
-      setForm(EMPTY_FORM);
+      setForm({ ...EMPTY_FORM, tax_rate: String(region.tax_rate) });
       setSuccessMsg(t('تمت إضافة الصنف إلى قائمة المنشأة.', 'Item added to the organization catalog.'));
       await refreshItems();
     } catch (error) {
@@ -107,7 +111,7 @@ export default function ItemsManager({ orgId }) {
     setEditForm({
       name_ar: item.name_ar || '',
       sale_price: String(item.sale_price ?? ''),
-      tax_rate: String(item.tax_rate ?? 15),
+      tax_rate: String(item.tax_rate ?? region.tax_rate),
       item_type: item.item_type || 'service'
     });
     setErrorMsg('');
@@ -216,7 +220,7 @@ export default function ItemsManager({ orgId }) {
       </div>
       <div>
         <label htmlFor={`${prefix}-price`} className="mb-1.5 block text-xs font-bold text-slate-700">
-          {t('سعر البيع شامل الضريبة بحسب النسبة (ر.س)', 'Tax-inclusive Sale Price (SAR)')}
+          {t('سعر البيع شامل الضريبة بحسب النسبة', 'Tax-inclusive Sale Price')} ({currency})
         </label>
         <input
           id={`${prefix}-price`}
@@ -355,9 +359,9 @@ export default function ItemsManager({ orgId }) {
                     ) : (
                       <>
                         <td className="px-5 py-3.5 font-semibold text-slate-800">{item.name_ar}</td>
-                        <td className="px-5 py-3.5 font-mono">{formatPrice(item.sale_price)} {t('ر.س', 'SAR')}</td>
+                        <td className="px-5 py-3.5 font-mono">{formatPrice(item.sale_price)} {currency}</td>
                         <td className="px-5 py-3.5 text-xs">
-                          {formatNumber(Number(item.tax_rate ?? 15), { minimumFractionDigits: 0, maximumFractionDigits: 2 })}%
+                          {formatNumber(Number(item.tax_rate ?? region.tax_rate), { minimumFractionDigits: 0, maximumFractionDigits: 2 })}%
                         </td>
                         <td className="px-5 py-3.5 text-xs">
                           {item.item_type === 'product' ? t('منتج', 'Product') : t('خدمة', 'Service')}

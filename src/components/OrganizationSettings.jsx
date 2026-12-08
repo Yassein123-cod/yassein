@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { Building2, CheckCircle2, Save } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useLanguage } from '../i18n/LanguageContext';
+import RegionFields from './RegionFields';
+import { organizationRegion, validRegion } from '../config/regions';
 
 const DEFAULT_ORGANIZATION_ADDRESS = 'المملكة العربية السعودية';
 
@@ -9,6 +11,7 @@ export default function OrganizationSettings({ org, onOrganizationUpdated }) {
   const { language, t } = useLanguage();
   const dir = language === 'ar' ? 'rtl' : 'ltr';
   const [name, setName] = useState(org.name || '');
+  const [region, setRegion] = useState(() => organizationRegion(org));
   const [vatNumber, setVatNumber] = useState(org.vat_number || '');
   const [commercialRegistration, setCommercialRegistration] = useState(
     org.commercial_registration_number || ''
@@ -26,8 +29,13 @@ export default function OrganizationSettings({ org, onOrganizationUpdated }) {
     setSaved(false);
 
     const normalizedVat = vatNumber.trim();
-    if (normalizedVat && !/^\d{15}$/.test(normalizedVat)) {
+    if (region.country_code === 'SA' && normalizedVat && !/^\d{15}$/.test(normalizedVat)) {
       setErrorMsg(t('يجب أن يتكون الرقم الضريبي من 15 رقماً بالضبط.', 'The VAT number must contain exactly 15 digits.'));
+      return;
+    }
+
+    if (!validRegion(region)) {
+      setErrorMsg(t('تحقق من رمز العملة واختصارها ونسبة الضريبة.', 'Check the currency code, symbol and tax rate.'));
       return;
     }
 
@@ -42,9 +50,14 @@ export default function OrganizationSettings({ org, onOrganizationUpdated }) {
         .from('organizations')
         .update({
           name: name.trim(),
+          country_code: region.country_code,
+          currency_code: region.currency_code.trim(),
+          currency_symbol: region.currency_symbol.trim(),
+          currency: region.currency_code.trim(),
+          tax_rate: Number(region.tax_rate),
           vat_number: normalizedVat || null,
           commercial_registration_number: commercialRegistration.trim() || null,
-          national_address: nationalAddress.trim() || DEFAULT_ORGANIZATION_ADDRESS
+          national_address: nationalAddress.trim() || (region.country_code === 'SA' ? DEFAULT_ORGANIZATION_ADDRESS : null)
         })
         .eq('id', org.id)
         .select('*')
@@ -88,6 +101,8 @@ export default function OrganizationSettings({ org, onOrganizationUpdated }) {
         )}
 
         <form onSubmit={handleSubmit} className="space-y-5">
+          <RegionFields idPrefix="settings" value={region} onChange={setRegion} />
+          <p className="text-xs text-slate-500">{t('لا تتغير نسب ضرائب الأصناف الحالية، ولا يمكن تغيير العملة بعد تسجيل حركات مالية.', 'Existing item tax rates remain unchanged, and currency cannot be changed after financial activity.')}</p>
           <div>
             <label htmlFor="organization-name" className="mb-1.5 block text-sm font-semibold text-slate-700">
               {t('الاسم التجاري للمنشأة', 'Organization Trading Name')}
@@ -105,18 +120,18 @@ export default function OrganizationSettings({ org, onOrganizationUpdated }) {
           <div className="grid gap-5 md:grid-cols-2">
             <div>
               <label htmlFor="organization-vat" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                {t('الرقم الضريبي (15 رقماً)', 'VAT Number (15 digits)')}
+                {region.country_code === 'SA' ? t('الرقم الضريبي (15 رقماً)', 'VAT Number (15 digits)') : t('الرقم الضريبي', 'Tax number')}
               </label>
               <input
                 id="organization-vat"
                 type="text"
                 inputMode="numeric"
-                maxLength={15}
-                pattern="[0-9]{15}"
+                maxLength={region.country_code === 'SA' ? 15 : 50}
+                pattern={region.country_code === 'SA' ? '[0-9]{15}' : undefined}
                 dir="ltr"
                 placeholder="310000000000003"
                 value={vatNumber}
-                onChange={(event) => setVatNumber(event.target.value.replace(/\D/g, ''))}
+                onChange={(event) => setVatNumber(region.country_code === 'SA' ? event.target.value.replace(/\D/g, '') : event.target.value)}
                 className="w-full rounded-xl border border-slate-300 px-3.5 py-3 text-left text-sm outline-none focus:border-[#15803D] focus:ring-2 focus:ring-green-100"
               />
             </div>
@@ -144,11 +159,11 @@ export default function OrganizationSettings({ org, onOrganizationUpdated }) {
               rows={3}
               value={nationalAddress}
               onChange={(event) => setNationalAddress(event.target.value)}
-              placeholder={t(DEFAULT_ORGANIZATION_ADDRESS, 'Kingdom of Saudi Arabia')}
+              placeholder={region.country_code === 'SA' ? t(DEFAULT_ORGANIZATION_ADDRESS, 'Kingdom of Saudi Arabia') : t('عنوان المنشأة', 'Organization address')}
               className="w-full resize-y rounded-xl border border-slate-300 px-3.5 py-3 text-sm outline-none focus:border-[#15803D] focus:ring-2 focus:ring-green-100"
             />
             <p className="mt-1.5 text-xs text-slate-500">
-              {t('أدخل العنوان التفصيلي للمنشأة أو الفرع؛ سيُحفظ العنوان الافتراضي إذا تُرك الحقل فارغاً.', 'Enter the full organization or branch address. The default address is saved if this field is left empty.')}
+              {t('أدخل العنوان التفصيلي للمنشأة أو الفرع.', 'Enter the full organization or branch address.')}
             </p>
           </div>
 

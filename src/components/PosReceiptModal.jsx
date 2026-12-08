@@ -4,27 +4,9 @@ import JsBarcode from 'jsbarcode';
 import { Printer, X } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext';
 import { formatDateTime, formatNumber } from '../utils/formatters';
+import { currencyLabel } from '../config/regions';
+import { isZatcaPayload } from '../utils/invoiceQr';
 import './PosReceiptModal.css';
-
-function isZatcaTlvPayload(payload) {
-  if (typeof payload !== 'string' || !payload || payload.startsWith('NamatZATCA|')) {
-    return false;
-  }
-
-  try {
-    const bytes = atob(payload);
-    let offset = 0;
-    for (let expectedTag = 1; expectedTag <= 5; expectedTag += 1) {
-      if (offset + 2 > bytes.length || bytes.charCodeAt(offset) !== expectedTag) return false;
-      const length = bytes.charCodeAt(offset + 1);
-      offset += 2 + length;
-      if (offset > bytes.length) return false;
-    }
-    return offset === bytes.length;
-  } catch {
-    return false;
-  }
-}
 
 export default function PosReceiptModal({ receipt, invoice, org, onClose }) {
   const { language, t } = useLanguage();
@@ -43,18 +25,21 @@ export default function PosReceiptModal({ receipt, invoice, org, onClose }) {
   const barcodeRef = useRef(null);
   const canRenderBarcode = /^[\x20-\x7e]+$/.test(String(invoice.invoice_number || ''));
   const barcodeError = canRenderBarcode ? '' : t('رقم الفاتورة غير صالح لإنشاء الباركود.', 'Invoice number is invalid for barcode generation.');
-  const qrPayloadValid = isZatcaTlvPayload(invoice.zatca_qr);
-  const organizationName = org.name || receipt.organizationName || t('المنشأة', 'Organization');
-  const address = org.national_address || t('المملكة العربية السعودية', 'Saudi Arabia');
+  const isSaudi = (invoice.country_code ?? org.country_code ?? 'SA') === 'SA';
+  const qrPayload = isSaudi ? invoice.zatca_qr : invoice.invoice_qr;
+  const qrPayloadValid = isSaudi ? isZatcaPayload(qrPayload) : Boolean(qrPayload);
+  const currency = currencyLabel({ ...org, currency_code: invoice.currency_code ?? org.currency_code, currency_symbol: invoice.currency_symbol ?? org.currency_symbol }, language);
+  const organizationName = receipt.organizationName || org.name || t('المنشأة', 'Organization');
+  const address = org.national_address || t('غير متوفر', 'Unavailable');
   const vatNumber = receipt.vatNumber || org.vat_number || '';
-  const isValidVatNumber = /^\d{15}$/.test(String(vatNumber));
+  const isValidVatNumber = isSaudi ? /^\d{15}$/.test(String(vatNumber)) : Boolean(vatNumber);
 
   useEffect(() => {
     let active = true;
 
     if (!qrPayloadValid) return () => { active = false; };
 
-    QRCode.toDataURL(invoice.zatca_qr, {
+    QRCode.toDataURL(qrPayload, {
       errorCorrectionLevel: 'M',
       margin: 1,
       width: 192
@@ -69,7 +54,7 @@ export default function PosReceiptModal({ receipt, invoice, org, onClose }) {
     return () => {
       active = false;
     };
-  }, [invoice.zatca_qr, qrPayloadValid, t]);
+  }, [qrPayload, qrPayloadValid, t]);
 
   useEffect(() => {
     if (!barcodeRef.current || !canRenderBarcode) return;
@@ -218,26 +203,26 @@ export default function PosReceiptModal({ receipt, invoice, org, onClose }) {
           <div className="pos-receipt-totals">
             <div className="flex justify-between gap-2">
               <span>{t('المجموع قبل الضريبة', 'Subtotal')}</span>
-              <span>{formatAmount(invoice.subtotal)} {t('ر.س', 'SAR')}</span>
+              <span>{formatAmount(invoice.subtotal)} {currency}</span>
             </div>
             <div className="flex justify-between gap-2">
-              <span>{t('ضريبة القيمة المضافة (15%)', 'VAT (15%)')}</span>
-              <span>{formatAmount(invoice.vat_amount)} {t('ر.س', 'SAR')}</span>
+              <span>{t('ضريبة القيمة المضافة', 'VAT')}</span>
+              <span>{formatAmount(invoice.vat_amount)} {currency}</span>
             </div>
             <div className="pos-receipt-grand-total">
               <span>{t('الإجمالي شامل الضريبة', 'Total incl. tax')}</span>
-              <span>{formatAmount(invoice.total_amount)} {t('ر.س', 'SAR')}</span>
+              <span>{formatAmount(invoice.total_amount)} {currency}</span>
             </div>
           </div>
 
           <div className="pos-receipt-codes">
             {qrImage ? (
-              <img src={qrImage} alt={t('رمز QR للفوترة الإلكترونية السعودية', 'Saudi e-invoicing QR code')} />
+              <img src={qrImage} alt={isSaudi ? t('رمز QR للفوترة الإلكترونية السعودية', 'Saudi e-invoicing QR code') : t('رمز QR لبيانات الفاتورة', 'Invoice information QR code')} />
             ) : (
               <p role="status">
                 {qrError || (qrPayloadValid
                   ? t('جاري إنشاء رمز QR...', 'Generating QR code...')
-                  : t('رمز QR غير متوفر بصيغة ZATCA TLV لهذه الفاتورة.', 'A ZATCA TLV QR code is unavailable for this invoice.'))}
+                  : t('رمز QR غير متوفر لهذه الفاتورة.', 'A QR code is unavailable for this invoice.'))}
               </p>
             )}
             <div className="pos-receipt-barcode">

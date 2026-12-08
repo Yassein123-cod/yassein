@@ -15,8 +15,9 @@ import { supabase } from '../lib/supabase';
 import { useLanguage } from '../i18n/LanguageContext';
 import ReportPrintHeader from './ReportPrintHeader';
 import { formatDate, formatNumber } from '../utils/formatters';
+import { currencyLabel } from '../config/regions';
 
-function SafeDonutChart({ title, items }) {
+function SafeDonutChart({ title, items, currency }) {
   const safeItems = (Array.isArray(items) ? items : [])
     .filter((item) => item && typeof item === 'object' && typeof item.label === 'string')
     .map((item) => {
@@ -83,7 +84,7 @@ function SafeDonutChart({ title, items }) {
                 textAnchor="middle"
                 className="safe-donut-center-currency"
               >
-                SAR
+                {currency}
               </text>
             </svg>
           </div>
@@ -109,7 +110,7 @@ function SafeDonutChart({ title, items }) {
   );
 }
 
-function SummaryDonutCharts({ summary, cashList, language, t }) {
+function SummaryDonutCharts({ summary, cashList, language, t, currency }) {
   const safeCashList = Array.isArray(cashList) ? cashList.filter(Boolean) : [];
   const sumPositiveBalances = (accounts) => accounts.reduce((total, account) => {
     const amount = Math.max(0, Number(account?.netBalance) || 0);
@@ -129,6 +130,7 @@ function SummaryDonutCharts({ summary, cashList, language, t }) {
   return (
     <div className="executive-summary-donut-grid" dir={language === 'ar' ? 'rtl' : 'ltr'}>
       <SafeDonutChart
+        currency={currency}
         title={t('هيكل الإيرادات والمصروفات', 'Revenue and expense structure')}
         items={[
           {
@@ -144,6 +146,7 @@ function SummaryDonutCharts({ summary, cashList, language, t }) {
         ]}
       />
       <SafeDonutChart
+        currency={currency}
         title={t('توزيع السيولة النقدية', 'Cash liquidity breakdown')}
         items={[
           { label: t('الصناديق', 'Cash registers'), value: cashBalance, color: '#10b981' },
@@ -268,6 +271,7 @@ export default function FinancialReports({
   onReportChange
 }) {
   const { language, t } = useLanguage();
+  const currency = currencyLabel(org, language);
   const [trialBalance, setTrialBalance] = useState([]);
   const [cashAccounts, setCashAccounts] = useState([]);
   const [summary, setSummary] = useState({
@@ -547,17 +551,17 @@ export default function FinancialReports({
                 <TrendingUp className="w-4 h-4 text-emerald-600" />
               </div>
               <div className="text-2xl font-extrabold font-mono text-slate-900">
-                {formatNumber(summary.totalRevenue)} <span className="text-xs font-sans text-slate-500">{t('ر.س', 'SAR')}</span>
+                {formatNumber(summary.totalRevenue)} <span className="text-xs font-sans text-slate-500">{currency}</span>
               </div>
             </div>
 
             <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm">
               <div className="flex items-center justify-between text-slate-500 text-xs font-semibold mb-2">
-                <span>{t('ضريبة القيمة المضافة المستحقة (15%)', 'VAT payable (15%)')}</span>
+                <span>{t('ضريبة القيمة المضافة المستحقة', 'VAT payable')}</span>
                 <Receipt className="w-4 h-4 text-amber-600" />
               </div>
               <div className="text-2xl font-extrabold font-mono text-amber-700">
-                {formatNumber(summary.totalVat)} <span className="text-xs font-sans text-slate-500">{t('ر.س', 'SAR')}</span>
+                {formatNumber(summary.totalVat)} <span className="text-xs font-sans text-slate-500">{currency}</span>
               </div>
             </div>
 
@@ -567,7 +571,7 @@ export default function FinancialReports({
                 <BarChart3 className="w-4 h-4 text-rose-600" />
               </div>
               <div className="text-2xl font-extrabold font-mono text-slate-900">
-                {formatNumber(summary.totalExpenses)} <span className="text-xs font-sans text-slate-500">{t('ر.س', 'SAR')}</span>
+                {formatNumber(summary.totalExpenses)} <span className="text-xs font-sans text-slate-500">{currency}</span>
               </div>
             </div>
 
@@ -577,12 +581,13 @@ export default function FinancialReports({
                 <Scale className="w-4 h-4 text-white" />
               </div>
               <div className="text-2xl font-extrabold font-mono">
-                {formatNumber(summary.netProfit)} <span className="text-xs font-sans text-indigo-200">{t('ر.س', 'SAR')}</span>
+                {formatNumber(summary.netProfit)} <span className="text-xs font-sans text-indigo-200">{currency}</span>
               </div>
             </div>
           </div>
           <div className="financial-summary-chart-layout" dir="ltr">
             <SummaryDonutCharts
+              currency={currency}
               summary={summary}
               cashList={cashAccounts}
               language={language}
@@ -609,7 +614,7 @@ export default function FinancialReports({
                         <div className="font-mono font-extrabold text-base text-slate-900">
                           {formatNumber(acc.netBalance)}
                         </div>
-                        <div className="text-[11px] text-slate-500">{t('ر.س', 'SAR')}</div>
+                        <div className="text-[11px] text-slate-500">{currency}</div>
                       </div>
                     </div>
                   ))}
@@ -660,7 +665,7 @@ export default function FinancialReports({
                 <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200 text-xs">
                   <tr>
                     <th className="py-3 px-5">{t('البند', 'Item')}</th>
-                    <th className="py-3 px-5">{t('المبلغ (ر.س)', 'Amount (SAR)')}</th>
+                    <th className="py-3 px-5">{t('المبلغ', 'Amount')} ({currency})</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -777,10 +782,10 @@ export default function FinancialReports({
                   <tr>
                     <td colSpan="2" className="py-3.5 px-6">{t('الإجمالي العام لميزان المراجعة', 'Trial balance grand total')}</td>
                     <td className="py-3.5 px-6 font-mono text-emerald-400">
-                      {formatNumber(summary.totalDebit)} {t('ر.س', 'SAR')}
+                      {formatNumber(summary.totalDebit)} {currency}
                     </td>
                     <td className="py-3.5 px-6 font-mono text-emerald-400">
-                      {formatNumber(summary.totalCredit)} {t('ر.س', 'SAR')}
+                      {formatNumber(summary.totalCredit)} {currency}
                     </td>
                     <td colSpan="2" className="py-3.5 px-6 text-slate-300">
                       {t('الفرق:', 'Difference:')} {formatNumber(summary.totalDebit - summary.totalCredit)}

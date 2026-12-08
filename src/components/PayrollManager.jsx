@@ -3,6 +3,7 @@ import { Banknote, BriefcaseBusiness, CheckCircle2, Loader2, ReceiptText } from 
 import { supabase } from '../lib/supabase';
 import { useLanguage } from '../i18n/LanguageContext';
 import { formatNumber } from '../utils/formatters';
+import { currencyLabel } from '../config/regions';
 
 function currentMonth() {
   const date = new Date();
@@ -11,6 +12,7 @@ function currentMonth() {
 
 export default function PayrollManager({ org, branches = [], activeBranch, onAddEmployee }) {
   const { language, t } = useLanguage();
+  const currency = currencyLabel(org, language);
   const [month, setMonth] = useState(currentMonth);
   const [branchId, setBranchId] = useState(activeBranch?.id || '');
   const [paymentAccountId, setPaymentAccountId] = useState('');
@@ -82,8 +84,8 @@ export default function PayrollManager({ org, branches = [], activeBranch, onAdd
   const handlePostPayroll = async () => {
     if (!branchId || !paymentAccountId || !employeeCount || totalSalary <= 0 || payrollRun || posting) return;
     const confirmation = window.confirm(t(
-      `سيتم ترحيل مسير ${month} لـ ${employeeCount} موظفاً بإجمالي ${formatNumber(totalSalary)} ر.س. هل تريد المتابعة؟`,
-      `Post the ${month} payroll for ${employeeCount} employees totaling ${formatNumber(totalSalary)} SAR?`
+      `سيتم ترحيل مسير ${month} لـ ${employeeCount} موظفاً بإجمالي ${formatNumber(totalSalary)} ${currency}. هل تريد المتابعة؟`,
+      `Post the ${month} payroll for ${employeeCount} employees totaling ${formatNumber(totalSalary)} ${currency}?`
     ));
     if (!confirmation) return;
 
@@ -111,8 +113,8 @@ export default function PayrollManager({ org, branches = [], activeBranch, onAdd
         status: 'posted'
       });
       setSuccess(t(
-        `تم اعتماد وترحيل المسير ${run.entry_number} بإجمالي ${formatNumber(run.total_amount)} ر.س.`,
-        `Payroll entry ${run.entry_number} was approved and posted for ${formatNumber(run.total_amount)} SAR.`
+        `تم اعتماد وترحيل المسير ${run.entry_number} بإجمالي ${formatNumber(run.total_amount)} ${currency}.`,
+        `Payroll entry ${run.entry_number} was approved and posted for ${formatNumber(run.total_amount)} ${currency}.`
       ));
     } catch (postError) {
       setError(postError.message || t('تعذر ترحيل مسير الرواتب.', 'Unable to post payroll.'));
@@ -189,7 +191,7 @@ export default function PayrollManager({ org, branches = [], activeBranch, onAdd
               </div>
               <div className="rounded-xl border border-slate-100 bg-slate-50 p-4">
                 <span className="text-xs text-slate-500">{t('إجمالي الرواتب الأساسية', 'Total base salaries')}</span>
-                <strong className="mt-2 block font-mono text-2xl font-extrabold text-slate-900">{formatNumber(totalSalary)} <small className="text-sm">{t('ر.س', 'SAR')}</small></strong>
+                <strong className="mt-2 block font-mono text-2xl font-extrabold text-slate-900">{formatNumber(totalSalary)} <small className="text-sm">{currency}</small></strong>
               </div>
               <div className="rounded-xl border border-emerald-100 bg-emerald-50 p-4">
                 <span className="text-xs text-emerald-800">{t('قيد الرواتب', 'Payroll posting')}</span>
@@ -202,7 +204,7 @@ export default function PayrollManager({ org, branches = [], activeBranch, onAdd
             {payrollRun && (
               <div role="status" className="mt-5 flex flex-wrap items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
                 <CheckCircle2 className="h-5 w-5 shrink-0" />
-                <span>{t(`تم ترحيل المسير لهذا الشهر مسبقاً بإجمالي ${formatNumber(payrollRun.total_amount)} ر.س.`, `Payroll for this month has already been posted for ${formatNumber(payrollRun.total_amount)} SAR.`)}</span>
+                <span>{t(`تم ترحيل المسير لهذا الشهر مسبقاً بإجمالي ${formatNumber(payrollRun.total_amount)} ${currency}.`, `Payroll for this month has already been posted for ${formatNumber(payrollRun.total_amount)} ${currency}.`)}</span>
               </div>
             )}
 

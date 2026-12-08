@@ -171,6 +171,16 @@ export function amountInEnglishWords(value) {
   return `${minorUnits < 0 ? 'Minus ' : ''}${words} only`;
 }
 
-export function amountInWords(value, language) {
+export function amountInWords(value, language, org) {
+  if (org && (org.currency_code ?? org.currency ?? 'SAR') !== 'SAR') {
+    const minorUnits = Math.round(Math.abs(Number(value)) * 100);
+    const whole = Math.floor(minorUnits / 100);
+    const fraction = minorUnits % 100;
+    const label = language === 'en' ? org.currency_code : org.currency_symbol;
+    if (language === 'en') {
+      return `Only ${numberToEnglishWords(whole)} ${label}${fraction ? ` and ${fraction}/100` : ''} only`;
+    }
+    return `فقط ${numberToArabicWords(whole)} ${label}${fraction ? ` و${fraction}/100` : ''} لا غير`;
+  }
   return language === 'en' ? amountInEnglishWords(value) : amountInArabicWords(value);
 }

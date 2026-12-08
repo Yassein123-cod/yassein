@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { FilePlus2, Loader2, Receipt, ShoppingBag } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useLanguage } from '../i18n/LanguageContext';
-import { formatCurrency, formatDate, formatNumber } from '../utils/formatters';
+import { formatCurrency as formatLocalizedCurrency, formatDate, formatNumber } from '../utils/formatters';
+import { currencyLabel, organizationRegion } from '../config/regions';
 
 function localDateString() {
   const date = new Date();
@@ -11,6 +12,9 @@ function localDateString() {
 
 export default function PurchasesManager({ org, branches = [], activeBranch }) {
   const { language, t } = useLanguage();
+  const region = organizationRegion(org);
+  const currency = currencyLabel(org, language);
+  const formatCurrency = (value) => formatLocalizedCurrency(value, language, { currency: region.currency_code, currencySymbol: region.currency_symbol });
   const [suppliers, setSuppliers] = useState([]);
   const [accounts, setAccounts] = useState([]);
   const [invoices, setInvoices] = useState([]);
@@ -44,7 +48,7 @@ export default function PurchasesManager({ org, branches = [], activeBranch }) {
     [accounts]
   );
   const net = Number(netAmount) || 0;
-  const vatAmount = Math.round(net * 15) / 100;
+  const vatAmount = Math.round(net * region.tax_rate) / 100;
   const totalAmount = Math.round((net + vatAmount) * 100) / 100;
 
   const loadInvoices = useCallback(async () => {
@@ -184,7 +188,7 @@ export default function PurchasesManager({ org, branches = [], activeBranch }) {
           <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-50 text-amber-700"><ShoppingBag className="h-5 w-5" /></span>
           <div>
             <h2 className="text-lg font-extrabold text-slate-900">{t('فاتورة مشتريات / مصروف مباشر', 'Purchase invoice / direct expense')}</h2>
-            <p className="mt-1 text-xs leading-5 text-slate-500">{t('تُحسب ضريبة المدخلات 15% وتُرحّل الفاتورة والقيد المزدوج معاً.', 'Input VAT is calculated at 15%; the invoice and balanced journal entry post atomically.')}</p>
+            <p className="mt-1 text-xs leading-5 text-slate-500">{t('تُحسب ضريبة المدخلات وتُرحّل الفاتورة والقيد المزدوج معاً.', 'Input VAT is calculated and the invoice and balanced journal entry post atomically.')} ({region.tax_rate}%)</p>
           </div>
         </div>
 
@@ -228,7 +232,7 @@ export default function PurchasesManager({ org, branches = [], activeBranch }) {
               </select>
             </label>
             <label className="text-xs font-bold text-slate-700">
-              {t('المبلغ قبل الضريبة (ر.س) *', 'Pre-tax amount (SAR) *')}
+              {t('المبلغ قبل الضريبة', 'Pre-tax amount')} ({currency}) *
               <input required type="number" min="0.01" step="0.01" value={netAmount} onChange={(event) => setNetAmount(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal" />
             </label>
             <label className="text-xs font-bold text-slate-700 md:col-span-2 xl:col-span-2">
@@ -236,8 +240,8 @@ export default function PurchasesManager({ org, branches = [], activeBranch }) {
               <input value={description} onChange={(event) => setDescription(event.target.value)} placeholder={t('مثال: مشتريات تشغيلية', 'e.g. Operating supplies')} className="mt-1.5 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal" />
             </label>
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl bg-slate-50 p-3 text-xs md:col-span-2 xl:col-span-3">
-              <span>{t('ضريبة المدخلات 15%', 'Input VAT 15%')}: <strong className="font-mono">{formatNumber(vatAmount, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></span>
-              <span>{t('الإجمالي', 'Total')}: <strong className="font-mono text-emerald-800">{formatNumber(totalAmount, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {t('ر.س', 'SAR')}</strong></span>
+              <span>{t('ضريبة المدخلات', 'Input VAT')} {region.tax_rate}%: <strong className="font-mono">{formatNumber(vatAmount, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></span>
+              <span>{t('الإجمالي', 'Total')}: <strong className="font-mono text-emerald-800">{formatNumber(totalAmount, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {currency}</strong></span>
               <button type="submit" disabled={saving || !suppliers.length || !expenseAccounts.length || !paymentAccounts.length || !branches.length} className="ms-auto inline-flex min-h-10 items-center gap-2 rounded-lg bg-emerald-700 px-4 font-bold text-white disabled:opacity-50">
                 {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <FilePlus2 className="h-4 w-4" />}
                 {saving ? t('جاري الترحيل...', 'Posting...') : t('حفظ وترحيل الفاتورة', 'Save and post invoice')}

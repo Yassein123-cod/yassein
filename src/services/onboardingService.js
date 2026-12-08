@@ -9,7 +9,7 @@ const DEFAULT_ACCOUNTS_TEMPLATE = [
   { code: '1104', name_ar: 'المخزون السلعي', account_type: 'asset' },
   { code: '1201', name_ar: 'ضريبة مدخلات القيمة المضافة القابلة للاسترداد', account_type: 'asset' },
   { code: '2', name_ar: 'الخصوم', account_type: 'liability' },
-  { code: '2101', name_ar: 'ضريبة القيمة المضافة المستحقة (15%)', account_type: 'liability' },
+  { code: '2101', name_ar: 'ضريبة القيمة المضافة المستحقة', account_type: 'liability' },
   { code: '2102', name_ar: 'الموردون', account_type: 'liability' },
   { code: '2103', name_ar: 'مستحقات عمولات الموظفين', account_type: 'liability' },
   { code: '3', name_ar: 'حقوق الملكية', account_type: 'equity' },
@@ -57,6 +57,7 @@ export async function createWorkspaceTenant({
   businessType,
   ownerName,
   city,
+  region,
   authUser
 }) {
   const trialEndsAt = new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toISOString();
@@ -68,7 +69,11 @@ export async function createWorkspaceTenant({
       {
         name: orgName,
         business_type: businessType,
-        currency: 'SAR',
+        currency: region.currency_code.trim(),
+        country_code: region.country_code,
+        currency_code: region.currency_code.trim(),
+        currency_symbol: region.currency_symbol.trim(),
+        tax_rate: Number(region.tax_rate),
         subscription_plan: 'trial',
         trial_ends_at: trialEndsAt,
         is_unlimited: false
@@ -86,7 +91,7 @@ export async function createWorkspaceTenant({
       org_id: org.id,
       name_ar: item.name_ar,
       sale_price: item.sale_price,
-      tax_rate: 15,
+      tax_rate: Number(region.tax_rate),
       item_type: item.item_type,
       is_active: true
     }))
@@ -118,7 +123,7 @@ export async function createWorkspaceTenant({
       {
         org_id: org.id,
         name: 'الفرع الرئيسي',
-        city: city || 'الرياض',
+        city,
         cash_account_id: mainCashAccount?.id || null
       }
     ])

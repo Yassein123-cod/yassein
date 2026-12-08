@@ -1,5 +1,7 @@
 import { supabase } from '../lib/supabase';
 import { calculatePosTotals } from './posCalculations.js';
+import { organizationRegion } from '../config/regions.js';
+import { createInvoiceQr, createZatcaPayload } from '../utils/invoiceQr.js';
 
 /**
  * إصدار فاتورة مبيعات وتوليد القيد المحاسبي المزدوج لها تلقائياً
@@ -12,14 +14,14 @@ export async function createPosInvoiceAndEntry({
   paymentMethod, // 'cash' | 'card' | 'bnpl' | 'customer'
   debitAccountId = null
 }) {
+  const region = organizationRegion(org);
   const invoiceItems = items.map((item) => ({
     name: item.name_ar,
     price: Number(item.sale_price),
     qty: Number(item.qty),
-    tax_rate: Number(item.tax_rate ?? 15)
+    tax_rate: Number(item.tax_rate ?? region.tax_rate)
   }));
-  // 1. حساب المبالغ (صافي، ضريبة 15%، إجمالي)
-  const { subtotal, vatAmount, totalAmount } = calculatePosTotals(items);
+  const { subtotal, vatAmount, totalAmount } = calculatePosTotals(items, region.tax_rate);
 
   // 2. جلب الحسابات المطلوبة للقيد من شجرة المنشأة
   const { data: orgAccounts, error: accErr } = await supabase
@@ -64,20 +66,15 @@ export async function createPosInvoiceAndEntry({
   const timestampSuffix = String(Date.now()).slice(-6);
   const invoiceNumber = `INV-${timestampSuffix}`;
   const entryNumber = `JE-${timestampSuffix}`;
-  const zatcaUuid = crypto.randomUUID();
   const issuedAt = new Date().toISOString();
   const vatNumber = org.vat_number || org.vat_registration_number || org.tax_number || '';
-  const tlvBytes = [];
-  [org.name, vatNumber, issuedAt, totalAmount.toFixed(2), vatAmount.toFixed(2)].forEach(
-    (value, index) => {
-      const valueBytes = new TextEncoder().encode(String(value));
-      if (valueBytes.length > 255) {
-        throw new Error('تعذر إنشاء رمز QR: طول إحدى بيانات الفاتورة يتجاوز الحد المسموح');
-      }
-      tlvBytes.push(index + 1, valueBytes.length, ...valueBytes);
-    }
-  );
-  const zatcaQr = btoa(String.fromCharCode(...tlvBytes));
+  const zatcaQr = region.country_code === 'SA'
+    ? createZatcaPayload([org.name, vatNumber, issuedAt, totalAmount.toFixed(2), vatAmount.toFixed(2)])
+    : null;
+  const invoiceQr = zatcaQr || createInvoiceQr({
+    invoiceNumber, organizationName: org.name, issuedAt,
+    total: totalAmount.toFixed(2), tax: vatAmount.toFixed(2), currency: region.currency_code
+  });
   const itemsSummary = invoiceItems.map((item) => `${item.name} (×${item.qty})`).join('، ');
 
   // 4. حفظ الفاتورة في جدول invoices
@@ -94,7 +91,11 @@ export async function createPosInvoiceAndEntry({
         total_amount: totalAmount,
         payment_method: paymentMethod,
         payment_status: paymentMethod === 'customer' ? 'unpaid' : 'paid',
-        zatca_uuid: zatcaUuid,
+        country_code: region.country_code,
+        currency_code: region.currency_code,
+        currency_symbol: region.currency_symbol,
+        invoice_qr: invoiceQr,
+        zatca_uuid: region.country_code === 'SA' ? crypto.randomUUID() : null,
         zatca_qr: zatcaQr,
         items: invoiceItems
       }
@@ -140,15 +141,17 @@ export async function createPosInvoiceAndEntry({
       debit: 0,
       credit: subtotal,
       memo: `إيراد مبيعات فاتورة ${invoiceNumber}`
-    },
-    {
+    }
+  ];
+  if (vatAmount > 0) {
+    lines.push({
       entry_id: journalEntry.id,
       account_id: vatAccount.id,
       debit: 0,
       credit: vatAmount,
-      memo: `ضريبة القيمة المضافة 15% - فاتورة ${invoiceNumber}`
-    }
-  ];
+      memo: `ضريبة القيمة المضافة - فاتورة ${invoiceNumber}`
+    });
+  }
 
   const { error: linesError } = await supabase.from('journal_lines').insert(lines);
   if (linesError) throw linesError;

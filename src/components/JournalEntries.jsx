@@ -16,9 +16,11 @@ import JournalPrintModal from './JournalPrintModal';
 import ReportPrintHeader from './ReportPrintHeader';
 import { createManualEntryNumber } from '../services/journalService';
 import { formatDate, formatNumber } from '../utils/formatters';
+import { currencyLabel } from '../config/regions';
 
 export default function JournalEntries({ org, onPrintReport }) {
   const { language, t } = useLanguage();
+  const currency = currencyLabel(org, language);
   const [entries, setEntries] = useState([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
@@ -276,8 +278,8 @@ export default function JournalEntries({ org, onPrintReport }) {
                         <th className="py-2.5 px-5">{t('رمز الحساب', 'Account code')}</th>
                         <th className="py-2.5 px-5">{t('اسم الحساب', 'Account name')}</th>
                         <th className="py-2.5 px-5">{t('البيان', 'Description')}</th>
-                        <th className="py-2.5 px-5">{t('مدين (ر.س)', 'Debit (SAR)')}</th>
-                        <th className="py-2.5 px-5">{t('دائن (ر.س)', 'Credit (SAR)')}</th>
+                        <th className="py-2.5 px-5">{t('مدين', 'Debit')} ({currency})</th>
+                        <th className="py-2.5 px-5">{t('دائن', 'Credit')} ({currency})</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">

@@ -7,6 +7,7 @@ import {
   updateManualJournalEntry
 } from '../services/journalService';
 import { formatNumber } from '../utils/formatters';
+import { currencyLabel } from '../config/regions';
 
 const createLine = (id) => ({
   id,
@@ -23,6 +24,7 @@ function toCents(value) {
 
 export default function ManualJournalEntryModal({ org, initialEntry, onClose, onCreated }) {
   const { language, t } = useLanguage();
+  const currency = currencyLabel(org, language);
   const formatCurrency = (cents) => formatNumber(cents / 100);
   const [accounts, setAccounts] = useState([]);
   const [branches, setBranches] = useState([]);
@@ -217,8 +219,8 @@ export default function ManualJournalEntryModal({ org, initialEntry, onClose, on
                     <tr>
                       <th className="px-3 py-3">{t('الحساب', 'Account')}</th>
                       <th className="px-3 py-3">{t('البيان', 'Description')}</th>
-                      <th className="px-3 py-3">{t('مدين (ر.س)', 'Debit (SAR)')}</th>
-                      <th className="px-3 py-3">{t('دائن (ر.س)', 'Credit (SAR)')}</th>
+                      <th className="px-3 py-3">{t('مدين', 'Debit')} ({currency})</th>
+                      <th className="px-3 py-3">{t('دائن', 'Credit')} ({currency})</th>
                       <th className="w-14 px-3 py-3"></th>
                     </tr>
                   </thead>
@@ -307,7 +309,7 @@ export default function ManualJournalEntryModal({ org, initialEntry, onClose, on
                 <p className={`text-sm font-bold ${balanced ? 'text-emerald-700' : 'text-amber-700'}`} role="status">
                   {balanced
                     ? t('القيد متوازن وجاهز للترحيل', 'Entry is balanced and ready to post')
-                    : `${t('فرق القيد:', 'Difference:')} ${formatNumber(Math.abs(totals.debit - totals.credit) / 100)} ${t('ر.س', 'SAR')}`}
+                    : `${t('فرق القيد:', 'Difference:')} ${formatNumber(Math.abs(totals.debit - totals.credit) / 100)} ${currency}`}
                 </p>
               </div>
             </>

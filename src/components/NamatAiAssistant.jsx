@@ -13,7 +13,8 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useLanguage } from '../i18n/LanguageContext';
-import { formatCurrency } from '../utils/formatters';
+import { formatCurrency as formatLocalizedCurrency } from '../utils/formatters';
+import { organizationRegion, currencyLabel } from '../config/regions';
 import { createExpenseVoucherAndEntry } from '../services/voucherService';
 import { createPosInvoiceAndEntry } from '../services/posService';
 import {
@@ -302,6 +303,9 @@ export default function NamatAiAssistant({
   onBranchesUpdated
 }) {
   const { language, t } = useLanguage();
+  const region = organizationRegion(org);
+  const currency = currencyLabel(org, language);
+  const formatCurrency = (value) => formatLocalizedCurrency(value, language, { currency: region.currency_code, currencySymbol: region.currency_symbol });
   const dir = language === 'ar' ? 'rtl' : 'ltr';
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState([]);
@@ -368,7 +372,7 @@ export default function NamatAiAssistant({
         itemName: intent.itemName,
         salePrice: hasSalePrice ? String(salePrice) : '',
         itemType: intent.itemType || 'service',
-        taxRate: '15'
+        taxRate: String(region.tax_rate)
       });
       if (!hasSalePrice) {
         addAssistantMessage({
@@ -846,6 +850,7 @@ export default function NamatAiAssistant({
           paymentAccountId: pendingAction.paymentAccountId,
           amount,
           hasVat: pendingAction.hasVat,
+          taxRate: region.tax_rate,
           description: pendingAction.description.trim(),
           entryDate: new Date().toISOString().slice(0, 10)
         });
@@ -1091,7 +1096,7 @@ export default function NamatAiAssistant({
               name_ar: pendingAction.description.trim(),
               sale_price: amount,
               qty: 1,
-              tax_rate: 15
+              tax_rate: region.tax_rate
             }],
             paymentMethod: pendingAction.paymentMethod,
             debitAccountId
@@ -1258,7 +1263,7 @@ export default function NamatAiAssistant({
                     </label>
                     <div className="namat-ai-form-row">
                       <label>
-                        {t('سعر البيع (ر.س)', 'Sale price (SAR)')}
+                        {t('سعر البيع', 'Sale price')} ({currency})
                         <input
                           type="number"
                           min="0.01"
@@ -1302,7 +1307,7 @@ export default function NamatAiAssistant({
                     </label>
                     <div className="namat-ai-form-row">
                       <label>
-                        {t('المبلغ (ر.س)', 'Amount (SAR)')}
+                        {t('المبلغ', 'Amount')} ({currency})
                         <input
                           type="number"
                           min="0.01"
@@ -1340,7 +1345,7 @@ export default function NamatAiAssistant({
                         checked={pendingAction.hasVat}
                         onChange={(event) => updatePendingAction('hasVat', event.target.checked)}
                       />
-                      {t('المبلغ شامل ضريبة القيمة المضافة 15%', 'Amount includes 15% VAT')}
+                      {t('المبلغ شامل ضريبة القيمة المضافة', 'Amount includes VAT')} ({region.tax_rate}%)
                     </label>
                     <p className="namat-ai-muted">
                       {t(`الفرع النشط: ${activeBranch?.name || '—'}`, `Active branch: ${activeBranch?.name || '—'}`)}

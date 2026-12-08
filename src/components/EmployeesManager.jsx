@@ -3,11 +3,13 @@ import { BriefcaseBusiness, Loader2, Plus, UserRound } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useLanguage } from '../i18n/LanguageContext';
 import { formatNumber } from '../utils/formatters';
+import { currencyLabel } from '../config/regions';
 
 const EMPTY_EMPLOYEE = { fullName: '', jobTitle: '', branchId: '', phone: '', baseSalary: '' };
 
 export default function EmployeesManager({ org, branches = [], activeBranch }) {
   const { language, t } = useLanguage();
+  const currency = currencyLabel(org, language);
   const [employees, setEmployees] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -147,7 +149,7 @@ export default function EmployeesManager({ org, branches = [], activeBranch }) {
               </select>
             </label>
             <label className="text-xs font-bold text-slate-700">
-              {t('الراتب الأساسي (ر.س) *', 'Base salary (SAR) *')}
+              {t('الراتب الأساسي', 'Base salary')} ({currency}) *
               <input required type="number" min="0" step="0.01" value={form.baseSalary} onChange={(event) => setForm((current) => ({ ...current, baseSalary: event.target.value }))} className="mt-1.5 min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal" />
             </label>
             <label className="text-xs font-bold text-slate-700">
@@ -197,7 +199,7 @@ export default function EmployeesManager({ org, branches = [], activeBranch }) {
                     </td>
                     <td className="px-5 py-3.5 text-slate-600">{employee.job_title}</td>
                     <td className="px-5 py-3.5 text-slate-600">{branches.find((branch) => branch.id === employee.branch_id)?.name || '—'}</td>
-                    <td className="px-5 py-3.5 font-mono">{formatNumber(employee.basic_salary)} {t('ر.س', 'SAR')}</td>
+                    <td className="px-5 py-3.5 font-mono">{formatNumber(employee.basic_salary)} {currency}</td>
                     <td className="px-5 py-3.5">
                       <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${employee.status === 'active' ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-500'}`}>
                         {employee.status === 'active' ? t('نشط', 'Active') : t('متوقف', 'Inactive')}

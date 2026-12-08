@@ -3,6 +3,7 @@ import { Printer, X } from 'lucide-react';
 import { amountInWords } from '../lib/arabicAmountWords';
 import { useLanguage } from '../i18n/LanguageContext';
 import { formatDate as formatLocalizedDate, formatNumber } from '../utils/formatters';
+import { currencyLabel } from '../config/regions';
 import './VoucherPrintModal.css';
 
 function formatAmount(value) {
@@ -11,6 +12,7 @@ function formatAmount(value) {
 
 export default function VoucherPrintModal({ voucher, org, onClose }) {
   const { language, t } = useLanguage();
+  const currency = currencyLabel(org, language);
   const [paperSize, setPaperSize] = useState('A4');
   const [logoSrc, setLogoSrc] = useState(org.logo_url || '/logo.png');
   const isTransfer = voucher.type === 'transfer';
@@ -82,11 +84,11 @@ export default function VoucherPrintModal({ voucher, org, onClose }) {
                 <th>{t('التاريخ', 'Date')}</th>
                 <td>{formatLocalizedDate(voucher.entryDate, language, { dateStyle: 'long' })}</td>
                 <th>{t('المبلغ', 'Amount')}</th>
-                <td className="voucher-amount">{formatAmount(voucher.amount)} {t('ر.س', 'SAR')}</td>
+                <td className="voucher-amount">{formatAmount(voucher.amount)} {currency}</td>
               </tr>
               <tr>
                 <th>{t('المبلغ كتابةً', 'Amount')}</th>
-                <td colSpan="3">{amountInWords(voucher.amount, language)}</td>
+                <td colSpan="3">{amountInWords(voucher.amount, language, org)}</td>
               </tr>
               <tr>
                 <th>{isTransfer ? t('حساب التحويل منه', 'Transfer from account') : t('حساب السداد', 'Payment account')}</th>
@@ -97,7 +99,7 @@ export default function VoucherPrintModal({ voucher, org, onClose }) {
               {!isTransfer && (
                 <tr>
                   <th>{t('الضريبة المستردة', 'Recoverable tax')}</th>
-                  <td colSpan="3">{formatAmount(voucher.vatAmount)} {t('ر.س', 'SAR')}</td>
+                  <td colSpan="3">{formatAmount(voucher.vatAmount)} {currency}</td>
                 </tr>
               )}
               <tr>

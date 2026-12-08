@@ -3,6 +3,8 @@ import { Eye, Loader2, Receipt, RefreshCw } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import PosReceiptModal from './PosReceiptModal';
 import { useLanguage } from '../i18n/LanguageContext';
+import { organizationRegion } from '../config/regions';
+import { createInvoiceQr, createZatcaPayload } from '../utils/invoiceQr';
 import {
   formatCurrency as formatLocalizedCurrency,
   formatDate,
@@ -48,23 +50,14 @@ function readZatcaFields(payload) {
   }
 }
 
-function createTlvPayload(values, t) {
-  const encoder = new TextEncoder();
-  const encoded = values.map((value, index) => {
-    const bytes = encoder.encode(String(value ?? ''));
-    if (bytes.length > 255) {
-      throw new Error(t('بيانات الفاتورة أطول من الحد المسموح لرمز QR.', 'Invoice data exceeds the QR code size limit.'));
-    }
-    return [index + 1, bytes.length, ...bytes];
-  });
-  const bytes = encoded.flat();
-  return btoa(String.fromCharCode(...bytes));
-}
-
 export default function InvoiceHistory({ org }) {
   const { language, t } = useLanguage();
   const dir = language === 'ar' ? 'rtl' : 'ltr';
-  const formatCurrency = (value) => formatLocalizedCurrency(value, language);
+  const region = organizationRegion(org);
+  const formatCurrency = (value, invoice) => formatLocalizedCurrency(value, language, {
+    currency: invoice.currency_code ?? region.currency_code,
+    currencySymbol: invoice.currency_symbol ?? region.currency_symbol
+  });
   const [invoices, setInvoices] = useState([]);
   const [branchesById, setBranchesById] = useState({});
   const [selectedInvoice, setSelectedInvoice] = useState(null);
@@ -131,27 +124,49 @@ export default function InvoiceHistory({ org }) {
     const branchName = branchesById[invoice.branch_id] || t('الفرع', 'Branch');
     const savedItems = readInvoiceItems(invoice.items);
     const savedZatcaFields = readZatcaFields(invoice.zatca_qr);
-    const issuedAt = savedZatcaFields.issuedAt || invoice.created_at || invoice.invoice_date || '';
+    const isSaudi = (invoice.country_code ?? region.country_code) === 'SA';
+    let standardFields = {};
+    if (!isSaudi && invoice.invoice_qr) {
+      try {
+        standardFields = JSON.parse(invoice.invoice_qr);
+      } catch {
+        setErrorMsg(t('بيانات رمز الفاتورة المحفوظ غير صالحة.', 'The saved invoice QR data is invalid.'));
+        return;
+      }
+    }
+    const issuedAt = savedZatcaFields.issuedAt || standardFields.issuedAt || invoice.created_at || invoice.invoice_date || '';
     const hasSavedTlv = Boolean(savedZatcaFields.organizationName && savedZatcaFields.issuedAt);
     let receiptInvoice = invoice;
     let qrReconstructed = false;
 
-    if (!hasSavedTlv && issuedAt) {
+    if (isSaudi && !hasSavedTlv && issuedAt) {
       try {
         receiptInvoice = {
           ...invoice,
-          zatca_qr: createTlvPayload([
+          zatca_qr: createZatcaPayload([
             org.name || t('بيانات المنشأة غير متوفرة', 'Organization details unavailable'),
             org.vat_number || '',
             issuedAt,
             formatAmount(invoice.total_amount),
             formatAmount(invoice.vat_amount)
-          ], t)
+          ])
         };
         qrReconstructed = true;
-      } catch {
-        receiptInvoice = invoice;
+      } catch (error) {
+        setErrorMsg(error.message);
+        return;
       }
+    }
+    if (!isSaudi && !invoice.invoice_qr && issuedAt) {
+      receiptInvoice = {
+        ...invoice,
+        invoice_qr: createInvoiceQr({
+          invoiceNumber: invoice.invoice_number, organizationName: org.name, issuedAt,
+          total: formatAmount(invoice.total_amount), tax: formatAmount(invoice.vat_amount),
+          currency: invoice.currency_code ?? region.currency_code
+        })
+      };
+      qrReconstructed = true;
     }
 
     setSelectedInvoice({
@@ -160,7 +175,7 @@ export default function InvoiceHistory({ org }) {
         issuedAt,
         items: savedItems,
         organizationName:
-          savedZatcaFields.organizationName ||
+          savedZatcaFields.organizationName || standardFields.organizationName ||
           org.name ||
           t('بيانات المنشأة وقت الإصدار غير متوفرة', 'Organization details were unavailable at the time of issue'),
         branchName,
@@ -219,7 +234,7 @@ export default function InvoiceHistory({ org }) {
                 <th className="px-5 py-3.5">{t('الفرع', 'Branch')}</th>
                 <th className="px-5 py-3.5">{t('طريقة الدفع', 'Payment Method')}</th>
                 <th className="px-5 py-3.5">{t('قبل الضريبة', 'Subtotal')}</th>
-                <th className="px-5 py-3.5">{t('الضريبة 15%', 'VAT 15%')}</th>
+                <th className="px-5 py-3.5">{t('الضريبة', 'VAT')}</th>
                 <th className="px-5 py-3.5">{t('الإجمالي', 'Total')}</th>
                 <th className="px-5 py-3.5">{t('الإجراء', 'Action')}</th>
               </tr>
@@ -250,13 +265,13 @@ export default function InvoiceHistory({ org }) {
                       : invoice.payment_method || '—'}
                   </td>
                   <td className="px-5 py-3.5 font-mono text-slate-700">
-                    {formatCurrency(invoice.subtotal)}
+                    {formatCurrency(invoice.subtotal, invoice)}
                   </td>
                   <td className="px-5 py-3.5 font-mono text-slate-700">
-                    {formatCurrency(invoice.vat_amount)}
+                    {formatCurrency(invoice.vat_amount, invoice)}
                   </td>
                   <td className="px-5 py-3.5 font-mono font-bold text-slate-900">
-                    {formatCurrency(invoice.total_amount)}
+                    {formatCurrency(invoice.total_amount, invoice)}
                   </td>
                   <td className="px-5 py-3.5">
                     <button

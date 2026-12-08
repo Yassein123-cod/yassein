@@ -16,6 +16,7 @@ import {
   listOrganizationVouchers
 } from '../services/voucherService';
 import VoucherPrintModal from './VoucherPrintModal';
+import { currencyLabel, organizationRegion } from '../config/regions';
 import {
   formatCurrency as formatLocalizedCurrency,
   formatDate as formatLocalizedDate
@@ -24,7 +25,9 @@ import {
 export default function ExpensesAndTransfers({ org, activeBranch }) {
   const { language, t } = useLanguage();
   const dir = language === 'ar' ? 'rtl' : 'ltr';
-  const formatCurrency = (value) => formatLocalizedCurrency(value, language);
+  const region = organizationRegion(org);
+  const currency = currencyLabel(org, language);
+  const formatCurrency = (value) => formatLocalizedCurrency(value, language, { currency: region.currency_code, currencySymbol: region.currency_symbol });
   const formatDate = (value) => formatLocalizedDate(value, language);
   const [mode, setMode] = useState('expense'); // 'expense' | 'transfer'
   const [expenseAccounts, setExpenseAccounts] = useState([]);
@@ -148,6 +151,7 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
         paymentAccountId,
         amount,
         hasVat,
+        taxRate: region.tax_rate,
         description,
         entryDate
       });
@@ -210,7 +214,7 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
   };
 
   const numericAmount = parseFloat(amount) || 0;
-  const previewNet = hasVat ? numericAmount / 1.15 : numericAmount;
+  const previewNet = hasVat ? numericAmount / (1 + region.tax_rate / 100) : numericAmount;
   const previewVat = hasVat ? numericAmount - previewNet : 0;
 
   return (
@@ -332,7 +336,7 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
 
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                {t('المبلغ المدفوع (ر.س)', 'Amount Paid (SAR)')}
+                {t('المبلغ المدفوع', 'Amount Paid')} ({currency})
               </label>
               <input
                 type="number"
@@ -384,7 +388,7 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
                 className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500"
               />
               <span className="text-xs font-bold text-slate-700">
-                {t('المبلغ شامل ضريبة القيمة المضافة (15% ضريبة مدخلات قابلة للاسترداد)', 'Amount includes VAT (15% recoverable input tax)')}
+                {t('المبلغ شامل ضريبة القيمة المضافة', 'Amount includes VAT')} ({region.tax_rate}%)
               </span>
             </label>
 
@@ -394,7 +398,7 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
                   {t('صافي المصروف:', 'Net expense:')} <strong className="text-slate-900">{formatCurrency(previewNet)}</strong>
                 </span>
                 <span className="text-amber-700">
-                  {t('الضريبة (15%):', 'VAT (15%):')} <strong>{formatCurrency(previewVat)}</strong>
+                  {t('الضريبة', 'VAT')} ({region.tax_rate}%): <strong>{formatCurrency(previewVat)}</strong>
                 </span>
               </div>
             )}
@@ -456,7 +460,7 @@ export default function ExpensesAndTransfers({ org, activeBranch }) {
 
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                {t('مبلغ التحويل / الإيداع (ر.س)', 'Transfer / Deposit Amount (SAR)')}
+                {t('مبلغ التحويل / الإيداع', 'Transfer / Deposit Amount')} ({currency})
               </label>
               <input
                 type="number"

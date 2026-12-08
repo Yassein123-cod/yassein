@@ -18,11 +18,14 @@ import { supabase } from '../lib/supabase';
 import PosReceiptModal from './PosReceiptModal';
 import { useLanguage } from '../i18n/LanguageContext';
 import { formatCurrency as formatLocalizedCurrency, formatNumber } from '../utils/formatters';
+import { organizationRegion } from '../config/regions';
 
 export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
   const { language, t } = useLanguage();
   const dir = language === 'ar' ? 'rtl' : 'ltr';
-  const formatCurrency = (value) => formatLocalizedCurrency(value, language);
+  const region = organizationRegion(org);
+  const defaultTaxRate = region.tax_rate;
+  const formatCurrency = (value) => formatLocalizedCurrency(value, language, { currency: region.currency_code, currencySymbol: region.currency_symbol });
   const [catalog, setCatalog] = useState([]);
   const [loadingCatalog, setLoadingCatalog] = useState(true);
   const [catalogError, setCatalogError] = useState('');
@@ -47,9 +50,9 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
     return (data || []).map((item) => ({
       ...item,
       sale_price: Number(item.sale_price),
-      tax_rate: Number(item.tax_rate ?? 15)
+      tax_rate: Number(item.tax_rate ?? defaultTaxRate)
     }));
-  }, [org.id]);
+  }, [org.id, defaultTaxRate]);
 
   useEffect(() => {
     let active = true;
@@ -100,7 +103,7 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
       id: `custom-${Date.now()}`,
       name_ar: customName.trim(),
       sale_price: priceNum,
-      tax_rate: 15,
+      tax_rate: region.tax_rate,
       item_type: 'service'
     });
     setCustomName('');
@@ -115,7 +118,7 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
     );
   };
 
-  const { subtotal, vatAmount, totalAmount } = calculatePosTotals(cart);
+  const { subtotal, vatAmount, totalAmount } = calculatePosTotals(cart, region.tax_rate);
 
   const handleCheckout = async () => {
     if (cart.length === 0) return;
@@ -342,7 +345,7 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
               <span className="font-mono">{formatCurrency(subtotal)}</span>
             </div>
             <div className="flex justify-between text-slate-600">
-              <span>{t('ضريبة القيمة المضافة (15%):', 'VAT (15%):')}</span>
+              <span>{t('ضريبة القيمة المضافة:', 'VAT:')}</span>
               <span className="font-mono">{formatCurrency(vatAmount)}</span>
             </div>
             <div className="flex justify-between font-extrabold text-base text-slate-900 pt-2 border-t border-slate-100">
