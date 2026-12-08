@@ -158,24 +158,25 @@ function ExecutiveSummaryCharts({ summary, latestMovements, language, t }) {
         <h3>{t('مقارنة الإيرادات والمصروفات وصافي الربح', 'Revenue, expenses & net profit')}</h3>
         <p className="executive-chart-caption">{t('القيم حسب الحركات المرحلة في دفتر الأستاذ', 'Based on posted general-ledger transactions')}</p>
         <svg
-          viewBox="0 0 360 195"
-          style={{ width: '100%', height: '180px', display: 'block' }}
+          className="executive-bar-chart"
+          viewBox="0 0 360 260"
+          style={{ width: '100%', height: '240px', display: 'block' }}
           role="img"
           aria-label={t('رسم أعمدة للإيرادات والمصروفات وصافي الربح', 'Bar chart comparing revenue, expenses and net profit')}
         >
           <line x1="20" y1={baseLineY} x2="340" y2={baseLineY} stroke="#cbd5e1" strokeWidth="1" />
-          <rect x="65" y={baseLineY - h1} width="42" height={h1} rx="4" style={{ fill: '#10b981', opacity: 1 }} />
-          <text x="86" y={baseLineY - h1 - 8} textAnchor="middle" className="executive-chart-value">
+          <rect x="65" y={baseLineY - h1} width="42" height={h1} rx="4" fill="#10b981" />
+          <text x="86" y={baseLineY - h1 - 8} textAnchor="middle" fill="#334155" className="executive-chart-value">
             {formatNumber(revenue)}
           </text>
-          <text x="86" y={132} textAnchor="middle" className="executive-chart-label">
+          <text x="86" y={132} textAnchor="middle" fill="#475569" className="executive-chart-label">
             {t('الإيرادات', 'Revenue')}
           </text>
-          <rect x="159" y={baseLineY - h2} width="42" height={h2} rx="4" style={{ fill: '#e11d48', opacity: 1 }} />
-          <text x="180" y={baseLineY - h2 - 8} textAnchor="middle" className="executive-chart-value">
+          <rect x="159" y={baseLineY - h2} width="42" height={h2} rx="4" fill="#e11d48" />
+          <text x="180" y={baseLineY - h2 - 8} textAnchor="middle" fill="#334155" className="executive-chart-value">
             {formatNumber(expenses)}
           </text>
-          <text x="180" y={132} textAnchor="middle" className="executive-chart-label">
+          <text x="180" y={132} textAnchor="middle" fill="#475569" className="executive-chart-label">
             {t('المصروفات', 'Expenses')}
           </text>
           <rect
@@ -184,17 +185,24 @@ function ExecutiveSummaryCharts({ summary, latestMovements, language, t }) {
             width="42"
             height={h3}
             rx="4"
-            style={{ fill: '#2563eb', opacity: 1 }}
+            fill="#2563eb"
           />
           <text
             x="274"
-            y={netProfit >= 0 ? baseLineY - h3 - 8 : 110 + h3 + 16}
+            y={netProfit >= 0 ? baseLineY - h3 - 8 : baseLineY + h3 + 17}
             textAnchor="middle"
+            fill="#334155"
             className="executive-chart-value"
           >
             {formatNumber(netProfit)}
           </text>
-          <text x="274" y={132} textAnchor="middle" className="executive-chart-label">
+          <text
+            x="274"
+            y={netProfit >= 0 ? 132 : baseLineY + h3 + 37}
+            textAnchor="middle"
+            fill="#475569"
+            className="executive-chart-label"
+          >
             {t('صافي الربح', 'Net profit')}
           </text>
         </svg>

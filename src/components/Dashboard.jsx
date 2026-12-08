@@ -580,6 +580,32 @@ export default function Dashboard({ workspace, onSignOut }) {
     }
   }, [sidebarCollapsed]);
 
+  useEffect(() => {
+    if (activeTab === 'reports') return undefined;
+
+    let setPrintTarget = false;
+    const handleBeforePrint = () => {
+      if (!document.body.dataset.printTarget) {
+        document.body.dataset.printTarget = 'active-screen';
+        setPrintTarget = true;
+      }
+    };
+    const handleAfterPrint = () => {
+      if (setPrintTarget && document.body.dataset.printTarget === 'active-screen') {
+        delete document.body.dataset.printTarget;
+        setPrintTarget = false;
+      }
+    };
+
+    window.addEventListener('beforeprint', handleBeforePrint);
+    window.addEventListener('afterprint', handleAfterPrint);
+    return () => {
+      window.removeEventListener('beforeprint', handleBeforePrint);
+      window.removeEventListener('afterprint', handleAfterPrint);
+      handleAfterPrint();
+    };
+  }, [activeTab]);
+
   const dismissTaxBanner = () => {
     setTaxBannerDismissed(true);
     try {
@@ -663,6 +689,15 @@ export default function Dashboard({ workspace, onSignOut }) {
     minimumFractionDigits: 0,
     maximumFractionDigits: 0
   });
+  const dashboardPrintTitle = activeTab === 'reports'
+    ? activeReportTab === 'income-statement'
+      ? t('قائمة الدخل', 'Income statement')
+      : activeReportTab === 'trial-balance'
+        ? t('ميزان المراجعة', 'Trial balance')
+        : t('ملخص المؤشرات والسيولة', 'KPI and liquidity summary')
+    : activeNavigationItem
+      ? t(activeNavigationItem.label, activeNavigationItem.labelEn)
+      : t('تقرير لوحة التحكم', 'Dashboard report');
 
   if (trialExpired) {
     return (
@@ -858,6 +893,20 @@ export default function Dashboard({ workspace, onSignOut }) {
             </div>
           )}
         </header>
+        <div className="dashboard-print-header" dir={language === 'ar' ? 'rtl' : 'ltr'}>
+          <div className="dashboard-print-brand">
+            <img src={org.logo_url || '/logo.png'} alt="" />
+            <div>
+              <h1>Namat ERP</h1>
+              <p>{org.name || t('المنشأة', 'Organization')}</p>
+            </div>
+          </div>
+          <div className="dashboard-print-meta">
+            <h2>{dashboardPrintTitle}</h2>
+            <p>{t('الفرع النشط:', 'Active branch:')} {activeBranch?.name || t('غير محدد', 'Not selected')}</p>
+            <p>{t('تاريخ الطباعة:', 'Print date:')} {formattedClock}</p>
+          </div>
+        </div>
         <div className="dashboard-content">
           {trialDaysRemaining !== null && !trialBannerDismissed && (
             <div className="trial-subscription-banner" role="status">

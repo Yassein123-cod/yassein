@@ -1261,14 +1261,18 @@
   display: none;
 }
 
+.dashboard-print-header {
+  display: none;
+}
+
 @page {
-  size: A4 landscape;
+  size: A4 portrait;
   margin: 12mm;
 }
 
 @media print {
   html {
-    width: auto !important;
+    width: 100% !important;
     min-width: 0 !important;
     height: auto !important;
     min-height: 0 !important;
@@ -1276,13 +1280,14 @@
   }
 
   html body {
-    width: auto !important;
+    width: 100% !important;
     min-width: 0 !important;
     height: auto !important;
     min-height: 0 !important;
     margin: 0 !important;
     overflow: visible !important;
     padding: 0 !important;
+    background: #fff !important;
   }
 
   body[data-print-target] #root,
@@ -1295,7 +1300,7 @@
   body[data-print-target] .invoice-history-screen {
     display: block !important;
     position: static !important;
-    width: auto !important;
+    width: 100% !important;
     min-width: 0 !important;
     max-width: none !important;
     height: auto !important;
@@ -1306,6 +1311,7 @@
     padding: 0 !important;
     transform: none !important;
     visibility: visible !important;
+    background: #fff !important;
   }
 
   body[data-print-target] *,
@@ -1318,6 +1324,10 @@
   body[data-print-target] .dashboard-topbar,
   body[data-print-target] .dashboard-header-error,
   body[data-print-target] .dashboard-vat-alert,
+  body[data-print-target] .dashboard-content [role="alert"],
+  body[data-print-target] .dashboard-content [role="status"],
+  body[data-print-target] .dashboard-content .trial-subscription-banner,
+  body[data-print-target] .dashboard-content button,
   body[data-print-target] .report-print-controls,
   body[data-print-target] .journal-entries-error,
   body[data-print-target] .journal-entry-action-buttons {
@@ -1394,6 +1404,21 @@
     display: none !important;
   }
 
+  body[data-print-target="financial-summary"] .dashboard-print-header,
+  body[data-print-target="active-screen"] .dashboard-print-header {
+    display: flex !important;
+    visibility: visible !important;
+  }
+
+  body[data-print-target="financial-summary"] .dashboard-print-header *,
+  body[data-print-target="active-screen"] .dashboard-print-header * {
+    visibility: visible !important;
+  }
+
+  body[data-print-target="financial-summary"] .financial-summary-report > .report-print-header {
+    display: none !important;
+  }
+
   body[data-print-target="invoice-history"] .invoice-history-screen button,
   body[data-print-target="invoice-history"] .invoice-history-screen th:last-child,
   body[data-print-target="invoice-history"] .invoice-history-screen td:last-child {
@@ -1408,6 +1433,48 @@
     margin: 0 0 18px !important;
     border-bottom: 2px solid #0b2545;
     padding: 0 0 14px !important;
+  }
+
+  .dashboard-print-header {
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    margin: 0 0 18px !important;
+    border-bottom: 2px solid #0b2545;
+    padding: 0 0 14px !important;
+    color: #172033 !important;
+    background: #fff !important;
+  }
+
+  .dashboard-print-brand {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .dashboard-print-brand img {
+    width: 56px;
+    height: 56px;
+    object-fit: contain;
+  }
+
+  .dashboard-print-brand h1,
+  .dashboard-print-meta h2 {
+    margin: 0 0 6px;
+    color: #0b2545 !important;
+    font-size: 15pt;
+    font-weight: 800;
+  }
+
+  .dashboard-print-brand p,
+  .dashboard-print-meta p {
+    margin: 4px 0 0;
+    color: #334155 !important;
+    font-size: 9pt;
+  }
+
+  .dashboard-print-meta {
+    text-align: left;
   }
 
   .report-print-brand {
@@ -1520,12 +1587,20 @@
   }
 
   body[data-print-target="financial-summary"] .safe-donut-card {
-    break-inside: avoid-page;
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 
   body[data-print-target="financial-summary"] .executive-chart-card {
-    break-inside: avoid-page;
+    break-inside: avoid;
+    page-break-inside: avoid;
     padding: 10px !important;
+  }
+
+  body[data-print-target="financial-summary"] .financial-summary-report > .grid > div,
+  body[data-print-target="financial-summary"] .financial-summary-balance-layout .grid > div {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 
   body[data-print-target="financial-summary"] .financial-summary-report .bg-indigo-600 {
@@ -1585,8 +1660,13 @@
   svg,
   svg rect,
   svg circle,
-  svg path {
+  svg path,
+  svg text,
+  svg line {
     fill-opacity: 1 !important;
+    stroke-opacity: 1 !important;
     visibility: visible !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 }
