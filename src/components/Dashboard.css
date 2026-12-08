@@ -855,6 +855,42 @@
   gap: 16px;
 }
 
+.financial-summary-chart-layout {
+  display: grid;
+  grid-template-areas:
+    "bar revenue"
+    "balances balances"
+    "recent liquidity";
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.financial-summary-chart-layout > .executive-summary-donut-grid,
+.financial-summary-chart-layout > .executive-dashboard-charts {
+  display: contents;
+}
+
+.financial-summary-chart-layout .executive-summary-donut-grid > .safe-donut-card:first-child {
+  grid-area: revenue;
+}
+
+.financial-summary-chart-layout .executive-summary-donut-grid > .safe-donut-card:nth-child(2) {
+  grid-area: liquidity;
+}
+
+.financial-summary-chart-layout .financial-summary-balance-layout {
+  grid-area: balances;
+  min-width: 0;
+}
+
+.financial-summary-chart-layout .executive-dashboard-charts > .executive-chart-card:first-child {
+  grid-area: bar;
+}
+
+.financial-summary-chart-layout .executive-dashboard-charts > .executive-recent-activity {
+  grid-area: recent;
+}
+
 .executive-chart-card {
   min-width: 0;
   border: 1px solid #e2e8f0;
@@ -1107,6 +1143,16 @@
     grid-template-columns: 1fr;
   }
 
+  .financial-summary-chart-layout {
+    grid-template-areas:
+      "revenue"
+      "bar"
+      "balances"
+      "liquidity"
+      "recent";
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .executive-recent-activity {
     grid-column: auto;
   }
@@ -1320,13 +1366,21 @@
     border-bottom: 2px solid #0b2545 !important;
   }
 
-  body[data-print-target="financial-summary"] .executive-dashboard-charts {
+  body[data-print-target="financial-summary"] .financial-summary-chart-layout {
+    grid-template-areas:
+      "bar revenue"
+      "balances balances"
+      "recent liquidity" !important;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 10px !important;
-    margin-top: 12px !important;
   }
 
-  body[data-print-target="financial-summary"] .executive-summary-donut-grid {
+  body[data-print-target="financial-summary"] .executive-summary-donut-grid,
+  body[data-print-target="financial-summary"] .executive-dashboard-charts {
+    display: contents !important;
+  }
+
+  body[data-print-target="financial-summary"] .financial-summary-chart-layout .executive-dashboard-charts {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 10px !important;
   }

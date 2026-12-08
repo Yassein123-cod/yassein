@@ -95,7 +95,7 @@ function SafeDonutChart({ title, items }) {
   );
 }
 
-function SummaryDonutCharts({ summary, cashList, t }) {
+function SummaryDonutCharts({ summary, cashList, language, t }) {
   const safeCashList = Array.isArray(cashList) ? cashList.filter(Boolean) : [];
   const sumPositiveBalances = (accounts) => accounts.reduce((total, account) => {
     const amount = Math.max(0, Number(account?.netBalance) || 0);
@@ -113,7 +113,7 @@ function SummaryDonutCharts({ summary, cashList, t }) {
   );
 
   return (
-    <div className="executive-summary-donut-grid">
+    <div className="executive-summary-donut-grid" dir={language === 'ar' ? 'rtl' : 'ltr'}>
       <SafeDonutChart
         title={t('هيكل الإيرادات والمصروفات', 'Revenue and expense structure')}
         items={[
@@ -152,7 +152,7 @@ function ExecutiveSummaryCharts({ summary, latestMovements, language, t }) {
   const maxBarHeight = 120;
   const barCenters = [120, 300, 480];
   return (
-    <div className="executive-dashboard-charts">
+    <div className="executive-dashboard-charts" dir={language === 'ar' ? 'rtl' : 'ltr'}>
       <section className="executive-chart-card">
         <h3>{t('مقارنة الإيرادات والمصروفات وصافي الربح', 'Revenue, expenses & net profit')}</h3>
         <p className="executive-chart-caption">{t('القيم حسب الحركات المرحلة في دفتر الأستاذ', 'Based on posted general-ledger transactions')}</p>
@@ -510,11 +510,48 @@ export default function FinancialReports({
               </div>
             </div>
           </div>
-          <SummaryDonutCharts
-            summary={summary}
-            cashList={cashAccounts}
-            t={t}
-          />
+          <div className="financial-summary-chart-layout" dir="ltr">
+            <SummaryDonutCharts
+              summary={summary}
+              cashList={cashAccounts}
+              language={language}
+              t={t}
+            />
+            <div className="financial-summary-balance-layout" dir={language === 'ar' ? 'rtl' : 'ltr'}>
+              <div id="cash-balances" className="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6 scroll-mt-24">
+                <div className="flex items-center gap-2 mb-4">
+                  <Wallet className="w-5 h-5 text-indigo-600" />
+                  <h3 className="font-bold text-slate-800">{t('أرصدة الصناديق المستقلة والبنوك (السيولة اللحظية)', 'Independent cash and bank balances (live liquidity)')}</h3>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {cashAccounts.map((acc) => (
+                    <div
+                      key={acc.id}
+                      className="p-4 rounded-xl border border-slate-200 bg-slate-50/60 flex items-center justify-between gap-3"
+                    >
+                      <div>
+                        <div className="font-mono text-xs font-bold text-indigo-600">{acc.code}</div>
+                        <div className="font-bold text-sm text-slate-800 mt-0.5">{acc.name_ar}</div>
+                      </div>
+                      <div className="text-left">
+                        <div className="font-mono font-extrabold text-base text-slate-900">
+                          {formatNumber(acc.netBalance)}
+                        </div>
+                        <div className="text-[11px] text-slate-500">{t('ر.س', 'SAR')}</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+            <ExecutiveSummaryCharts
+              summary={summary}
+              latestMovements={latestMovements}
+              language={language}
+              t={t}
+            />
+          </div>
             </section>
           )}
 
@@ -574,44 +611,6 @@ export default function FinancialReports({
               </table>
             </div>
           </section>
-          )}
-
-          {/* أرصدة صناديق الفروع والبنوك المستقلة */}
-          {activeReport === 'summary' && (
-          <div className="financial-summary-report print-report-area">
-          <div id="cash-balances" className="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6 scroll-mt-24">
-            <div className="flex items-center gap-2 mb-4">
-              <Wallet className="w-5 h-5 text-indigo-600" />
-              <h3 className="font-bold text-slate-800">{t('أرصدة الصناديق المستقلة والبنوك (السيولة اللحظية)', 'Independent cash and bank balances (live liquidity)')}</h3>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {cashAccounts.map((acc) => (
-                <div
-                  key={acc.id}
-                  className="p-4 rounded-xl border border-slate-200 bg-slate-50/60 flex items-center justify-between gap-3"
-                >
-                  <div>
-                    <div className="font-mono text-xs font-bold text-indigo-600">{acc.code}</div>
-                    <div className="font-bold text-sm text-slate-800 mt-0.5">{acc.name_ar}</div>
-                  </div>
-                  <div className="text-left">
-                    <div className="font-mono font-extrabold text-base text-slate-900">
-                      {formatNumber(acc.netBalance)}
-                    </div>
-                    <div className="text-[11px] text-slate-500">{t('ر.س', 'SAR')}</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-          <ExecutiveSummaryCharts
-            summary={summary}
-            latestMovements={latestMovements}
-            language={language}
-            t={t}
-          />
-          </div>
           )}
 
           {/* ميزان المراجعة */}
