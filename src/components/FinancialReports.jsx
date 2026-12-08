@@ -145,7 +145,7 @@ function SummaryDonutCharts({ summary, cashList, language, t }) {
 
 function ExecutiveSummaryCharts({ summary, latestMovements, language, t }) {
   const bars = [
-    { key: 'revenue', label: t('الإيرادات', 'Revenue'), value: Number(summary?.totalRevenue) || 0, color: '#16a34a' },
+    { key: 'revenue', label: t('الإيرادات', 'Revenue'), value: Number(summary?.totalRevenue) || 0, color: '#10b981' },
     { key: 'expenses', label: t('المصروفات', 'Expenses'), value: Number(summary?.totalExpenses) || 0, color: '#e11d48' },
     { key: 'profit', label: t('صافي الربح', 'Net profit'), value: Number(summary?.netProfit) || 0, color: '#2563eb' }
   ];
