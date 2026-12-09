@@ -22,6 +22,7 @@ export default function ItemsManager({ org, activeBranch }) {
   const formatPrice = (price) => formatNumber(price);
   const [items, setItems] = useState([]);
   const [soldQuantities, setSoldQuantities] = useState({});
+  const [purchasedQuantities, setPurchasedQuantities] = useState({});
   const [form, setForm] = useState(() => ({ ...EMPTY_FORM, tax_rate: String(region.tax_rate) }));
   const [editingItemId, setEditingItemId] = useState(null);
   const [editForm, setEditForm] = useState(EMPTY_FORM);
@@ -63,13 +64,36 @@ export default function ItemsManager({ org, activeBranch }) {
     return totals;
   }, [orgId, activeBranch?.id]);
 
+  const queryPurchasedQuantities = useCallback(async () => {
+    let query = supabase.from('purchase_invoices').select('items, branch_id').eq('org_id', orgId);
+    if (activeBranch?.id) {
+      query = query.eq('branch_id', activeBranch.id);
+    }
+    const { data, error } = await query;
+    if (error) return {};
+
+    const totals = {};
+    (data || []).forEach((inv) => {
+      const list = Array.isArray(inv.items) ? inv.items : [];
+      list.forEach((i) => {
+        const id = i.id || i.item_id;
+        const qty = Number(i.qty ?? i.quantity) || 0;
+        if (id) {
+          totals[id] = (totals[id] || 0) + qty;
+        }
+      });
+    });
+    return totals;
+  }, [orgId, activeBranch?.id]);
+
   useEffect(() => {
     let active = true;
-    Promise.all([queryItems(), querySoldQuantities()])
-      .then(([itemsData, soldData]) => {
+    Promise.all([queryItems(), querySoldQuantities(), queryPurchasedQuantities()])
+      .then(([itemsData, soldData, purchasedData]) => {
         if (active) {
           setItems(itemsData);
           setSoldQuantities(soldData);
+          setPurchasedQuantities(purchasedData);
         }
       })
       .catch((error) => {
@@ -82,14 +106,19 @@ export default function ItemsManager({ org, activeBranch }) {
     return () => {
       active = false;
     };
-  }, [queryItems, querySoldQuantities, t]);
+  }, [queryItems, querySoldQuantities, queryPurchasedQuantities, t]);
 
   const refreshItems = async () => {
     setErrorMsg('');
     try {
-      const [itemsData, soldData] = await Promise.all([queryItems(), querySoldQuantities()]);
+      const [itemsData, soldData, purchasedData] = await Promise.all([
+        queryItems(),
+        querySoldQuantities(),
+        queryPurchasedQuantities()
+      ]);
       setItems(itemsData);
       setSoldQuantities(soldData);
+      setPurchasedQuantities(purchasedData);
     } catch (error) {
       setErrorMsg(error.message || t('تعذر تحديث قائمة المنتجات والخدمات.', 'Unable to refresh the product and service list.'));
     }
@@ -384,86 +413,102 @@ export default function ItemsManager({ org, activeBranch }) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {items.map((item) => (
-                  <tr key={item.id} className={!item.is_active ? 'bg-slate-50/70 text-slate-500' : ''}>
-                    {editingItemId === item.id ? (
-                      <td colSpan="6" className="px-5 py-4">
-                        <form
-                          onSubmit={(event) => handleUpdate(event, item.id)}
-                          className="grid gap-4 md:grid-cols-2 xl:grid-cols-[1fr_190px_130px_150px_auto_auto] xl:items-end"
-                        >
-                          {renderItemFields(editForm, setEditForm, `edit-${item.id}`)}
-                          <button
-                            type="submit"
-                            disabled={saving}
-                            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-[#15803D] px-3 py-2 text-xs font-bold text-white disabled:opacity-60"
+                {items.map((item) => {
+                  const isProduct = item.item_type === 'product';
+                  const availableQty = isProduct
+                    ? (Number(item.opening_stock) || 0) + (purchasedQuantities[item.id] || 0) - (soldQuantities[item.id] || 0)
+                    : null;
+
+                  return (
+                    <tr key={item.id} className={!item.is_active ? 'bg-slate-50/70 text-slate-500' : ''}>
+                      {editingItemId === item.id ? (
+                        <td colSpan="7" className="px-5 py-4">
+                          <form
+                            onSubmit={(event) => handleUpdate(event, item.id)}
+                            className="grid gap-4 md:grid-cols-2 xl:grid-cols-[1fr_190px_130px_150px_140px_auto_auto] xl:items-end"
                           >
-                            <Save className="h-4 w-4" />
-                            {t('حفظ', 'Save')}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setEditingItemId(null)}
-                            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600"
-                          >
-                            <X className="h-4 w-4" />
-                            {t('إلغاء', 'Cancel')}
-                          </button>
-                        </form>
-                      </td>
-                    ) : (
-                      <>
-                        <td className="px-5 py-3.5 font-semibold text-slate-800">{item.name_ar}</td>
-                        <td className="px-5 py-3.5 font-mono">{formatPrice(item.sale_price)} {currency}</td>
-                        <td className="px-5 py-3.5 text-xs">
-                          {formatNumber(Number(item.tax_rate ?? region.tax_rate), { minimumFractionDigits: 0, maximumFractionDigits: 2 })}%
-                        </td>
-                        <td className="px-5 py-3.5 text-xs">
-                          {item.item_type === 'product' ? t('منتج', 'Product') : t('خدمة', 'Service')}
-                        </td>
-                        <td className="px-5 py-3.5">
-                          <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
-                            item.is_active
-                              ? 'bg-green-50 text-green-700'
-                              : 'bg-slate-100 text-slate-500'
-                          }`}>
-                            {item.is_active ? t('مفعّل', 'Active') : t('معطّل', 'Inactive')}
-                          </span>
-                        </td>
-                        <td className="px-5 py-3.5">
-                          <div className="flex flex-wrap items-center gap-2">
+                            {renderItemFields(editForm, setEditForm, `edit-${item.id}`)}
                             <button
-                              type="button"
+                              type="submit"
                               disabled={saving}
-                              onClick={() => beginEdit(item)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                              className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-[#15803D] px-3 py-2 text-xs font-bold text-white disabled:opacity-60"
                             >
-                              <Pencil className="h-3.5 w-3.5" />
-                              {t('تعديل', 'Edit')}
+                              <Save className="h-4 w-4" />
+                              {t('حفظ', 'Save')}
                             </button>
                             <button
                               type="button"
-                              disabled={saving}
-                              onClick={() => toggleItemStatus(item)}
-                              className="rounded-lg border border-amber-200 px-2.5 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-50 disabled:opacity-50"
+                              onClick={() => setEditingItemId(null)}
+                              className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600"
                             >
-                              {item.is_active ? t('تعطيل', 'Deactivate') : t('تفعيل', 'Activate')}
+                              <X className="h-4 w-4" />
+                              {t('إلغاء', 'Cancel')}
                             </button>
-                            <button
-                              type="button"
-                              disabled={saving}
-                              onClick={() => deleteItem(item)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                              {t('حذف', 'Delete')}
-                            </button>
-                          </div>
+                          </form>
                         </td>
-                      </>
-                    )}
-                  </tr>
-                ))}
+                      ) : (
+                        <>
+                          <td className="px-5 py-3.5 font-semibold text-slate-800">{item.name_ar}</td>
+                          <td className="px-5 py-3.5 font-mono">{formatPrice(item.sale_price)} {currency}</td>
+                          <td className="px-5 py-3.5 text-xs">
+                            {formatNumber(Number(item.tax_rate ?? region.tax_rate), { minimumFractionDigits: 0, maximumFractionDigits: 2 })}%
+                          </td>
+                          <td className="px-5 py-3.5 text-xs">
+                            {isProduct ? t('منتج', 'Product') : t('خدمة', 'Service')}
+                          </td>
+                          <td className="px-5 py-3.5 font-mono text-xs font-bold">
+                            {isProduct ? (
+                              <span className={availableQty <= 0 ? 'text-rose-600' : 'text-emerald-700'}>
+                                {formatNumber(availableQty, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
+                              </span>
+                            ) : (
+                              <span className="text-slate-400">—</span>
+                            )}
+                          </td>
+                          <td className="px-5 py-3.5">
+                            <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                              item.is_active
+                                ? 'bg-green-50 text-green-700'
+                                : 'bg-slate-100 text-slate-500'
+                            }`}>
+                              {item.is_active ? t('مفعّل', 'Active') : t('معطّل', 'Inactive')}
+                            </span>
+                          </td>
+                          <td className="px-5 py-3.5">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={saving}
+                                onClick={() => beginEdit(item)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                                {t('تعديل', 'Edit')}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={saving}
+                                onClick={() => toggleItemStatus(item)}
+                                className="rounded-lg border border-amber-200 px-2.5 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-50 disabled:opacity-50"
+                              >
+                                {item.is_active ? t('تعطيل', 'Deactivate') : t('تفعيل', 'Activate')}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={saving}
+                                onClick={() => deleteItem(item)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                {t('حذف', 'Delete')}
+                              </button>
+                            </div>
+                          </td>
+                        </>
+                      )}
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
