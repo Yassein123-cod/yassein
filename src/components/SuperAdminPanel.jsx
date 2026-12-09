@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { CalendarPlus, CheckCircle2, Crown, Loader2, RefreshCw, Search, ShieldCheck } from 'lucide-react';
+import { CalendarPlus, CheckCircle2, Crown, Loader2, PauseCircle, RefreshCw, Search, ShieldCheck, Trash2 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useLanguage } from '../i18n/LanguageContext';
 import { REGIONS } from '../config/regions';
 import { formatDate, formatNumber } from '../utils/formatters';
 import { getSubscriptionState } from '../utils/subscription';
+
+const PROTECTED_ADMIN_EMAIL = 'yassein589@gmail.com';
 
 const ACTIONS = [
   { id: 'monthly', ar: 'تجديد شهر (30 يوم)', en: 'Renew 1 month (30 days)', days: 30, icon: Crown },
@@ -89,6 +91,66 @@ export default function SuperAdminPanel({ onSubscriptionChanged }) {
       onSubscriptionChanged?.(organization.org_id);
     } catch (error) {
       setErrorMsg(error.message || t('تعذر تحديث الاشتراك.', 'Unable to update the subscription.'));
+    } finally {
+      setBusyKey('');
+    }
+  };
+
+  const handleSuspend = async (organization) => {
+    const message = t(
+      `تأكيد: إيقاف المنشأة «${organization.org_name}» مؤقتاً؟`,
+      `Confirm: suspend “${organization.org_name}” temporarily?`
+    );
+    if (!window.confirm(message)) return;
+
+    setBusyKey(`${organization.org_id}:suspend`);
+    setErrorMsg('');
+    setSuccessMsg('');
+    try {
+      const { error } = await supabase.rpc('admin_suspend_organization', {
+        p_org_id: organization.org_id
+      });
+      if (error) throw error;
+      setSuccessMsg(t(
+        `تم إيقاف المنشأة «${organization.org_name}» مؤقتاً.`,
+        `“${organization.org_name}” has been suspended.`
+      ));
+      setOrganizations(await fetchOrganizations());
+      onSubscriptionChanged?.(organization.org_id);
+    } catch (error) {
+      setErrorMsg(error.message || t('تعذر إيقاف المنشأة.', 'Unable to suspend the organization.'));
+    } finally {
+      setBusyKey('');
+    }
+  };
+
+  const handleDelete = async (organization) => {
+    const confirmation = window.prompt(t(
+      `تحذير: سيتم حذف المنشأة «${organization.org_name}» وجميع بياناتها نهائياً.\nاكتب «حذف» للتأكيد:`,
+      `Warning: “${organization.org_name}” and all its data will be permanently deleted.\nType «حذف» to confirm:`
+    ));
+    if (confirmation === null) return;
+    if (confirmation.trim() !== 'حذف') {
+      setErrorMsg(t('لم يتم الحذف: يجب كتابة كلمة «حذف» للتأكيد.', 'Deletion cancelled: you must type «حذف» to confirm.'));
+      return;
+    }
+
+    setBusyKey(`${organization.org_id}:delete`);
+    setErrorMsg('');
+    setSuccessMsg('');
+    try {
+      const { error } = await supabase.rpc('admin_delete_organization', {
+        p_org_id: organization.org_id
+      });
+      if (error) throw error;
+      setSuccessMsg(t(
+        `تم حذف المنشأة «${organization.org_name}» نهائياً.`,
+        `“${organization.org_name}” has been permanently deleted.`
+      ));
+      setOrganizations(await fetchOrganizations());
+      onSubscriptionChanged?.(organization.org_id);
+    } catch (error) {
+      setErrorMsg(error.message || t('تعذر حذف المنشأة.', 'Unable to delete the organization.'));
     } finally {
       setBusyKey('');
     }
@@ -187,6 +249,11 @@ export default function SuperAdminPanel({ onSubscriptionChanged }) {
             ) : rows.map(({ organization, state }) => {
               const country = REGIONS[organization.country_code];
               const canExtendTrial = state.kind === 'trial' || state.kind === 'expired';
+              const isProtectedOrg = (organization.owner_email || '').trim().toLowerCase() === PROTECTED_ADMIN_EMAIL;
+              const suspendKey = `${organization.org_id}:suspend`;
+              const deleteKey = `${organization.org_id}:delete`;
+              const suspendDisabled = Boolean(busyKey) || state.kind === 'expired' || isProtectedOrg;
+              const deleteDisabled = Boolean(busyKey) || isProtectedOrg;
               return (
                 <tr key={organization.org_id} className="align-top hover:bg-slate-50/70">
                   <td className="px-4 py-3.5 font-bold text-slate-900">{organization.org_name}</td>
@@ -237,6 +304,36 @@ export default function SuperAdminPanel({ onSubscriptionChanged }) {
                           </button>
                         );
                       })}
+                      <button
+                        type="button"
+                        onClick={() => handleSuspend(organization)}
+                        disabled={suspendDisabled}
+                        title={isProtectedOrg
+                          ? t('لا يمكن إيقاف منشأة المدير العام', 'Cannot suspend the super admin organization')
+                          : state.kind === 'expired'
+                            ? t('المنشأة منتهية بالفعل', 'The organization is already expired')
+                            : undefined}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 px-3 py-2 text-xs font-bold text-amber-700 transition hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-45"
+                      >
+                        {busyKey === suspendKey
+                          ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          : <PauseCircle className="h-3.5 w-3.5" />}
+                        {t('إيقاف مؤقت', 'Suspend')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(organization)}
+                        disabled={deleteDisabled}
+                        title={isProtectedOrg
+                          ? t('لا يمكن حذف منشأة المدير العام', 'Cannot delete the super admin organization')
+                          : undefined}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-red-300 px-3 py-2 text-xs font-bold text-red-700 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-45"
+                      >
+                        {busyKey === deleteKey
+                          ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          : <Trash2 className="h-3.5 w-3.5" />}
+                        {t('حذف نهائي', 'Delete')}
+                      </button>
                     </div>
                   </td>
                 </tr>
