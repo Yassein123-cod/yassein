@@ -201,6 +201,26 @@ function convertRow(type, values, rowNumber, accounts, language) {
     return { rowNumber, name, salePrice, taxRate, itemType, errors };
   }
 
+  if (type === 'employees') {
+    const fullName = String(values.fullName ?? '').trim();
+    const jobTitle = String(values.jobTitle ?? '').trim() || message('موظف', 'Employee');
+    const salary = parseAmount(values.salary);
+    const branchName = String(values.branchName ?? '').trim();
+    if (!fullName) errors.push(message('اسم الموظف مطلوب.', 'Employee name is required.'));
+    if (salary === null || salary < 0) errors.push(message(
+      'الراتب الأساسي يجب أن يكون رقماً غير سالب بدقتين عشريتين كحد أقصى.',
+      'Basic salary must be a non-negative number with up to two decimal places.'
+    ));
+    return {
+      rowNumber,
+      fullName,
+      jobTitle,
+      salary,
+      branchName,
+      errors
+    };
+  }
+
   if (type === 'partners') {
     const name = String(values.name ?? '').trim();
     const partnerType = parsePartnerType(values.type);
