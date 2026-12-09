@@ -378,6 +378,7 @@ export default function ItemsManager({ org, activeBranch }) {
                   <th className="px-5 py-3.5">{t('سعر البيع', 'Sale Price')}</th>
                   <th className="px-5 py-3.5">{t('نسبة الضريبة', 'Tax Rate')}</th>
                   <th className="px-5 py-3.5">{t('النوع', 'Type')}</th>
+                  <th className="px-5 py-3.5">{t('الكمية المتوفرة', 'Available Stock')}</th>
                   <th className="px-5 py-3.5">{t('الحالة', 'Status')}</th>
                   <th className="px-5 py-3.5">{t('الإجراءات', 'Actions')}</th>
                 </tr>
