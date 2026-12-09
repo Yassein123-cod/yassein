@@ -1125,7 +1125,7 @@ export default function Dashboard({ workspace, onSignOut }) {
         )}
 
         {activeTab === 'invoices' && <InvoiceHistory org={org} />}
-        {activeTab === 'items' && <ItemsManager org={org} />}
+        {activeTab === 'items' && <ItemsManager org={org} activeBranch={activeBranch} />}
         {(activeTab === 'customers' || activeTab === 'suppliers') && (
           <BusinessPartnersManager
             key={activeTab}

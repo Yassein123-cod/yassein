@@ -16,6 +16,7 @@ export async function createPosInvoiceAndEntry({
 }) {
   const region = organizationRegion(org);
   const invoiceItems = items.map((item) => ({
+    id: item.id,
     name: item.name_ar,
     price: Number(item.sale_price),
     qty: Number(item.qty),

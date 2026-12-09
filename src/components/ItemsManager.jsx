@@ -9,10 +9,11 @@ const EMPTY_FORM = {
   name_ar: '',
   sale_price: '',
   tax_rate: '',
-  item_type: 'service'
+  item_type: 'service',
+  opening_stock: '0'
 };
 
-export default function ItemsManager({ org }) {
+export default function ItemsManager({ org, activeBranch }) {
   const { language, t } = useLanguage();
   const orgId = org.id;
   const region = organizationRegion(org);
@@ -20,6 +21,7 @@ export default function ItemsManager({ org }) {
   const dir = language === 'ar' ? 'rtl' : 'ltr';
   const formatPrice = (price) => formatNumber(price);
   const [items, setItems] = useState([]);
+  const [soldQuantities, setSoldQuantities] = useState({});
   const [form, setForm] = useState(() => ({ ...EMPTY_FORM, tax_rate: String(region.tax_rate) }));
   const [editingItemId, setEditingItemId] = useState(null);
   const [editForm, setEditForm] = useState(EMPTY_FORM);
@@ -31,7 +33,7 @@ export default function ItemsManager({ org }) {
   const queryItems = useCallback(async () => {
     const { data, error } = await supabase
       .from('items')
-      .select('id, name_ar, sale_price, tax_rate, item_type, is_active')
+      .select('id, name_ar, sale_price, tax_rate, item_type, is_active, opening_stock')
       .eq('org_id', orgId)
       .order('name_ar', { ascending: true });
 
@@ -39,11 +41,36 @@ export default function ItemsManager({ org }) {
     return data || [];
   }, [orgId]);
 
+  const querySoldQuantities = useCallback(async () => {
+    let query = supabase.from('invoices').select('items, branch_id').eq('org_id', orgId);
+    if (activeBranch?.id) {
+      query = query.eq('branch_id', activeBranch.id);
+    }
+    const { data, error } = await query;
+    if (error) return {};
+
+    const totals = {};
+    (data || []).forEach((inv) => {
+      const list = Array.isArray(inv.items) ? inv.items : [];
+      list.forEach((i) => {
+        const id = i.id;
+        const qty = Number(i.qty) || 0;
+        if (id) {
+          totals[id] = (totals[id] || 0) + qty;
+        }
+      });
+    });
+    return totals;
+  }, [orgId, activeBranch?.id]);
+
   useEffect(() => {
     let active = true;
-    queryItems()
-      .then((data) => {
-        if (active) setItems(data);
+    Promise.all([queryItems(), querySoldQuantities()])
+      .then(([itemsData, soldData]) => {
+        if (active) {
+          setItems(itemsData);
+          setSoldQuantities(soldData);
+        }
       })
       .catch((error) => {
         if (active) setErrorMsg(error.message || t('تعذر تحميل المنتجات والخدمات.', 'Unable to load products and services.'));
@@ -55,12 +82,14 @@ export default function ItemsManager({ org }) {
     return () => {
       active = false;
     };
-  }, [queryItems, t]);
+  }, [queryItems, querySoldQuantities, t]);
 
   const refreshItems = async () => {
     setErrorMsg('');
     try {
-      setItems(await queryItems());
+      const [itemsData, soldData] = await Promise.all([queryItems(), querySoldQuantities()]);
+      setItems(itemsData);
+      setSoldQuantities(soldData);
     } catch (error) {
       setErrorMsg(error.message || t('تعذر تحديث قائمة المنتجات والخدمات.', 'Unable to refresh the product and service list.'));
     }
@@ -70,15 +99,18 @@ export default function ItemsManager({ org }) {
     event.preventDefault();
     const salePrice = Number(form.sale_price);
     const taxRate = Number(form.tax_rate);
+    const openingStock = form.item_type === 'product' ? Number(form.opening_stock || 0) : 0;
     if (
       !form.name_ar.trim() ||
       !Number.isFinite(salePrice) ||
       salePrice <= 0 ||
       !Number.isFinite(taxRate) ||
       taxRate < 0 ||
-      taxRate > 100
+      taxRate > 100 ||
+      !Number.isFinite(openingStock) ||
+      openingStock < 0
     ) {
-      setErrorMsg(t('أدخل اسم الصنف وسعر بيع صحيحاً ونسبة ضريبة بين 0 و100.', 'Enter an item name, a valid sale price, and a tax rate between 0 and 100.'));
+      setErrorMsg(t('أدخل اسم الصنف وسعر بيع صحيحاً ونسبة ضريبة بين 0 و100 ورصيد افتتاحي صحيح.', 'Enter an item name, a valid sale price, a tax rate between 0 and 100, and a valid opening stock.'));
       return;
     }
 
@@ -92,6 +124,7 @@ export default function ItemsManager({ org }) {
         sale_price: salePrice,
         tax_rate: taxRate,
         item_type: form.item_type,
+        opening_stock: openingStock,
         is_active: true
       }]);
 
@@ -112,7 +145,8 @@ export default function ItemsManager({ org }) {
       name_ar: item.name_ar || '',
       sale_price: String(item.sale_price ?? ''),
       tax_rate: String(item.tax_rate ?? region.tax_rate),
-      item_type: item.item_type || 'service'
+      item_type: item.item_type || 'service',
+      opening_stock: String(item.opening_stock ?? 0)
     });
     setErrorMsg('');
     setSuccessMsg('');
@@ -122,15 +156,18 @@ export default function ItemsManager({ org }) {
     event.preventDefault();
     const salePrice = Number(editForm.sale_price);
     const taxRate = Number(editForm.tax_rate);
+    const openingStock = editForm.item_type === 'product' ? Number(editForm.opening_stock || 0) : 0;
     if (
       !editForm.name_ar.trim() ||
       !Number.isFinite(salePrice) ||
       salePrice <= 0 ||
       !Number.isFinite(taxRate) ||
       taxRate < 0 ||
-      taxRate > 100
+      taxRate > 100 ||
+      !Number.isFinite(openingStock) ||
+      openingStock < 0
     ) {
-      setErrorMsg(t('أدخل اسم الصنف وسعر بيع صحيحاً ونسبة ضريبة بين 0 و100.', 'Enter an item name, a valid sale price, and a tax rate between 0 and 100.'));
+      setErrorMsg(t('أدخل اسم الصنف وسعر بيع صحيحاً ونسبة ضريبة بين 0 و100 ورصيد افتتاحي صحيح.', 'Enter an item name, a valid sale price, a tax rate between 0 and 100, and a valid opening stock.'));
       return;
     }
 
@@ -143,7 +180,8 @@ export default function ItemsManager({ org }) {
           name_ar: editForm.name_ar.trim(),
           sale_price: salePrice,
           tax_rate: taxRate,
-          item_type: editForm.item_type
+          item_type: editForm.item_type,
+          opening_stock: openingStock
         })
         .eq('id', itemId)
         .eq('org_id', orgId);
@@ -263,6 +301,22 @@ export default function ItemsManager({ org }) {
           <option value="product">{t('منتج', 'Product')}</option>
         </select>
       </div>
+      {values.item_type === 'product' && (
+        <div>
+          <label htmlFor={`${prefix}-opening-stock`} className="mb-1.5 block text-xs font-bold text-slate-700">
+            {t('الرصيد الافتتاحي', 'Opening Stock')}
+          </label>
+          <input
+            id={`${prefix}-opening-stock`}
+            type="number"
+            min="0"
+            step="1"
+            value={values.opening_stock}
+            onChange={(event) => setValues((current) => ({ ...current, opening_stock: event.target.value }))}
+            className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-[#15803D] focus:ring-2 focus:ring-green-100"
+          />
+        </div>
+      )}
     </>
   );
 
@@ -276,7 +330,7 @@ export default function ItemsManager({ org }) {
           </p>
         </div>
 
-        <form onSubmit={handleCreate} className="grid gap-4 md:grid-cols-2 xl:grid-cols-[1fr_190px_130px_150px_auto] xl:items-end">
+        <form onSubmit={handleCreate} className="grid gap-4 md:grid-cols-2 xl:grid-cols-[1fr_150px_110px_130px_140px_auto] xl:items-end">
           {renderItemFields(form, setForm, 'new-item')}
           <button
             type="submit"
