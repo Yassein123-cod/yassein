@@ -386,8 +386,7 @@ function SubscriptionPlans({ org, expired, wasPaid = false, onClose, onSignOut, 
             <article className="subscription-plan-card" key={plan.id}>
               <span className="subscription-plan-duration">{plan.duration}</span>
               <h2>{plan.name}</h2>
-              <div className="subscription-plan-price">
-                {t('تواصل معنا لمعرفة السعر', 'Contact us for pricing')}
+              <div className="subscription-plan-price">{plan.id === 'monthly' ? `${import.meta.env.VITE_PLAN_MONTHLY_SAR || 149} ${t('ر.س / شهرياً', 'SAR / mo')}` : `${import.meta.env.VITE_PLAN_ANNUAL_SAR || 1490} ${t('ر.س / سنوياً (شهرين مجاناً)', 'SAR / yr (2 months free)')}`}{t('تواصل معنا لمعرفة السعر', 'Contact us for pricing')}
               </div>
               <p>{t('يتم تأكيد تفاصيل الاشتراك والتفعيل مباشرة مع فريقنا.', 'Our team will confirm your subscription and activation details.')}</p>
               <div className="subscription-contact-list">
