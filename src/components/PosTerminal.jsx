@@ -1,4 +1,256 @@
-return (
+﻿import React, { useCallback, useEffect, useState } from 'react';
+import {
+  ShoppingCart,
+  Plus,
+  Minus,
+  Trash2,
+  Banknote,
+  CreditCard,
+  Clock,
+  CheckCircle2,
+  Receipt,
+  Eye,
+  Loader2
+} from 'lucide-react';
+import { createPosInvoiceAndEntry } from '../services/posService';
+import { calculatePosTotals } from '../services/posCalculations';
+import { supabase } from '../lib/supabase';
+import PosReceiptModal from './PosReceiptModal';
+import { useLanguage } from '../i18n/LanguageContext';
+import { formatCurrency as formatLocalizedCurrency, formatNumber } from '../utils/formatters';
+import { organizationRegion } from '../config/regions';
+
+export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
+  const { language, t } = useLanguage();
+  const dir = language === 'ar' ? 'rtl' : 'ltr';
+  const region = organizationRegion(org);
+  const defaultTaxRate = region.tax_rate;
+  const formatCurrency = (value) => formatLocalizedCurrency(value, language, { currency: region.currency_code, currencySymbol: region.currency_symbol });
+  const [catalog, setCatalog] = useState([]);
+  const [soldQuantities, setSoldQuantities] = useState({});
+  const [purchasedQuantities, setPurchasedQuantities] = useState({});
+  const [loadingCatalog, setLoadingCatalog] = useState(true);
+  const [catalogError, setCatalogError] = useState('');
+  const [cart, setCart] = useState([]);
+  const [customName, setCustomName] = useState('');
+  const [customPrice, setCustomPrice] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState('cash');
+  const [submitting, setSubmitting] = useState(false);
+  const [lastReceipt, setLastReceipt] = useState(null);
+  const [receiptModalOpen, setReceiptModalOpen] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  const queryCatalog = useCallback(async () => {
+    const { data, error } = await supabase
+      .from('items')
+      .select('id, name_ar, sale_price, tax_rate, item_type, is_active, opening_stock')
+      .eq('org_id', org.id)
+      .eq('is_active', true)
+      .order('name_ar', { ascending: true });
+
+    if (error) throw error;
+    return (data || []).map((item) => ({
+      ...item,
+      sale_price: Number(item.sale_price),
+      tax_rate: Number(item.tax_rate ?? defaultTaxRate),
+      opening_stock: Number(item.opening_stock) || 0
+    }));
+  }, [org.id, defaultTaxRate]);
+
+  const querySoldQuantities = useCallback(async () => {
+    let query = supabase.from('invoices').select('items, branch_id').eq('org_id', org.id);
+    if (activeBranch?.id) {
+      query = query.eq('branch_id', activeBranch.id);
+    }
+    const { data, error } = await query;
+    if (error) return {};
+
+    const totals = {};
+    (data || []).forEach((inv) => {
+      const list = Array.isArray(inv.items) ? inv.items : [];
+      list.forEach((i) => {
+        const id = i.id;
+        const qty = Number(i.qty) || 0;
+        if (id) {
+          totals[id] = (totals[id] || 0) + qty;
+        }
+      });
+    });
+    return totals;
+  }, [org.id, activeBranch?.id]);
+
+  const queryPurchasedQuantities = useCallback(async () => {
+    let query = supabase.from('purchase_invoices').select('items, branch_id').eq('org_id', org.id);
+    if (activeBranch?.id) {
+      query = query.eq('branch_id', activeBranch.id);
+    }
+    const { data, error } = await query;
+    if (error) return {};
+
+    const totals = {};
+    (data || []).forEach((inv) => {
+      const list = Array.isArray(inv.items) ? inv.items : [];
+      list.forEach((i) => {
+        const id = i.id || i.item_id;
+        const qty = Number(i.qty ?? i.quantity) || 0;
+        if (id) {
+          totals[id] = (totals[id] || 0) + qty;
+        }
+      });
+    });
+    return totals;
+  }, [org.id, activeBranch?.id]);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([queryCatalog(), querySoldQuantities(), queryPurchasedQuantities()])
+      .then(([items, soldData, purchasedData]) => {
+        if (active) {
+          setCatalog(items);
+          setSoldQuantities(soldData);
+          setPurchasedQuantities(purchasedData);
+        }
+      })
+      .catch((error) => {
+        if (active) setCatalogError(error.message || t('تعذر تحميل أصناف نقطة البيع.', 'Unable to load point-of-sale items.'));
+      })
+      .finally(() => {
+        if (active) setLoadingCatalog(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [queryCatalog, querySoldQuantities, queryPurchasedQuantities, t]);
+
+  const refreshCatalog = async (showSpinner = true) => {
+    if (showSpinner) setLoadingCatalog(true);
+    setCatalogError('');
+    try {
+      const [items, soldData, purchasedData] = await Promise.all([
+        queryCatalog(),
+        querySoldQuantities(),
+        queryPurchasedQuantities()
+      ]);
+      setCatalog(items);
+      setSoldQuantities(soldData);
+      setPurchasedQuantities(purchasedData);
+    } catch (error) {
+      setCatalogError(error.message || t('تعذر تحميل أصناف نقطة البيع.', 'Unable to load point-of-sale items.'));
+    } finally {
+      if (showSpinner) setLoadingCatalog(false);
+    }
+  };
+
+  const getAvailableStock = useCallback((item) => {
+    if (!item || item.item_type !== 'product') return null;
+    return (Number(item.opening_stock) || 0) + (purchasedQuantities[item.id] || 0) - (soldQuantities[item.id] || 0);
+  }, [purchasedQuantities, soldQuantities]);
+
+  const addToCart = (item) => {
+    setErrorMsg('');
+    const available = getAvailableStock(item);
+    const existing = cart.find((i) => i.id === item.id);
+    const currentQty = existing ? existing.qty : 0;
+
+    if (available !== null && currentQty + 1 > available) {
+      setErrorMsg(
+        available <= 0
+          ? t(`نفدت كمية المنتج "${item.name_ar}" من المخزون.`, `"${item.name_ar}" is out of stock.`)
+          : t(`الكمية المتوفرة من "${item.name_ar}" هي ${available} فقط.`, `Only ${available} units of "${item.name_ar}" are available.`)
+      );
+      return;
+    }
+
+    setCart((prev) => {
+      const found = prev.find((i) => i.id === item.id);
+      if (found) {
+        return prev.map((i) => (i.id === item.id ? { ...i, qty: i.qty + 1 } : i));
+      }
+      return [...prev, { ...item, qty: 1 }];
+    });
+  };
+
+  const handleAddCustomItem = (e) => {
+    e.preventDefault();
+    const priceNum = parseFloat(customPrice);
+    if (!customName.trim() || isNaN(priceNum) || priceNum <= 0) return;
+
+    addToCart({
+      id: `custom-${Date.now()}`,
+      name_ar: customName.trim(),
+      sale_price: priceNum,
+      tax_rate: region.tax_rate,
+      item_type: 'service'
+    });
+    setCustomName('');
+    setCustomPrice('');
+  };
+
+  const updateQty = (id, delta) => {
+    setErrorMsg('');
+    const targetItem = cart.find((i) => i.id === id);
+    if (!targetItem) return;
+
+    if (delta > 0) {
+      const catalogItem = catalog.find((c) => c.id === id) || targetItem;
+      const available = getAvailableStock(catalogItem);
+      if (available !== null && targetItem.qty + delta > available) {
+        setErrorMsg(t(`لا يمكن تجاوز الكمية المتوفرة (${available}) لصنف "${targetItem.name_ar}".`, `Cannot exceed available stock (${available}) for "${targetItem.name_ar}".`));
+        return;
+      }
+    }
+
+    setCart((prev) =>
+      prev
+        .map((i) => (i.id === id ? { ...i, qty: i.qty + delta } : i))
+        .filter((i) => i.qty > 0)
+    );
+  };
+
+  const { subtotal, vatAmount, totalAmount } = calculatePosTotals(cart, region.tax_rate);
+
+  const handleCheckout = async () => {
+    if (cart.length === 0) return;
+    setErrorMsg('');
+
+    for (const cartItem of cart) {
+      const catalogItem = catalog.find((c) => c.id === cartItem.id) || cartItem;
+      const available = getAvailableStock(catalogItem);
+      if (available !== null && cartItem.qty > available) {
+        setErrorMsg(
+          available <= 0
+            ? t(`نفدت كمية "${cartItem.name_ar}" من المخزون. احذفه من السلة لإتمام الفاتورة.`, `"${cartItem.name_ar}" is out of stock. Remove it from the cart to checkout.`)
+            : t(`الكمية المطلوبة من "${cartItem.name_ar}" (${cartItem.qty}) تتجاوز المتوفر (${available}).`, `Requested quantity for "${cartItem.name_ar}" (${cartItem.qty}) exceeds available stock (${available}).`)
+        );
+        return;
+      }
+    }
+
+    setSubmitting(true);
+
+    try {
+      const result = await createPosInvoiceAndEntry({
+        orgId: org.id,
+        org,
+        branch: activeBranch,
+        items: cart,
+        paymentMethod
+      });
+
+      setLastReceipt(result);
+      setReceiptModalOpen(true);
+      setCart([]);
+      await refreshCatalog(false);
+      if (onInvoiceCreated) onInvoiceCreated();
+    } catch (err) {
+      setErrorMsg(err.message || t('حدث خطأ أثناء إصدار الفاتورة والقيد', 'An error occurred while issuing the invoice and journal entry.'));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6" dir={dir}>
       {/* القسم الأيمن: الأصناف والخدمات */}
       <div className="lg:col-span-2 space-y-6">
@@ -327,4 +579,4 @@ return (
       )}
     </div>
   );
-   
+}
