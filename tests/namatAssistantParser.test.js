@@ -34,3 +34,8 @@ test('a credit sale "to the customer" is still classified correctly after the ha
   assert.equal(sale.type, 'add-sale');
   assert.equal(sale.paymentMethod, 'customer');
 });
+
+test('journal entry navigation opens the creation form when the user wants to add one, the register otherwise', () => {
+  assert.deepEqual(parseLocalAssistantIntent('سجل قيد جديد'), { type: 'screen-navigation', target: 'newJournal' });
+  assert.deepEqual(parseLocalAssistantIntent('افتح القيود اليومية'), { type: 'screen-navigation', target: 'journal' });
+});

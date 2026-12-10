@@ -309,7 +309,7 @@ export function parseLocalAssistantIntent(message) {
     };
   }
 
-  const screenMatch = normalized.match(/(?:كشف\s*(?:ال\s*)?حساب|الاستاذ\s*العام|فواتير\s*مشتريات|مشتريات|موردين|الموردين|مورد|عملا|العملا|عميل|مستودع(?:ات)?|مخازن|فواتير|فاتوره|نقطه\s*البيع|نقاط\s*البيع|الموظفين|دليل\s*الموظفين|مسير\s*الرواتب|الرواتب|الفروع|فرع|الصناديق|دليل\s*الحسابات|شجره\s*الحسابات|الحسابات|القيود\s*اليوميه|القيود|اعدادات|الاعدادات|items|invoices|customers|suppliers|purchases|warehouses|employees|payroll|branches|accounts|statement|ledger|pos|journal|settings)/i);
+  const screenMatch = normalized.match(/(?:كشف\s*(?:ال\s*)?حساب|الاستاذ\s*العام|فواتير\s*مشتريات|مشتريات|موردين|الموردين|مورد|عملا|العملا|عميل|مستودع(?:ات)?|مخازن|فواتير|فاتوره|نقطه\s*البيع|نقاط\s*البيع|الموظفين|دليل\s*الموظفين|مسير\s*الرواتب|الرواتب|الفروع|فرع|الصناديق|دليل\s*الحسابات|شجره\s*الحسابات|الحسابات|القيود\s*اليوميه|القيود|قيد|اعدادات|الاعدادات|items|invoices|customers|suppliers|purchases|warehouses|employees|payroll|branches|accounts|statement|ledger|pos|journal|settings)/i);
   if (screenMatch) {
     const phrase = screenMatch[0];
     const target = /(?:كشف|الاستاذ|statement|ledger)/i.test(phrase)
@@ -334,8 +334,8 @@ export function parseLocalAssistantIntent(message) {
       ? 'branches'
       : /(?:حساب|accounts)/i.test(phrase)
       ? 'accounts'
-      : /(?:قيد|journal)/i.test(phrase)
-      ? 'journal'
+      : /(?:قيود|قيد|journal)/i.test(phrase)
+      ? (mutationVerb ? 'newJournal' : 'journal')
       : /(?:اعدادات|settings)/i.test(phrase)
       ? 'settings'
       : 'items';
@@ -372,8 +372,9 @@ export const isGeminiAssistantEnabled = Boolean(GEMINI_API_KEY);
 // values of Dashboard.jsx's NAV_GROUPS so screen-navigation targets always resolve.
 const VALID_SCREEN_TARGETS = new Set([
   'pos', 'items', 'newItem', 'customers', 'newCustomer', 'suppliers', 'newSupplier',
-  'purchases', 'newPurchase', 'expenses', 'journal', 'branches', 'warehouses', 'accounts',
-  'employees', 'newEmployee', 'payroll', 'invoices', 'statement', 'reports', 'settings'
+  'purchases', 'newPurchase', 'expenses', 'newExpense', 'journal', 'newJournal', 'branches',
+  'warehouses', 'accounts', 'employees', 'newEmployee', 'payroll', 'invoices', 'statement',
+  'reports', 'settings'
 ]);
 const VALID_REPORT_TABS = new Set(['summary', 'income-statement', 'trial-balance']);
 const VALID_PAYMENT_METHODS = new Set(['cash', 'card', 'bnpl', 'customer']);
@@ -415,7 +416,7 @@ const SYSTEM_INSTRUCTION = `أنت المحرك الذكي لتحليل طلبا
 {"type":"financial-query"}
 
 11. الانتقال إلى شاشة معينة في النظام بدون تنفيذ أي عملية:
-{"type":"screen-navigation","target":"قيمة واحدة فقط من: pos, items, newItem, customers, newCustomer, suppliers, newSupplier, purchases, newPurchase, expenses, journal, branches, warehouses, accounts, employees, newEmployee, payroll, invoices, statement, reports, settings"}
+{"type":"screen-navigation","target":"قيمة واحدة فقط من: pos, items, newItem, customers, newCustomer, suppliers, newSupplier, purchases, newPurchase, expenses, newExpense, journal, newJournal, branches, warehouses, accounts, employees, newEmployee, payroll, invoices, statement, reports, settings"}
 
 12. فتح تقرير محدد (قائمة الدخل أو ميزان المراجعة أو الملخص):
 {"type":"report-navigation","reportTab":"summary" أو "income-statement" أو "trial-balance"}
@@ -441,6 +442,7 @@ const SYSTEM_INSTRUCTION = `أنت المحرك الذكي لتحليل طلبا
 - عبارات مثل "عايز"، "ابغى"، "ابي"، "ضيف"، "سجل"، "سوي"، "اعمل"، "هاته"، "طلعلي"، "وريني"، "بدي"، "حاب" كلها بنفس معنى الطلب أو الإنشاء بغض النظر عن اللهجة.
 - فرّق بين "إضافة فاتورة بيع/إيراد مباشر" (add-sale) وبين "تسجيل مصروف" (add-expense) حسب سياق الجملة: بعت/دخل/استلمت مقابل صرفت/دفعت/اشتريت.
 - لا يوجد إجراء لتسجيل فاتورة مشتريات مباشرة عبر المحادثة؛ أي طلب لتسجيل مشتريات أو فاتورة من مورد يُحوَّل دائماً إلى {"type":"screen-navigation","target":"newPurchase"} لأن تفاصيلها تحتاج شاشة مخصصة.
+- لا يوجد إجراء لإنشاء قيد يومي يدوي مباشر عبر المحادثة لأنه يحتاج أسطر مدين ودائن متوازنة؛ أي طلب لإنشاء أو تسجيل قيد يومي جديد (مثل "سوي قيد" أو "اضف قيد يومي") يُحوَّل دائماً إلى {"type":"screen-navigation","target":"newJournal"}.
 - لا يوجد إجراء مباشر لحذف أو تعديل سجل موجود عبر المحادثة؛ أي طلب حذف أو تعديل (مثل: "عدل سعر صنف" أو "احذف عميل") يُحوَّل إلى screen-navigation لأقرب شاشة قوائم ليقوم المستخدم بالتعديل أو الحذف منها مباشرة.
 - إذا ذكر المستخدم اسم عميل أو مورد أو موظف أو فرع صراحة، استخرج الاسم ورقم الجوال والرقم الضريبي بدقة إن وُجدت، واترك أي حقل غير مذكور فارغاً أو null.
 - استخدم chat-reply فقط للأسئلة العامة أو طلب النصيحة التي لا تقابل أي إجراء مما سبق؛ لا تستخدمه لتنفيذ عملية فعلية.

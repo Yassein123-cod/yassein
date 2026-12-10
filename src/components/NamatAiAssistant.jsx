@@ -51,8 +51,9 @@ const QUICK_PROMPTS = [
 
 const GUIDE_TARGETS = [
   'pos', 'items', 'newItem', 'customers', 'newCustomer', 'suppliers', 'newSupplier',
-  'purchases', 'newPurchase', 'expenses', 'journal', 'branches', 'warehouses', 'accounts',
-  'employees', 'newEmployee', 'payroll', 'invoices', 'statement', 'reports', 'settings'
+  'purchases', 'newPurchase', 'expenses', 'newExpense', 'journal', 'newJournal', 'branches',
+  'warehouses', 'accounts', 'employees', 'newEmployee', 'payroll', 'invoices', 'statement',
+  'reports', 'settings'
 ];
 const REPORT_PRINT_TARGETS = {
   summary: 'financial-summary',
@@ -164,11 +165,11 @@ function getGuide(query, t) {
       t('حدد طريقة الدفع واضغط «إصدار الفاتورة وترحيل القيد».', 'Choose a payment method and select “Issue invoice and post entry”.')
     ];
   } else if (/(?:قيد|قيود|journal|entry)/i.test(text)) {
-    target = 'journal';
+    target = 'newJournal';
     title = t('إدارة القيود اليومية', 'Managing journal entries');
     steps = [
-      t('افتح «القيود اليومية» من القائمة الجانبية.', 'Open “Journal entries” from the sidebar.'),
-      t('اختر إضافة قيد، ثم أدخل التاريخ والفرع والبيان وأسطر الحسابات.', 'Select Add entry, then enter the date, branch, description, and account lines.'),
+      t('افتح «القيود اليومية» من القائمة الجانبية، ثم اضغط «إضافة قيد يومي يدوي».', 'Open “Journal entries” from the sidebar, then select “Add manual journal entry”.'),
+      t('أدخل التاريخ والفرع والبيان وأسطر الحسابات.', 'Enter the date, branch, description, and account lines.'),
       t('تأكد من تساوي المدين والدائن قبل ترحيل القيد.', 'Make sure debits and credits balance before posting.')
     ];
   } else if (/(?:فرع|فروع|branch)/i.test(text)) {
@@ -266,10 +267,10 @@ function getGuide(query, t) {
       t('احفظ الصنف؛ ستظهر الأصناف المفعّلة في نقطة البيع.', 'Save the item; active items will appear in point of sale.')
     ];
   } else if (/(?:مصروف|سند|تحويل|expense|voucher|transfer)/i.test(text)) {
-    target = 'expenses';
+    target = 'newExpense';
     title = t('تسجيل مصروف أو تحويل', 'Recording an expense or transfer');
     steps = [
-      t('افتح «المصروفات والتحويلات» من القائمة الجانبية.', 'Open “Expenses & transfers” from the sidebar.'),
+      t('افتح «سندات الصرف والتحويلات» من القائمة الجانبية، ثم اضغط «سند جديد».', 'Open “Vouchers & transfers” from the sidebar, then select “New voucher”.'),
       t('اختر سند صرف أو تحويل نقدي، ثم حدد الحسابات والمبلغ.', 'Choose an expense voucher or cash transfer, then select accounts and amount.'),
       t('راجع البيان والضريبة قبل حفظ العملية وترحيل القيد.', 'Review the description and tax before saving and posting.')
     ];
@@ -405,7 +406,7 @@ export default function NamatAiAssistant({
   const getGuideTarget = (query) => {
     const text = normalizeArabic(query);
     if (/(?:نقاط\s*البيع|فاتوره|pos|point\s+of\s+sale|invoice)/i.test(text)) return 'pos';
-    if (/(?:قيد|قيود|journal|entry)/i.test(text)) return 'journal';
+    if (/(?:قيد|قيود|journal|entry)/i.test(text)) return 'newJournal';
     if (/(?:فرع|فروع|branch)/i.test(text)) return 'branches';
     if (/(?:موظف|موظفين|عامل|employees|worker)/i.test(text)) return 'employees';
     if (/(?:رواتب|مسير|payroll|salary)/i.test(text)) return 'payroll';
@@ -418,7 +419,7 @@ export default function NamatAiAssistant({
     if (/(?:مشتريات|purchase)/i.test(text)) return 'purchases';
     if (/(?:مستودع|مخزن|warehouse)/i.test(text)) return 'warehouses';
     if (/(?:صنف|منتج|خدمه|مخزون|item|product|service|inventory)/i.test(text)) return 'items';
-    if (/(?:مصروف|سند|تحويل|expense|voucher|transfer)/i.test(text)) return 'expenses';
+    if (/(?:مصروف|سند|تحويل|expense|voucher|transfer)/i.test(text)) return 'newExpense';
     return 'reports';
   };
 

@@ -2,11 +2,13 @@ import React, { useEffect, useState, useCallback } from 'react';
 import {
   Receipt,
   ArrowLeftRight,
+  ArrowRight,
   CheckCircle2,
   Loader2,
   Banknote,
   Building,
   Paperclip,
+  Plus,
   Printer,
   X
 } from 'lucide-react';
@@ -30,9 +32,10 @@ import {
   formatDate as formatLocalizedDate
 } from '../utils/formatters';
 
-export default function ExpensesAndTransfers({ org, activeBranch, isOwner = false, onOpenSettings }) {
+export default function ExpensesAndTransfers({ org, activeBranch, isOwner = false, onOpenSettings, pageMode = 'list', onOpenCreate, onBackToList }) {
   const { language, t } = useLanguage();
   const dir = language === 'ar' ? 'rtl' : 'ltr';
+  const isCreateMode = pageMode === 'create';
   const region = organizationRegion(org);
   const currency = currencyLabel(org, language);
   const formatCurrency = (value) => formatLocalizedCurrency(value, language, { currency: region.currency_code, currencySymbol: region.currency_symbol });
@@ -340,7 +343,9 @@ export default function ExpensesAndTransfers({ org, activeBranch, isOwner = fals
 
   return (
     <div className="space-y-6" dir={dir}>
-      <AnomalyAlertsPanel org={org} isOwner={isOwner} refreshKey={alertsRefresh} />
+      {!isCreateMode && <AnomalyAlertsPanel org={org} isOwner={isOwner} refreshKey={alertsRefresh} />}
+      {isCreateMode && (
+      <>
       {/* الترويسة وأزرار التبديل */}
       <div className="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6 flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -351,40 +356,52 @@ export default function ExpensesAndTransfers({ org, activeBranch, isOwner = fals
           </p>
         </div>
 
-        <div className="flex bg-slate-100 p-1 rounded-xl">
-          <button
-            type="button"
-            onClick={() => {
-              setMode('expense');
-              setSuccessInfo(null);
-              setErrorMsg('');
-            }}
-            className={`px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition cursor-pointer ${
-              mode === 'expense'
-                ? 'bg-white text-indigo-700 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Receipt className="w-4 h-4" />
-            <span>{t('سند صرف / مصروف', 'Expense Voucher')}</span>
-          </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex bg-slate-100 p-1 rounded-xl">
+            <button
+              type="button"
+              onClick={() => {
+                setMode('expense');
+                setSuccessInfo(null);
+                setErrorMsg('');
+              }}
+              className={`px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition cursor-pointer ${
+                mode === 'expense'
+                  ? 'bg-white text-indigo-700 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Receipt className="w-4 h-4" />
+              <span>{t('سند صرف / مصروف', 'Expense Voucher')}</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              setMode('transfer');
-              setSuccessInfo(null);
-              setErrorMsg('');
-            }}
-            className={`px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition cursor-pointer ${
-              mode === 'transfer'
-                ? 'bg-white text-indigo-700 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <ArrowLeftRight className="w-4 h-4" />
-            <span>{t('تحويل نقدي / توريد للبنك', 'Cash Transfer / Bank Deposit')}</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMode('transfer');
+                setSuccessInfo(null);
+                setErrorMsg('');
+              }}
+              className={`px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition cursor-pointer ${
+                mode === 'transfer'
+                  ? 'bg-white text-indigo-700 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <ArrowLeftRight className="w-4 h-4" />
+              <span>{t('تحويل نقدي / توريد للبنك', 'Cash Transfer / Bank Deposit')}</span>
+            </button>
+          </div>
+          {onBackToList && (
+            <button
+              type="button"
+              onClick={onBackToList}
+              className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+            >
+              <ArrowRight className="h-4 w-4" />
+              {t('العودة إلى سجل السندات', 'Back to voucher register')}
+            </button>
+          )}
         </div>
       </div>
 
@@ -683,11 +700,26 @@ export default function ExpensesAndTransfers({ org, activeBranch, isOwner = fals
           </div>
         </form>
       )}
+      </>
+      )}
 
+      {!isCreateMode && (
       <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
-        <div className="border-b border-slate-100 p-5">
-          <h3 className="text-base font-bold text-slate-800">{t('سجل السندات الصادرة', 'Issued Vouchers')}</h3>
-          <p className="mt-1 text-xs text-slate-500">{t('سندات الصرف والتحويل المسجلة لهذه المنشأة', 'Expense and transfer vouchers recorded for this organization.')}</p>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-5">
+          <div>
+            <h3 className="text-base font-bold text-slate-800">{t('سجل السندات الصادرة', 'Issued Vouchers')}</h3>
+            <p className="mt-1 text-xs text-slate-500">{t('سندات الصرف والتحويل المسجلة لهذه المنشأة', 'Expense and transfer vouchers recorded for this organization.')}</p>
+          </div>
+          {onOpenCreate && (
+            <button
+              type="button"
+              onClick={onOpenCreate}
+              className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700"
+            >
+              <Plus className="h-4 w-4" />
+              {t('سند جديد', 'New voucher')}
+            </button>
+          )}
         </div>
         {voucherError && (
           <div role="alert" className="border-b border-rose-100 bg-rose-50 p-4 text-sm text-rose-700">
@@ -745,6 +777,7 @@ export default function ExpensesAndTransfers({ org, activeBranch, isOwner = fals
           <p className="p-8 text-center text-sm text-slate-500">{t('لا توجد سندات صادرة حتى الآن.', 'No vouchers have been issued yet.')}</p>
         )}
       </section>
+      )}
 
       {printVoucher && (
         <VoucherPrintModal

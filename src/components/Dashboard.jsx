@@ -166,6 +166,7 @@ const NAV_GROUPS = [
     icon: Wallet,
     items: [
       { id: 'expenses', label: 'سندات الصرف والقبض والتحويلات', labelEn: 'Payment/receipt vouchers & transfers', tab: 'expenses', icon: Receipt },
+      { id: 'newExpense', label: 'سند صرف أو تحويل جديد', labelEn: 'New voucher / transfer', tab: 'newExpense', route: 'new-expense', icon: Plus },
       { id: 'bankReconciliation', label: 'التسوية البنكية وكشوف الشبكة', labelEn: 'Bank & POS reconciliation', tab: 'bankReconciliation', route: 'bank-reconciliation', icon: Landmark },
       {
         id: 'cashBalances',
@@ -186,6 +187,7 @@ const NAV_GROUPS = [
     icon: BookOpen,
     items: [
       { id: 'journal', label: 'القيود اليومية', labelEn: 'Journal entries', tab: 'journal', icon: FileText },
+      { id: 'newJournal', label: 'إضافة قيد يومي جديد', labelEn: 'Add journal entry', tab: 'newJournal', route: 'new-journal', icon: Plus },
       { id: 'statement', label: 'كشف حساب / الأستاذ العام', labelEn: 'Account statement / ledger', tab: 'statement', icon: FileSpreadsheet },
       { id: 'accounts', label: 'دليل الحسابات الشجري', labelEn: 'Chart of accounts', tab: 'accounts', icon: BookOpen },
       { id: 'dataImporter', label: 'مركز استيراد البيانات', labelEn: 'Data migration center', tab: 'dataImporter', icon: FileSpreadsheet }
@@ -768,8 +770,8 @@ export default function Dashboard({ workspace, onSignOut }) {
 
   const quickActions = [
     { label: 'فاتورة مبيعات (POS)', labelEn: 'Sales invoice (POS)', tab: 'pos', icon: ShoppingCart },
-    { label: 'سند صرف / مصروف', labelEn: 'Payment voucher / expense', tab: 'expenses', icon: Receipt },
-    { label: 'قيد يومي', labelEn: 'Journal entry', tab: 'journal', icon: FileText }
+    { label: 'سند صرف / مصروف', labelEn: 'Payment voucher / expense', tab: 'newExpense', icon: Receipt },
+    { label: 'قيد يومي', labelEn: 'Journal entry', tab: 'newJournal', icon: FileText }
   ];
   const hasValidVat = /^\d{15}$/.test(String(org.vat_number || ''));
   const subscription = getSubscriptionState(org, clock.getTime());
@@ -1335,18 +1337,29 @@ export default function Dashboard({ workspace, onSignOut }) {
         )}
 
         {/* تبويب المصروفات والتحويلات */}
-        {activeTab === 'expenses' && (
+        {(activeTab === 'expenses' || activeTab === 'newExpense') && (
           <ExpensesAndTransfers
+            key={activeTab}
             org={org}
             activeBranch={activeBranch}
             isOwner={orgUser.role === 'owner'}
             onOpenSettings={openSettings}
+            pageMode={activeTab === 'newExpense' ? 'create' : 'list'}
+            onOpenCreate={() => navigate({ id: 'newExpense', tab: 'newExpense', route: 'new-expense', group: 'finance' })}
+            onBackToList={() => navigate({ id: 'expenses', tab: 'expenses', group: 'finance' })}
           />
         )}
 
         {/* تبويب القيود اليومية */}
-        {activeTab === 'journal' && (
-          <JournalEntries org={org} onPrintReport={printReport} />
+        {(activeTab === 'journal' || activeTab === 'newJournal') && (
+          <JournalEntries
+            key={activeTab}
+            org={org}
+            onPrintReport={printReport}
+            mode={activeTab === 'newJournal' ? 'create' : 'list'}
+            onOpenCreate={() => navigate({ id: 'newJournal', tab: 'newJournal', route: 'new-journal', group: 'accounting' })}
+            onBackToList={() => navigate({ id: 'journal', tab: 'journal', group: 'accounting' })}
+          />
         )}
         {accountsError && activeTab === 'accounts' && (
           <div role="alert" className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">

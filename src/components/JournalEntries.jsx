@@ -18,11 +18,12 @@ import { createManualEntryNumber } from '../services/journalService';
 import { formatDate, formatNumber } from '../utils/formatters';
 import { currencyLabel } from '../config/regions';
 
-export default function JournalEntries({ org, onPrintReport }) {
+export default function JournalEntries({ org, onPrintReport, mode = 'list', onOpenCreate, onBackToList }) {
   const { language, t } = useLanguage();
   const currency = currencyLabel(org, language);
+  const isCreateMode = mode === 'create';
   const [entries, setEntries] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!isCreateMode);
   const [errorMsg, setErrorMsg] = useState('');
   const [showManualEntry, setShowManualEntry] = useState(false);
   const [entryDraft, setEntryDraft] = useState(null);
@@ -91,8 +92,12 @@ export default function JournalEntries({ org, onPrintReport }) {
   }, [org.id, t]);
 
   useEffect(() => {
+    if (isCreateMode) {
+      setLoading(false);
+      return undefined;
+    }
     fetchEntries();
-  }, [fetchEntries]);
+  }, [isCreateMode, fetchEntries]);
 
   const entryDates = entries
     .map((entry) => entry.entry_date)
@@ -101,11 +106,6 @@ export default function JournalEntries({ org, onPrintReport }) {
   const reportPeriod = entryDates.length
     ? `${formatDate(entryDates[0], language)} — ${formatDate(entryDates[entryDates.length - 1], language)}`
     : t('لا توجد قيود مسجلة', 'No journal entries recorded');
-
-  const openNewEntry = () => {
-    setEntryDraft(null);
-    setShowManualEntry(true);
-  };
 
   const openEditEntry = (entry) => {
     setEntryDraft({
@@ -146,6 +146,20 @@ export default function JournalEntries({ org, onPrintReport }) {
     setShowManualEntry(true);
   };
 
+  if (isCreateMode) {
+    return (
+      <ManualJournalEntryModal
+        org={org}
+        initialEntry={null}
+        variant="page"
+        onClose={onBackToList}
+        onCreated={async () => {
+          onBackToList?.();
+        }}
+      />
+    );
+  }
+
   return (
     <div className="journal-entries-screen space-y-6" dir={language === 'ar' ? 'rtl' : 'ltr'}>
       <div className="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6 flex flex-wrap items-center justify-between gap-4">
@@ -156,14 +170,16 @@ export default function JournalEntries({ org, onPrintReport }) {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={openNewEntry}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#15803D] px-4 py-2 text-xs font-bold text-white transition hover:bg-green-800"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span>{t('إضافة قيد يومي يدوي', 'Add manual journal entry')}</span>
-          </button>
+          {onOpenCreate && (
+            <button
+              type="button"
+              onClick={onOpenCreate}
+              className="inline-flex items-center gap-2 rounded-xl bg-[#15803D] px-4 py-2 text-xs font-bold text-white transition hover:bg-green-800"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>{t('إضافة قيد يومي يدوي', 'Add manual journal entry')}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={fetchEntries}
