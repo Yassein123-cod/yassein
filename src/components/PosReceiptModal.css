@@ -226,16 +226,17 @@
 }
 
 .pos-receipt-items th:nth-child(1) {
-  width: 34%;
+  width: 32%;
 }
 
 .pos-receipt-items th:nth-child(2) {
-  width: 12%;
+  width: 16%;
+  white-space: nowrap;
 }
 
 .pos-receipt-items th:nth-child(3),
 .pos-receipt-items th:nth-child(4) {
-  width: 27%;
+  width: 26%;
 }
 
 .pos-receipt-totals {
