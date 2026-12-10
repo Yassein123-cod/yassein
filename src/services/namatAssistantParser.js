@@ -111,6 +111,25 @@ function stripActionPrefix(value) {
     .trim();
 }
 
+// Best-effort extraction for "add a customer/supplier named X, phone Y" style requests,
+// used only by the offline fallback parser (Gemini handles the full range of phrasing).
+function extractPartnerDetails(text, nounPattern) {
+  const stripped = stripActionPrefix(text).replace(nounPattern, ' ').replace(/\s+/g, ' ').trim();
+  const digitsOnly = normalizeDigits(stripped);
+  const phoneMatch = digitsOnly.match(/\d{7,15}/);
+  let name = stripped;
+  if (phoneMatch) {
+    const phoneIndex = digitsOnly.indexOf(phoneMatch[0]);
+    name = stripped.slice(0, phoneIndex);
+  }
+  name = name
+    .replace(/(?:اسمه|اسمها|باسم|اسم|name|رقمه|رقمها|جواله|جوالها|هاتفه|phone|tel)\s*[:#]?\s*/ig, ' ')
+    .replace(/[،,;؛]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return { name, phone: phoneMatch ? phoneMatch[0] : '' };
+}
+
 export function parseLocalAssistantIntent(message) {
   const text = String(message || '').trim();
   const normalized = normalizeArabic(text);
@@ -149,7 +168,7 @@ export function parseLocalAssistantIntent(message) {
     const extracted = extractAmount(text);
     const asksCash = /(?:صندوق|الصندوق|نقد|كاش|cash)/i.test(normalized);
     const asksBank = /(?:بنك|البنك|شبكه|مدي|فيزا|card|bank)/i.test(normalized);
-    const paymentMethod = /(?:عميل|العملاء|اجل|ذمم)/i.test(normalized)
+    const paymentMethod = /(?:عميل|العملا|اجل|ذمم)/i.test(normalized)
       ? 'customer'
       : /(?:تابي|تمارا|تقسيط|bnpl)/i.test(normalized)
       ? 'bnpl'
@@ -202,6 +221,18 @@ export function parseLocalAssistantIntent(message) {
           salary: extracted.amount
         }
       : { type: 'clarify', prompt: 'employee-name' };
+  }
+
+  if (mutationVerb && /(?:عميل|عملا|customer)/i.test(normalized) &&
+      !/(?:كشف|قائمه|تقرير|دليل|سجل\s*العملا)/i.test(normalized)) {
+    const partner = extractPartnerDetails(text, /(?:عميل|عملاء|customer)/i);
+    return { type: 'add-customer', name: partner.name, phone: partner.phone, taxNumber: '' };
+  }
+
+  if (mutationVerb && /(?:مورد|موردين|supplier|vendor)/i.test(normalized) &&
+      !/(?:كشف|قائمه|تقرير|دليل|سجل\s*الموردين)/i.test(normalized)) {
+    const partner = extractPartnerDetails(text, /(?:مورد|موردين|supplier|vendor)/i);
+    return { type: 'add-supplier', name: partner.name, phone: partner.phone, taxNumber: '' };
   }
 
   if (createVerb && /^(?:حساب|صندوق|بنك|bank|account|cash)(?:\s|$)/i.test(commandRemainder)) {
@@ -278,15 +309,23 @@ export function parseLocalAssistantIntent(message) {
     };
   }
 
-  const screenMatch = normalized.match(/(?:كشف\s*(?:ال\s*)?حساب|الاستاذ\s*العام|فواتير|فاتوره|نقطه\s*البيع|نقاط\s*البيع|الموظفين|دليل\s*الموظفين|مسير\s*الرواتب|الرواتب|الفروع|فرع|الصناديق|دليل\s*الحسابات|شجره\s*الحسابات|الحسابات|القيود\s*اليوميه|القيود|items|invoices|employees|payroll|branches|accounts|statement|ledger|pos|journal)/i);
+  const screenMatch = normalized.match(/(?:كشف\s*(?:ال\s*)?حساب|الاستاذ\s*العام|فواتير\s*مشتريات|مشتريات|موردين|الموردين|مورد|عملا|العملا|عميل|مستودع(?:ات)?|مخازن|فواتير|فاتوره|نقطه\s*البيع|نقاط\s*البيع|الموظفين|دليل\s*الموظفين|مسير\s*الرواتب|الرواتب|الفروع|فرع|الصناديق|دليل\s*الحسابات|شجره\s*الحسابات|الحسابات|القيود\s*اليوميه|القيود|اعدادات|الاعدادات|items|invoices|customers|suppliers|purchases|warehouses|employees|payroll|branches|accounts|statement|ledger|pos|journal|settings)/i);
   if (screenMatch) {
     const phrase = screenMatch[0];
     const target = /(?:كشف|الاستاذ|statement|ledger)/i.test(phrase)
       ? 'statement'
+      : /(?:مشتريات|purchases)/i.test(phrase)
+      ? 'purchases'
       : /(?:فواتير|فاتور|invoices)/i.test(phrase)
       ? 'invoices'
       : /(?:نقطه|نقاط|pos)/i.test(phrase)
       ? 'pos'
+      : /(?:مستودع|مخازن|warehouses)/i.test(phrase)
+      ? 'warehouses'
+      : /(?:مورد|موردين|suppliers)/i.test(phrase)
+      ? 'suppliers'
+      : /(?:عميل|عملا|customers)/i.test(phrase)
+      ? 'customers'
       : /(?:موظف|employees)/i.test(phrase)
       ? 'employees'
       : /(?:رواتب|payroll)/i.test(phrase)
@@ -297,6 +336,8 @@ export function parseLocalAssistantIntent(message) {
       ? 'accounts'
       : /(?:قيد|journal)/i.test(phrase)
       ? 'journal'
+      : /(?:اعدادات|settings)/i.test(phrase)
+      ? 'settings'
       : 'items';
     return { type: wantsPrint ? 'print-screen' : 'screen-navigation', target };
   }
@@ -327,8 +368,222 @@ export function parseLocalAssistantIntent(message) {
 
 export const isGeminiAssistantEnabled = Boolean(GEMINI_API_KEY);
 
+// Every screen the assistant is allowed to open or print. Kept in sync with the `tab`
+// values of Dashboard.jsx's NAV_GROUPS so screen-navigation targets always resolve.
+const VALID_SCREEN_TARGETS = new Set([
+  'pos', 'items', 'newItem', 'customers', 'newCustomer', 'suppliers', 'newSupplier',
+  'purchases', 'newPurchase', 'expenses', 'journal', 'branches', 'warehouses', 'accounts',
+  'employees', 'newEmployee', 'payroll', 'invoices', 'statement', 'reports', 'settings'
+]);
+const VALID_REPORT_TABS = new Set(['summary', 'income-statement', 'trial-balance']);
+const VALID_PAYMENT_METHODS = new Set(['cash', 'card', 'bnpl', 'customer']);
+const VALID_ACCOUNT_TYPES = new Set(['asset', 'liability', 'equity', 'revenue', 'expense']);
+
+const SYSTEM_INSTRUCTION = `أنت المحرك الذكي لتحليل طلبات المستخدمين داخل نظام "نمط" السحابي لإدارة الأعمال والمحاسبة (ERP).
+يستخدم النظام تجاراً وأصحاب منشآت من كل الدول العربية، لذا يجب أن تفهم تماماً كل اللهجات العربية (المصرية، السعودية والخليجية، الشامية، المغاربية)، الفصحى، والعامية المختلطة بكلمات إنجليزية، وأن تتجاوز الأخطاء الإملائية والاختصارات البسيطة دون أن تطلب من المستخدم إعادة الصياغة.
+
+مهمتك: حوّل كل رسالة يرسلها المستخدم إلى كائن JSON واحد فقط (بدون أي نص إضافي أو markdown أو شروحات قبله أو بعده)، يطابق تماماً أحد الأشكال التالية حسب نيته:
+
+1. إضافة صنف أو خدمة للبيع:
+{"type":"add-item","itemName":"اسم الصنف","salePrice":رقم أو null,"itemType":"service" أو "product"}
+
+2. تسجيل مصروف أو سند صرف:
+{"type":"add-expense","description":"بيان المصروف","amount":رقم أو null,"hasVat":true أو false}
+
+3. تسجيل عملية بيع أو إيراد مباشر (وليس إنشاء صنف جديد):
+{"type":"add-sale","description":"بيان عملية البيع","amount":رقم أو null,"paymentMethod":"cash" أو "card" أو "bnpl" أو "customer" أو null,"branchName":"اسم الفرع المذكور أو null"}
+
+4. إضافة عميل جديد إلى سجل العملاء:
+{"type":"add-customer","name":"اسم العميل","phone":"رقم الجوال إن ذُكر وإلا فارغ","taxNumber":"الرقم الضريبي إن ذُكر وإلا فارغ"}
+
+5. إضافة مورد جديد إلى سجل الموردين:
+{"type":"add-supplier","name":"اسم المورد","phone":"رقم الجوال إن ذُكر وإلا فارغ","taxNumber":"الرقم الضريبي إن ذُكر وإلا فارغ"}
+
+6. إضافة فرع جديد للمنشأة:
+{"type":"add-branch","branchName":"اسم الفرع","city":"المدينة إن ذُكرت وإلا نفس اسم الفرع"}
+
+7. إضافة حساب جديد في دليل الحسابات:
+{"type":"add-account","accountName":"اسم الحساب","accountType":"asset" أو "liability" أو "equity" أو "revenue" أو "expense" أو null,"accountKind":"cash" أو "bank" أو null,"branchName":"اسم الفرع إن ذُكر وإلا null"}
+
+8. إضافة موظف جديد:
+{"type":"add-employee","employeeName":"اسم الموظف","jobTitle":"المسمى الوظيفي أو موظف","salary":رقم أو null,"branchName":"اسم الفرع إن ذُكر وإلا null"}
+
+9. ترحيل مسير رواتب الشهر الحالي:
+{"type":"post-payroll"}
+
+10. استعلام مالي عام (الأرباح، الإيرادات، المصروفات، الأرصدة، السيولة):
+{"type":"financial-query"}
+
+11. الانتقال إلى شاشة معينة في النظام بدون تنفيذ أي عملية:
+{"type":"screen-navigation","target":"قيمة واحدة فقط من: pos, items, newItem, customers, newCustomer, suppliers, newSupplier, purchases, newPurchase, expenses, journal, branches, warehouses, accounts, employees, newEmployee, payroll, invoices, statement, reports, settings"}
+
+12. فتح تقرير محدد (قائمة الدخل أو ميزان المراجعة أو الملخص):
+{"type":"report-navigation","reportTab":"summary" أو "income-statement" أو "trial-balance"}
+
+13. طباعة تقرير محدد:
+{"type":"print-report","reportTab":"summary" أو "income-statement" أو "trial-balance" أو null}
+
+14. طباعة شاشة محددة (نفس قيم screen-navigation):
+{"type":"print-screen","target":"قيمة من نفس قائمة screen-navigation"}
+
+15. طلب شرح أو إرشاد لاستخدام ميزة في النظام:
+{"type":"guide","query":"نص سؤال المستخدم كما هو","target":"أقرب قيمة من قائمة screen-navigation أو null"}
+
+16. سؤال محاسبي أو مالي عام، أو طلب نصيحة، أو حوار عادي لا يحتاج تنفيذ عملية فعلية في النظام:
+{"type":"chat-reply","reply":"رد مختصر ومحترف ومفيد بنفس لهجة المستخدم ولغته (عربي أو إنجليزي)، بدون أي تنسيق Markdown"}
+
+17. إذا تعذّر فهم الطلب إطلاقاً:
+{"type":"unknown"}
+
+قواعد صارمة يجب الالتزام بها دائماً:
+- أعد JSON صالحاً فقط (strict JSON) من نوع واحد من الأنواع أعلاه، بلا markdown وبلا أي نص قبله أو بعده.
+- إذا لم تُذكر قيمة رقمية بوضوح في الرسالة اجعلها null، ولا تخترع أرقاماً أو أسماء من عندك أبداً.
+- عبارات مثل "عايز"، "ابغى"، "ابي"، "ضيف"، "سجل"، "سوي"، "اعمل"، "هاته"، "طلعلي"، "وريني"، "بدي"، "حاب" كلها بنفس معنى الطلب أو الإنشاء بغض النظر عن اللهجة.
+- فرّق بين "إضافة فاتورة بيع/إيراد مباشر" (add-sale) وبين "تسجيل مصروف" (add-expense) حسب سياق الجملة: بعت/دخل/استلمت مقابل صرفت/دفعت/اشتريت.
+- لا يوجد إجراء لتسجيل فاتورة مشتريات مباشرة عبر المحادثة؛ أي طلب لتسجيل مشتريات أو فاتورة من مورد يُحوَّل دائماً إلى {"type":"screen-navigation","target":"newPurchase"} لأن تفاصيلها تحتاج شاشة مخصصة.
+- لا يوجد إجراء مباشر لحذف أو تعديل سجل موجود عبر المحادثة؛ أي طلب حذف أو تعديل (مثل: "عدل سعر صنف" أو "احذف عميل") يُحوَّل إلى screen-navigation لأقرب شاشة قوائم ليقوم المستخدم بالتعديل أو الحذف منها مباشرة.
+- إذا ذكر المستخدم اسم عميل أو مورد أو موظف أو فرع صراحة، استخرج الاسم ورقم الجوال والرقم الضريبي بدقة إن وُجدت، واترك أي حقل غير مذكور فارغاً أو null.
+- استخدم chat-reply فقط للأسئلة العامة أو طلب النصيحة التي لا تقابل أي إجراء مما سبق؛ لا تستخدمه لتنفيذ عملية فعلية.
+- لا تُرجع أبداً بيانات حقيقية من قاعدة البيانات ولا استعلامات SQL ولا أي معلومات لم يذكرها المستخدم.`;
+
+function clampText(value, maxLength) {
+  return String(value ?? '').trim().slice(0, maxLength);
+}
+
+function toPositiveNumberOrNull(value) {
+  const number = Number(value);
+  return Number.isFinite(number) && number > 0 ? number : null;
+}
+
+function toNonNegativeNumberOrNull(value) {
+  const number = Number(value);
+  return Number.isFinite(number) && number >= 0 ? number : null;
+}
+
+// Narrows Gemini's free-form JSON into exactly the shapes the UI already knows how to
+// render and persist; anything malformed or outside the allowed enums becomes 'unknown'.
+function sanitizeGeminiIntent(result) {
+  if (!result || typeof result !== 'object') return { type: 'unknown' };
+
+  switch (result.type) {
+    case 'add-item': {
+      const itemName = clampText(result.itemName, 120);
+      if (!itemName) return { type: 'unknown' };
+      return {
+        type: 'add-item',
+        itemName,
+        salePrice: toPositiveNumberOrNull(result.salePrice),
+        itemType: result.itemType === 'product' ? 'product' : 'service'
+      };
+    }
+
+    case 'add-expense':
+      return {
+        type: 'add-expense',
+        description: clampText(result.description, 180),
+        amount: toPositiveNumberOrNull(result.amount)
+      };
+
+    case 'add-sale':
+      return {
+        type: 'add-sale',
+        description: clampText(result.description, 180) || 'مبيعات',
+        amount: toPositiveNumberOrNull(result.amount),
+        paymentMethod: VALID_PAYMENT_METHODS.has(result.paymentMethod) ? result.paymentMethod : null,
+        branchName: clampText(result.branchName, 80) || null
+      };
+
+    case 'add-customer':
+    case 'add-supplier':
+      return {
+        type: result.type,
+        name: clampText(result.name, 120),
+        phone: clampText(result.phone, 30),
+        taxNumber: clampText(result.taxNumber, 30)
+      };
+
+    case 'add-branch': {
+      const branchName = clampText(result.branchName, 80);
+      if (!branchName) return { type: 'unknown' };
+      return { type: 'add-branch', branchName, city: clampText(result.city, 80) || branchName };
+    }
+
+    case 'add-account': {
+      const accountKind = result.accountKind === 'cash' || result.accountKind === 'bank' ? result.accountKind : null;
+      const accountType = VALID_ACCOUNT_TYPES.has(result.accountType) ? result.accountType : null;
+      const accountName = clampText(result.accountName, 120);
+      const branchName = clampText(result.branchName, 80);
+      if (!accountName && !(accountKind === 'cash' && branchName)) return { type: 'unknown' };
+      return {
+        type: 'add-account',
+        accountName: accountName || branchName,
+        accountType: accountKind ? 'asset' : accountType,
+        accountKind,
+        branchName: branchName || null
+      };
+    }
+
+    case 'add-employee': {
+      const employeeName = clampText(result.employeeName, 120);
+      if (!employeeName) return { type: 'unknown' };
+      return {
+        type: 'add-employee',
+        employeeName,
+        jobTitle: clampText(result.jobTitle, 80) || 'موظف',
+        salary: toNonNegativeNumberOrNull(result.salary),
+        branchName: clampText(result.branchName, 80) || null
+      };
+    }
+
+    case 'post-payroll':
+    case 'financial-query':
+      return { type: result.type };
+
+    case 'screen-navigation':
+      return VALID_SCREEN_TARGETS.has(result.target)
+        ? { type: 'screen-navigation', target: result.target }
+        : { type: 'unknown' };
+
+    case 'report-navigation':
+      return {
+        type: 'report-navigation',
+        reportTab: VALID_REPORT_TABS.has(result.reportTab) ? result.reportTab : 'summary'
+      };
+
+    case 'print-report':
+      return {
+        type: 'print-report',
+        reportTab: VALID_REPORT_TABS.has(result.reportTab) ? result.reportTab : null
+      };
+
+    case 'print-screen':
+      return VALID_SCREEN_TARGETS.has(result.target)
+        ? { type: 'print-screen', target: result.target }
+        : { type: 'unknown' };
+
+    case 'guide':
+      return {
+        type: 'guide',
+        query: clampText(result.query, 200) || null,
+        target: VALID_SCREEN_TARGETS.has(result.target) ? result.target : null
+      };
+
+    case 'chat-reply': {
+      const reply = clampText(result.reply, 600);
+      return reply ? { type: 'chat-reply', reply } : { type: 'unknown' };
+    }
+
+    default:
+      return { type: 'unknown' };
+  }
+}
+
+// Gemini is the primary brain whenever a key is configured; it is called in both
+// development and production builds. Returning null (rather than throwing) signals
+// the caller to fall back to the fast, offline-capable local parser.
 export async function parseWithGemini(message) {
   if (!GEMINI_API_KEY) return null;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return null;
 
   const response = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`,
@@ -336,19 +591,8 @@ export async function parseWithGemini(message) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        contents: [{
-          parts: [{
-            text: [
-              'Classify the user request for an Arabic/English accounting application.',
-              'Return exactly one JSON object with type: add-item, add-expense, financial-query, guide, or unknown.',
-              'For add-item include itemName, salePrice, itemType (service or product).',
-              'For add-expense include description and amount.',
-              'For guide include target as one of pos, items, expenses, journal, branches, settings, reports.',
-              'Never include explanations, markdown, database data, or SQL.',
-              `User request: ${message}`
-            ].join('\n')
-          }]
-        }],
+        systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
+        contents: [{ parts: [{ text: String(message ?? '') }] }],
         generationConfig: { temperature: 0, responseMimeType: 'application/json' }
       })
     }
@@ -372,35 +616,5 @@ export async function parseWithGemini(message) {
     throw new Error('Gemini returned an invalid response format.');
   }
 
-  if (result.type === 'add-item') {
-    const salePrice = Number(result.salePrice);
-    if (!String(result.itemName || '').trim()) {
-      return { type: 'unknown' };
-    }
-    return {
-      type: 'add-item',
-      itemName: String(result.itemName).trim().slice(0, 120),
-      salePrice: Number.isFinite(salePrice) && salePrice > 0 ? salePrice : null,
-      itemType: result.itemType === 'product' ? 'product' : 'service'
-    };
-  }
-
-  if (result.type === 'add-expense') {
-    const amount = Number(result.amount);
-    const description = String(result.description || '').trim();
-    if (!description) return { type: 'unknown' };
-    return {
-      type: 'add-expense',
-      description: description.slice(0, 180),
-      amount: Number.isFinite(amount) && amount > 0 ? amount : null
-    };
-  }
-
-  if (result.type === 'financial-query') return result;
-  if (result.type === 'guide') {
-    const allowedTargets = new Set(['pos', 'items', 'expenses', 'journal', 'branches', 'settings', 'reports']);
-    return allowedTargets.has(result.target) ? result : { type: 'unknown' };
-  }
-
-  return { type: 'unknown' };
+  return sanitizeGeminiIntent(result);
 }

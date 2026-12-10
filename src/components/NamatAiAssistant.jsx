@@ -49,7 +49,11 @@ const QUICK_PROMPTS = [
   }
 ];
 
-const GUIDE_TARGETS = ['pos', 'items', 'expenses', 'journal', 'branches', 'settings', 'reports', 'accounts', 'employees', 'payroll', 'invoices', 'statement'];
+const GUIDE_TARGETS = [
+  'pos', 'items', 'newItem', 'customers', 'newCustomer', 'suppliers', 'newSupplier',
+  'purchases', 'newPurchase', 'expenses', 'journal', 'branches', 'warehouses', 'accounts',
+  'employees', 'newEmployee', 'payroll', 'invoices', 'statement', 'reports', 'settings'
+];
 const REPORT_PRINT_TARGETS = {
   summary: 'financial-summary',
   'income-statement': 'income-statement',
@@ -77,6 +81,9 @@ function getAccountTypeFromText(value) {
 }
 
 function missingFieldForAction(action) {
+  if (action.type === 'customer' || action.type === 'supplier') {
+    if (!String(action.name || '').trim()) return 'name';
+  }
   if (action.type === 'sale') {
     if (action.amount === null || action.amount === undefined || action.amount === '' ||
         !Number.isFinite(Number(action.amount)) || Number(action.amount) <= 0) return 'amount';
@@ -114,6 +121,24 @@ async function nextAccountCode(orgId, prefix, codeLength) {
     throw new Error('لا توجد رموز حسابات متاحة ضمن هذا التصنيف.');
   }
   return `${prefix}${String(nextNumber).padStart(suffixLength, '0')}`;
+}
+
+// Resolves an optional, free-text branch name (as extracted by Gemini or the local
+// parser) against the organization's actual branches, falling back silently to the
+// currently active branch when nothing is mentioned or nothing matches.
+async function resolveBranch(orgId, branchNameQuery, fallbackBranch) {
+  const fallback = { id: fallbackBranch?.id || null, name: fallbackBranch?.name || '' };
+  if (!branchNameQuery) return fallback;
+
+  const normalizedQuery = normalizeArabic(branchNameQuery);
+  const { data: branches, error } = await supabase
+    .from('branches')
+    .select('id, name')
+    .eq('org_id', orgId);
+  if (error) throw error;
+
+  const match = (branches || []).find((branch) => normalizeArabic(branch.name) === normalizedQuery);
+  return match ? { id: match.id, name: match.name } : fallback;
 }
 
 function createMessageId() {
@@ -200,6 +225,37 @@ function getGuide(query, t) {
       t('افتح «إعدادات المنشأة والضريبة» من القائمة الجانبية.', 'Open “Organization & tax settings” from the sidebar.'),
       t('أدخل الرقم الضريبي والعنوان وبيانات المنشأة.', 'Enter the VAT number, address, and organization details.'),
       t('احفظ التغييرات لتظهر في الفواتير والتقارير.', 'Save changes to use them on invoices and reports.')
+    ];
+  } else if (/(?:عميل|عملا|customer)/i.test(text)) {
+    target = 'customers';
+    title = t('إدارة سجل العملاء', 'Managing the customer directory');
+    steps = [
+      t('افتح «سجل العملاء» من القائمة الجانبية.', 'Open “Customer directory” from the sidebar.'),
+      t('اضغط «إضافة عميل» وأدخل الاسم والجوال والرقم الضريبي.', 'Select “Add customer” and enter the name, mobile number, and tax number.'),
+      t('يظهر العميل بعدها في فواتير المبيعات الآجلة وكشوف الحساب.', 'The customer then appears for credit sales invoices and account statements.')
+    ];
+  } else if (/(?:مورد|موردين|supplier|vendor)/i.test(text)) {
+    target = 'suppliers';
+    title = t('إدارة سجل الموردين', 'Managing the supplier directory');
+    steps = [
+      t('افتح «سجل الموردين» من القائمة الجانبية.', 'Open “Supplier directory” from the sidebar.'),
+      t('اضغط «إضافة مورد» وأدخل الاسم والجوال والرقم الضريبي.', 'Select “Add supplier” and enter the name, mobile number, and tax number.'),
+      t('يظهر المورد بعدها عند تسجيل فواتير المشتريات.', 'The supplier then appears when recording purchase invoices.')
+    ];
+  } else if (/(?:مشتريات|purchase)/i.test(text)) {
+    target = 'purchases';
+    title = t('تسجيل فواتير المشتريات', 'Recording purchase invoices');
+    steps = [
+      t('افتح «فواتير المشتريات» من القائمة الجانبية.', 'Open “Purchase invoices” from the sidebar.'),
+      t('اضغط «فاتورة مشتريات جديدة» واختر المورد وحساب المصروف وحساب الدفع.', 'Select “New purchase invoice” and choose the supplier, expense account, and payment account.'),
+      t('راجع ضريبة المدخلات والإجمالي قبل الحفظ والترحيل.', 'Review the input VAT and total before saving and posting.')
+    ];
+  } else if (/(?:مستودع|مخزن|warehouse)/i.test(text)) {
+    target = 'warehouses';
+    title = t('إدارة المستودعات', 'Managing warehouses');
+    steps = [
+      t('افتح «إدارة المستودعات» من القائمة الجانبية.', 'Open “Warehouse management” from the sidebar.'),
+      t('اضغط «إضافة مستودع» واربطه بالفرع المناسب.', 'Select “Add warehouse” and link it to the right branch.')
     ];
   } else if (/(?:صنف|منتج|خدمه|مخزون|item|product|service|inventory)/i.test(text)) {
     target = 'items';
@@ -357,6 +413,10 @@ export default function NamatAiAssistant({
     if (/(?:شجره\s*الحسابات|دليل\s*الحسابات|حساب|account)/i.test(text)) return 'accounts';
     if (/(?:فاتور|فواتير|invoice)/i.test(text)) return 'invoices';
     if (/(?:ضريب|zatca|vat|tax)/i.test(text)) return 'settings';
+    if (/(?:عميل|عملا|customer)/i.test(text)) return 'customers';
+    if (/(?:مورد|موردين|supplier|vendor)/i.test(text)) return 'suppliers';
+    if (/(?:مشتريات|purchase)/i.test(text)) return 'purchases';
+    if (/(?:مستودع|مخزن|warehouse)/i.test(text)) return 'warehouses';
     if (/(?:صنف|منتج|خدمه|مخزون|item|product|service|inventory)/i.test(text)) return 'items';
     if (/(?:مصروف|سند|تحويل|expense|voucher|transfer)/i.test(text)) return 'expenses';
     return 'reports';
@@ -364,7 +424,7 @@ export default function NamatAiAssistant({
 
   const prepareAction = async (intent) => {
     setActionError('');
-    if (intent.type === 'add-item') {
+    if (intent.type === 'add-item' || intent.type === 'free-item-candidate') {
       const salePrice = Number(intent.salePrice);
       const hasSalePrice = Number.isFinite(salePrice) && salePrice > 0;
       setPendingAction({
@@ -380,6 +440,25 @@ export default function NamatAiAssistant({
             `ما سعر بيع «${intent.itemName}»؟ أرسل السعر رقماً فقط.`,
             `What is the sale price for “${intent.itemName}”? Reply with the number only.`
           )
+        });
+      }
+      return;
+    }
+
+    if (intent.type === 'add-customer' || intent.type === 'add-supplier') {
+      const action = {
+        type: intent.type === 'add-customer' ? 'customer' : 'supplier',
+        name: String(intent.name || '').trim(),
+        phone: String(intent.phone || '').trim(),
+        taxNumber: String(intent.taxNumber || '').trim()
+      };
+      action.missingField = missingFieldForAction(action);
+      setPendingAction(action);
+      if (action.missingField) {
+        addAssistantMessage({
+          text: action.type === 'customer'
+            ? t('ما اسم العميل؟', 'What is the customer name?')
+            : t('ما اسم المورد؟', 'What is the supplier name?')
         });
       }
       return;
@@ -415,13 +494,14 @@ export default function NamatAiAssistant({
     }
 
     if (intent.type === 'add-employee') {
+      const branch = await resolveBranch(org.id, intent.branchName, activeBranch);
       const action = {
         type: 'employee',
         employeeName: intent.employeeName,
         jobTitle: intent.jobTitle || 'موظف',
         salary: intent.salary,
-        branchId: activeBranch?.id || null,
-        branchName: activeBranch?.name || ''
+        branchId: branch.id,
+        branchName: branch.name
       };
       action.missingField = missingFieldForAction(action);
       setPendingAction(action);
@@ -436,13 +516,14 @@ export default function NamatAiAssistant({
     }
 
     if (intent.type === 'add-sale') {
+      const branch = await resolveBranch(org.id, intent.branchName, activeBranch);
       const action = {
         type: 'sale',
         amount: intent.amount,
         description: intent.description,
         paymentMethod: intent.paymentMethod,
-        branchId: activeBranch?.id || null,
-        branchName: activeBranch?.name || ''
+        branchId: branch.id,
+        branchName: branch.name
       };
       action.missingField = missingFieldForAction(action);
       setPendingAction(action);
@@ -553,9 +634,16 @@ export default function NamatAiAssistant({
       'add-account',
       'add-employee',
       'add-sale',
+      'add-customer',
+      'add-supplier',
       'post-payroll'
     ].includes(intent.type)) {
       await prepareAction(intent);
+      return;
+    }
+
+    if (intent.type === 'chat-reply') {
+      addAssistantMessage({ text: intent.reply });
       return;
     }
 
@@ -794,6 +882,13 @@ export default function NamatAiAssistant({
           }
         } else if (field === 'accountName') {
           action.accountName = text.trim();
+        } else if (field === 'name') {
+          const name = text.trim();
+          if (!name) {
+            addAssistantMessage({ text: t('اكتب الاسم لإكمال الإضافة.', 'Enter a name to continue.') });
+            return;
+          }
+          action.name = name;
         }
 
         action.missingField = missingFieldForAction(action);
@@ -809,6 +904,8 @@ export default function NamatAiAssistant({
             ? t('ما اسم الفرع المطلوب؟', 'What is the branch name?')
             : action.missingField === 'accountType'
             ? t('حدد تصنيف الحساب: أصل أو خصم أو حقوق ملكية أو إيراد أو مصروف.', 'Choose an account type: asset, liability, equity, revenue, or expense.')
+            : action.missingField === 'name'
+            ? (action.type === 'customer' ? t('ما اسم العميل؟', 'What is the customer name?') : t('ما اسم المورد؟', 'What is the supplier name?'))
             : t('ما اسم الحساب المطلوب؟', 'What is the account name?');
           addAssistantMessage({ text: prompt });
         } else {
@@ -820,11 +917,21 @@ export default function NamatAiAssistant({
       }
 
       setPendingAction(null);
-      let intent = parseLocalAssistantIntent(text);
-      if (intent.type === 'unknown' && isGeminiAssistantEnabled) {
-        intent = await parseWithGemini(text);
+      // Gemini is the primary brain whenever a key is configured, in both dev and prod
+      // builds; the offline-capable local parser only kicks in when Gemini is
+      // unavailable or its request fails (no key, no internet, API error).
+      let intent = null;
+      if (isGeminiAssistantEnabled) {
+        try {
+          intent = await parseWithGemini(text);
+        } catch {
+          intent = null;
+        }
       }
-      await handleIntent(intent || { type: 'unknown' }, text);
+      if (!intent) {
+        intent = parseLocalAssistantIntent(text);
+      }
+      await handleIntent(intent, text);
     } catch (error) {
       addAssistantMessage({
         text: t(
@@ -849,6 +956,29 @@ export default function NamatAiAssistant({
     try {
       if (pendingAction.type === 'item') {
         await persistItem(pendingAction);
+      } else if (pendingAction.type === 'customer' || pendingAction.type === 'supplier') {
+        const partnerType = pendingAction.type;
+        const name = String(pendingAction.name || '').trim();
+        if (!name) {
+          throw new Error(partnerType === 'customer'
+            ? t('أدخل اسم العميل.', 'Enter a customer name.')
+            : t('أدخل اسم المورد.', 'Enter a supplier name.'));
+        }
+
+        const { error } = await supabase.from('business_partners').insert([{
+          org_id: org.id,
+          name,
+          partner_type: partnerType,
+          phone: String(pendingAction.phone || '').trim() || null,
+          tax_number: String(pendingAction.taxNumber || '').trim() || null
+        }]);
+        if (error) throw error;
+        addAssistantMessage({
+          text: partnerType === 'customer'
+            ? t(`تمت إضافة العميل «${name}».`, `Customer “${name}” was added.`)
+            : t(`تمت إضافة المورد «${name}».`, `Supplier “${name}” was added.`)
+        });
+        onNavigate(partnerType === 'customer' ? 'customers' : 'suppliers');
       } else if (pendingAction.type === 'expense') {
         const amount = Number(pendingAction.amount);
         if (!Number.isFinite(amount) || amount <= 0 || !pendingAction.description.trim()) {
@@ -1271,9 +1401,9 @@ export default function NamatAiAssistant({
             {!messages.length && (
               <div className="namat-ai-welcome">
                 <Sparkles className="h-5 w-5" />
-                <p>{t('مرحباً! أستطيع إدارة الأصناف والمصروفات والفروع والحسابات والموظفين والمبيعات والرواتب، وفتح التقارير وطباعتها.', 'Hello! I can help with items, expenses, branches, accounts, employees, sales, payroll, and opening or printing reports.')}</p>
+                <p>{t('مرحباً! أستطيع إدارة الأصناف والعملاء والموردين والمصروفات والفروع والحسابات والموظفين والمبيعات والرواتب، وفتح التقارير وطباعتها، بأي لهجة عربية تكتب بها.', 'Hello! I can help with items, customers, suppliers, expenses, branches, accounts, employees, sales, payroll, and opening or printing reports, in any Arabic dialect you use.')}</p>
                 {isGeminiAssistantEnabled && (
-                  <small>{t('عند الحاجة للتحليل، يُرسل نص طلبك فقط إلى Gemini.', 'For complex parsing, only your request text is sent to Gemini.')}</small>
+                  <small>{t('يُرسل نص طلبك فقط إلى Gemini لفهمه وتنفيذه بدقة.', 'Only your request text is sent to Gemini to understand and execute it accurately.')}</small>
                 )}
               </div>
             )}
@@ -1334,6 +1464,37 @@ export default function NamatAiAssistant({
                         onChange={(event) => updatePendingAction('taxRate', event.target.value)}
                       />
                     </label>
+                  </>
+                ) : pendingAction.type === 'customer' || pendingAction.type === 'supplier' ? (
+                  <>
+                    <label>
+                      {pendingAction.type === 'customer' ? t('اسم العميل', 'Customer name') : t('اسم المورد', 'Supplier name')}
+                      <input
+                        value={pendingAction.name}
+                        onChange={(event) => updatePendingAction('name', event.target.value)}
+                        maxLength={120}
+                      />
+                    </label>
+                    <div className="namat-ai-form-row">
+                      <label>
+                        {t('رقم الجوال', 'Mobile number')}
+                        <input
+                          dir="ltr"
+                          value={pendingAction.phone}
+                          onChange={(event) => updatePendingAction('phone', event.target.value)}
+                          maxLength={30}
+                        />
+                      </label>
+                      <label>
+                        {t('الرقم الضريبي', 'Tax number')}
+                        <input
+                          dir="ltr"
+                          value={pendingAction.taxNumber}
+                          onChange={(event) => updatePendingAction('taxNumber', event.target.value)}
+                          maxLength={30}
+                        />
+                      </label>
+                    </div>
                   </>
                 ) : pendingAction.type === 'expense' ? (
                   <>
