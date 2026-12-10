@@ -177,6 +177,14 @@ const NAV_GROUPS = [
         icon: Landmark,
         route: 'cash-balances',
         target: 'cash-balances'
+      },
+      {
+        id: 'vatReturn',
+        label: 'إقرار ضريبة القيمة المضافة',
+        labelEn: 'VAT return',
+        tab: 'reports',
+        reportTab: 'vat-return',
+        icon: Receipt
       }
     ]
   },

@@ -287,6 +287,15 @@ export default function FinancialReports({
   const [latestMovements, setLatestMovements] = useState([]);
   const [loadError, setLoadError] = useState('');
 
+  const currentQuarter = Math.floor(new Date().getMonth() / 3) + 1;
+  const [vatYear, setVatYear] = useState(new Date().getFullYear());
+  const [vatQuarter, setVatQuarter] = useState(currentQuarter);
+  const [vatBranchId, setVatBranchId] = useState('');
+  const [vatBranches, setVatBranches] = useState([]);
+  const [vatReturn, setVatReturn] = useState(null);
+  const [vatLoading, setVatLoading] = useState(false);
+  const [vatError, setVatError] = useState('');
+
   const loadReports = useCallback(async () => {
     try {
       const [accountsRes, entriesRes, linesRes] = await Promise.all([
@@ -410,6 +419,116 @@ export default function FinancialReports({
     }
   }, [org.id, t, language]);
 
+  // Returns the inclusive ISO start/end dates for a given calendar quarter (Q1-Q4).
+  const quarterBounds = (year, quarter) => {
+    const startMonth = (quarter - 1) * 3;
+    const start = new Date(Date.UTC(year, startMonth, 1));
+    const end = new Date(Date.UTC(year, startMonth + 3, 0));
+    const toIso = (date) => date.toISOString().slice(0, 10);
+    return { start: toIso(start), end: toIso(end) };
+  };
+
+  // Output VAT is the credit side of account 2101 (VAT charged on sales). Input VAT is
+  // recoverable tax: the debit side of 2101 (expense vouchers) plus 1201, the dedicated
+  // recoverable input-VAT account used only by posted purchase invoices.
+  const loadVatReturn = useCallback(async () => {
+    setVatLoading(true);
+    setVatError('');
+    try {
+      const { start, end } = quarterBounds(vatYear, vatQuarter);
+      const [accountsRes, branchesRes] = await Promise.all([
+        supabase.from('accounts').select('id, code').eq('org_id', org.id).in('code', ['2101', '1201']),
+        supabase.from('branches').select('id, name').eq('org_id', org.id).order('name', { ascending: true })
+      ]);
+      if (accountsRes.error) throw accountsRes.error;
+      if (branchesRes.error) throw branchesRes.error;
+      setVatBranches(branchesRes.data || []);
+
+      const outputVatAccountId = (accountsRes.data || []).find((account) => account.code === '2101')?.id || null;
+      const inputVatPurchaseAccountId = (accountsRes.data || []).find((account) => account.code === '1201')?.id || null;
+      const vatAccountIds = [outputVatAccountId, inputVatPurchaseAccountId].filter(Boolean);
+
+      let entriesQuery = supabase
+        .from('journal_entries')
+        .select('id, branch_id')
+        .eq('org_id', org.id)
+        .eq('status', 'posted')
+        .gte('entry_date', start)
+        .lte('entry_date', end);
+      if (vatBranchId) entriesQuery = entriesQuery.eq('branch_id', vatBranchId);
+      const entriesRes = await entriesQuery;
+      if (entriesRes.error) throw entriesRes.error;
+
+      const entries = entriesRes.data || [];
+      const branchByEntry = new Map(entries.map((entry) => [entry.id, entry.branch_id]));
+      const entryIds = entries.map((entry) => entry.id);
+
+      let lines = [];
+      if (entryIds.length && vatAccountIds.length) {
+        const linesRes = await supabase
+          .from('journal_lines')
+          .select('entry_id, account_id, debit, credit')
+          .in('entry_id', entryIds)
+          .in('account_id', vatAccountIds);
+        if (linesRes.error) throw linesRes.error;
+        lines = linesRes.data || [];
+      }
+
+      let outputVat = 0;
+      let inputVatExpenses = 0;
+      let inputVatPurchases = 0;
+      const byBranch = new Map();
+      const branchBucket = (branchId) => {
+        if (!byBranch.has(branchId)) byBranch.set(branchId, { outputVat: 0, inputVat: 0 });
+        return byBranch.get(branchId);
+      };
+
+      lines.forEach((line) => {
+        const branchId = branchByEntry.get(line.entry_id) ?? null;
+        const bucket = branchBucket(branchId);
+        if (line.account_id === outputVatAccountId) {
+          outputVat += Number(line.credit || 0);
+          inputVatExpenses += Number(line.debit || 0);
+          bucket.outputVat += Number(line.credit || 0);
+          bucket.inputVat += Number(line.debit || 0);
+        } else if (line.account_id === inputVatPurchaseAccountId) {
+          inputVatPurchases += Number(line.debit || 0);
+          bucket.inputVat += Number(line.debit || 0);
+        }
+      });
+
+      const totalInputVat = inputVatExpenses + inputVatPurchases;
+      const round2 = (value) => Math.round(value * 100) / 100;
+
+      setVatReturn({
+        start,
+        end,
+        outputVat: round2(outputVat),
+        inputVatExpenses: round2(inputVatExpenses),
+        inputVatPurchases: round2(inputVatPurchases),
+        totalInputVat: round2(totalInputVat),
+        netVat: round2(outputVat - totalInputVat),
+        byBranch: [...byBranch.entries()].map(([branchId, totals]) => ({
+          branchId,
+          branchName: (branchesRes.data || []).find((branch) => branch.id === branchId)?.name
+            || t('بدون فرع محدد', 'No branch assigned'),
+          outputVat: round2(totals.outputVat),
+          inputVat: round2(totals.inputVat),
+          netVat: round2(totals.outputVat - totals.inputVat)
+        })).sort((a, b) => a.branchName.localeCompare(b.branchName))
+      });
+    } catch (error) {
+      setVatReturn(null);
+      setVatError(error.message || t('تعذر تحميل إقرار ضريبة القيمة المضافة.', 'Unable to load the VAT return.'));
+    } finally {
+      setVatLoading(false);
+    }
+  }, [org.id, vatYear, vatQuarter, vatBranchId, t]);
+
+  useEffect(() => {
+    if (activeReport === 'vat-return') loadVatReturn();
+  }, [activeReport, loadVatReturn]);
+
   useEffect(() => {
     loadReports();
   }, [loadReports]);
@@ -418,7 +537,8 @@ export default function FinancialReports({
     const printTargets = {
       summary: 'financial-summary',
       'income-statement': 'income-statement',
-      'trial-balance': 'trial-balance'
+      'trial-balance': 'trial-balance',
+      'vat-return': 'vat-return'
     };
     const printTarget = printTargets[activeReport];
     let setPrintTarget = false;
@@ -451,7 +571,8 @@ export default function FinancialReports({
   const reportTabs = [
     { id: 'summary', label: 'ملخص المؤشرات والسيولة', labelEn: 'KPI & liquidity summary', icon: Wallet },
     { id: 'income-statement', label: 'قائمة الدخل (Income Statement)', labelEn: 'Income statement', icon: BarChart3 },
-    { id: 'trial-balance', label: 'ميزان المراجعة (Trial Balance)', labelEn: 'Trial balance', icon: Scale }
+    { id: 'trial-balance', label: 'ميزان المراجعة (Trial Balance)', labelEn: 'Trial balance', icon: Scale },
+    { id: 'vat-return', label: 'إقرار ضريبة القيمة المضافة', labelEn: 'VAT return', icon: Receipt }
   ];
 
   return (
@@ -794,6 +915,161 @@ export default function FinancialReports({
                 </tfoot>
               </table>
             </div>
+          </div>
+          )}
+
+          {activeReport === 'vat-return' && (
+          <div
+            id="vat-return"
+            role="tabpanel"
+            aria-labelledby="financial-report-tab-vat-return"
+            className="vat-return-report print-report-area bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden scroll-mt-24"
+          >
+            <div className="p-6 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="font-bold text-slate-800">{t('إقرار ضريبة القيمة المضافة', 'VAT return')}</h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {t('ضريبة المخرجات والمدخلات وصافي الضريبة المستحقة أو القابلة للاسترداد لكل ربع سنة', 'Output tax, input tax, and the net VAT payable or refundable for each quarter')}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onPrintReport('vat-return')}
+                className="report-print-controls inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white transition hover:bg-slate-800"
+              >
+                <Printer className="h-4 w-4" />
+                <span>{t('طباعة الإقرار', 'Print return')}</span>
+              </button>
+            </div>
+
+            <div className="report-print-controls flex flex-wrap items-end gap-3 border-b border-slate-100 p-6">
+              <label className="text-xs font-bold text-slate-700">
+                {t('السنة', 'Year')}
+                <select
+                  value={vatYear}
+                  onChange={(event) => setVatYear(Number(event.target.value))}
+                  className="mt-1.5 block min-h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal outline-none focus:border-[#15803D]"
+                >
+                  {Array.from({ length: 6 }, (_, index) => new Date().getFullYear() - index).map((year) => (
+                    <option key={year} value={year}>{year}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-xs font-bold text-slate-700">
+                {t('الربع', 'Quarter')}
+                <select
+                  value={vatQuarter}
+                  onChange={(event) => setVatQuarter(Number(event.target.value))}
+                  className="mt-1.5 block min-h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal outline-none focus:border-[#15803D]"
+                >
+                  <option value={1}>{t('الربع الأول (يناير - مارس)', 'Q1 (Jan - Mar)')}</option>
+                  <option value={2}>{t('الربع الثاني (أبريل - يونيو)', 'Q2 (Apr - Jun)')}</option>
+                  <option value={3}>{t('الربع الثالث (يوليو - سبتمبر)', 'Q3 (Jul - Sep)')}</option>
+                  <option value={4}>{t('الربع الرابع (أكتوبر - ديسمبر)', 'Q4 (Oct - Dec)')}</option>
+                </select>
+              </label>
+              <label className="text-xs font-bold text-slate-700">
+                {t('الفرع', 'Branch')}
+                <select
+                  value={vatBranchId}
+                  onChange={(event) => setVatBranchId(event.target.value)}
+                  className="mt-1.5 block min-h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal outline-none focus:border-[#15803D]"
+                >
+                  <option value="">{t('كل الفروع (مستوى المنشأة)', 'All branches (organization level)')}</option>
+                  {vatBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
+                </select>
+              </label>
+            </div>
+
+            <div className="px-6 pt-5">
+              <ReportPrintHeader
+                org={org}
+                title={t('إقرار ضريبة القيمة المضافة', 'VAT return')}
+                period={vatReturn ? `${formatDate(vatReturn.start, language)} — ${formatDate(vatReturn.end, language)}` : ''}
+                branch={vatBranchId ? (vatBranches.find((branch) => branch.id === vatBranchId)?.name || '') : t('جميع الفروع', 'All branches')}
+              />
+            </div>
+
+            {vatError && (
+              <div role="alert" className="mx-6 mb-4 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
+                {vatError}
+              </div>
+            )}
+
+            {vatLoading ? (
+              <div className="flex items-center justify-center gap-2 p-12 text-sm text-slate-500">
+                <Loader2 className="h-5 w-5 animate-spin text-indigo-600" />
+                {t('جاري احتساب إقرار الضريبة...', 'Calculating the VAT return...')}
+              </div>
+            ) : vatReturn && (
+              <>
+                <div className="grid gap-4 p-6 sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                    <p className="text-xs font-bold text-slate-500">{t('ضريبة المخرجات (على المبيعات)', 'Output tax (on sales)')}</p>
+                    <p className="mt-1.5 font-mono text-lg font-extrabold text-slate-900">{formatNumber(vatReturn.outputVat)} {currency}</p>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                    <p className="text-xs font-bold text-slate-500">{t('ضريبة المدخلات (مشتريات ومصروفات)', 'Input tax (purchases & expenses)')}</p>
+                    <p className="mt-1.5 font-mono text-lg font-extrabold text-slate-900">{formatNumber(vatReturn.totalInputVat)} {currency}</p>
+                    <p className="mt-1 text-[11px] text-slate-500">
+                      {t(
+                        `مشتريات: ${formatNumber(vatReturn.inputVatPurchases)} • مصروفات: ${formatNumber(vatReturn.inputVatExpenses)}`,
+                        `Purchases: ${formatNumber(vatReturn.inputVatPurchases)} • Expenses: ${formatNumber(vatReturn.inputVatExpenses)}`
+                      )}
+                    </p>
+                  </div>
+                  <div className={`rounded-xl border p-4 sm:col-span-2 lg:col-span-2 ${vatReturn.netVat >= 0 ? 'border-amber-200 bg-amber-50' : 'border-emerald-200 bg-emerald-50'}`}>
+                    <p className="text-xs font-bold text-slate-600">
+                      {vatReturn.netVat >= 0
+                        ? t('صافي الضريبة المستحقة للهيئة', 'Net VAT payable to the authority')
+                        : t('صافي الضريبة القابلة للاسترداد', 'Net VAT refundable')}
+                    </p>
+                    <p className={`mt-1.5 font-mono text-xl font-extrabold ${vatReturn.netVat >= 0 ? 'text-amber-800' : 'text-emerald-800'}`}>
+                      {formatNumber(Math.abs(vatReturn.netVat))} {currency}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-right text-sm">
+                    <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200 text-xs">
+                      <tr>
+                        <th className="py-3.5 px-6">{t('الفرع', 'Branch')}</th>
+                        <th className="py-3.5 px-6">{t('ضريبة المخرجات', 'Output tax')}</th>
+                        <th className="py-3.5 px-6">{t('ضريبة المدخلات', 'Input tax')}</th>
+                        <th className="py-3.5 px-6">{t('الصافي', 'Net')}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {vatReturn.byBranch.length === 0 ? (
+                        <tr>
+                          <td colSpan="4" className="py-8 px-6 text-center text-slate-400">
+                            {t('لا توجد حركات ضريبية في هذا الربع.', 'No tax movements in this quarter.')}
+                          </td>
+                        </tr>
+                      ) : vatReturn.byBranch.map((row) => (
+                        <tr key={row.branchId || 'none'}>
+                          <td className="py-3 px-6 font-semibold text-slate-800">{row.branchName}</td>
+                          <td className="py-3 px-6 font-mono">{formatNumber(row.outputVat)}</td>
+                          <td className="py-3 px-6 font-mono">{formatNumber(row.inputVat)}</td>
+                          <td className={`py-3 px-6 font-mono font-bold ${row.netVat >= 0 ? 'text-amber-700' : 'text-emerald-700'}`}>
+                            {formatNumber(row.netVat)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                    <tfoot className="bg-slate-900 text-white font-bold text-xs">
+                      <tr>
+                        <td className="py-3.5 px-6">{t('الإجمالي', 'Total')}</td>
+                        <td className="py-3.5 px-6 font-mono text-emerald-400">{formatNumber(vatReturn.outputVat)}</td>
+                        <td className="py-3.5 px-6 font-mono text-emerald-400">{formatNumber(vatReturn.totalInputVat)}</td>
+                        <td className="py-3.5 px-6 font-mono text-emerald-400">{formatNumber(vatReturn.netVat)}</td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              </>
+            )}
           </div>
           )}
         </>
