@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ExternalLink, FilePlus2, Loader2, Paperclip, Receipt, ShoppingBag, X } from 'lucide-react';
+import { ArrowRight, ExternalLink, FilePlus2, Loader2, Paperclip, Plus, Receipt, ShoppingBag, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useLanguage } from '../i18n/LanguageContext';
 import { formatCurrency as formatLocalizedCurrency, formatDate, formatNumber } from '../utils/formatters';
@@ -41,7 +41,8 @@ function AttachmentLink({ path, label }) {
   );
 }
 
-export default function PurchasesManager({ org, branches = [], activeBranch, isOwner = false, onOpenSettings }) {
+export default function PurchasesManager({ org, branches = [], activeBranch, isOwner = false, onOpenSettings, mode = 'list', onOpenCreate, onBackToList, successMessage = '' }) {
+  const isCreateMode = mode === 'create';
   const { language, t } = useLanguage();
   const region = organizationRegion(org);
   const currency = currencyLabel(org, language);
@@ -132,30 +133,38 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
 
   useEffect(() => {
     let active = true;
-    Promise.all([loadFormData(), loadInvoices()])
-      .then(([formData, invoiceData]) => {
+    setLoading(true);
+    const request = isCreateMode
+      ? loadFormData().then((formData) => ({ formData }))
+      : loadInvoices().then((invoiceData) => ({ invoiceData }));
+    request
+      .then(({ formData, invoiceData }) => {
         if (active) {
-          const loadedAccounts = formData.accounts;
-          setAccounts(loadedAccounts);
-          setSuppliers(formData.suppliers);
-          setExpenseAccountId((current) =>
-            current ||
-            loadedAccounts.find((account) => account.account_type === 'expense')?.id ||
-            loadedAccounts.find((account) => account.code === '1104')?.id ||
-            ''
-          );
-          setPaymentAccountId((current) =>
-            current ||
-            loadedAccounts.find((account) => account.id === activeCashAccountId)?.id ||
-            loadedAccounts.find((account) => account.code === '1102')?.id ||
-            loadedAccounts.find((account) => account.code === '2102')?.id ||
-            ''
-          );
-          if (formData.suppliers[0]) {
-            setSupplierId((current) => current || formData.suppliers[0].id);
+          if (formData) {
+            const loadedAccounts = formData.accounts;
+            setAccounts(loadedAccounts);
+            setSuppliers(formData.suppliers);
+            setExpenseAccountId((current) =>
+              current ||
+              loadedAccounts.find((account) => account.account_type === 'expense')?.id ||
+              loadedAccounts.find((account) => account.code === '1104')?.id ||
+              ''
+            );
+            setPaymentAccountId((current) =>
+              current ||
+              loadedAccounts.find((account) => account.id === activeCashAccountId)?.id ||
+              loadedAccounts.find((account) => account.code === '1102')?.id ||
+              loadedAccounts.find((account) => account.code === '2102')?.id ||
+              ''
+            );
+            if (formData.suppliers[0]) {
+              setSupplierId((current) => current || formData.suppliers[0].id);
+            }
           }
-          setInvoices(invoiceData.rows);
-          setSupplierNames(invoiceData.supplierNames);
+          if (invoiceData) {
+            setInvoices(invoiceData.rows);
+            setSupplierNames(invoiceData.supplierNames);
+          }
           setError('');
         }
       })
@@ -168,7 +177,7 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
     return () => {
       active = false;
     };
-  }, [activeCashAccountId, loadFormData, loadInvoices, t]);
+  }, [isCreateMode, activeCashAccountId, loadFormData, loadInvoices, t]);
 
   const buildCheckInput = (values) => {
     const supplier = suppliers.find((item) => item.id === values.supplierId);
@@ -310,10 +319,11 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
         }
       }
 
-      setSuccess(t(
+      const message = t(
         `رُحّلت الفاتورة ${invoiceNumber} بالقيد ${result.entry_number}. الإجمالي ${formatCurrency(result.total_amount, language)}.${alertNote}`,
         `Invoice ${invoiceNumber} posted as entry ${result.entry_number}. Total ${formatCurrency(result.total_amount, language)}.${alertNote}`
-      ));
+      );
+      setSuccess(message);
       setInvoiceNumber('');
       setDescription('');
       setNetAmount('');
@@ -323,9 +333,7 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
       setAlerts([]);
       setUnavailableChecks([]);
       setPendingSignature('');
-      const invoiceData = await loadInvoices();
-      setInvoices(invoiceData.rows);
-      setSupplierNames(invoiceData.supplierNames);
+      if (onBackToList) onBackToList(message);
     } catch (submitError) {
       const message = String(submitError?.message || '');
       setError(/duplicate key|purchase_invoices_org_id_invoice_number/i.test(message)
@@ -340,14 +348,23 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
 
   return (
     <div className="space-y-5" dir={language === 'ar' ? 'rtl' : 'ltr'}>
-      <AnomalyAlertsPanel org={org} isOwner={isOwner} refreshKey={alertsRefresh} />
+      {!isCreateMode && <AnomalyAlertsPanel org={org} isOwner={isOwner} refreshKey={alertsRefresh} />}
+      {isCreateMode && (
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-        <div className="mb-5 flex items-center gap-3">
-          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-50 text-amber-700"><ShoppingBag className="h-5 w-5" /></span>
-          <div>
-            <h2 className="text-lg font-extrabold text-slate-900">{t('فاتورة مشتريات / مصروف مباشر', 'Purchase invoice / direct expense')}</h2>
-            <p className="mt-1 text-xs leading-5 text-slate-500">{t('تُحسب ضريبة المدخلات وتُرحّل الفاتورة والقيد المزدوج معاً.', 'Input VAT is calculated and the invoice and balanced journal entry post atomically.')} ({region.tax_rate}%)</p>
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-50 text-amber-700"><ShoppingBag className="h-5 w-5" /></span>
+            <div>
+              <h2 className="text-lg font-extrabold text-slate-900">{t('فاتورة مشتريات / مصروف مباشر', 'Purchase invoice / direct expense')}</h2>
+              <p className="mt-1 text-xs leading-5 text-slate-500">{t('تُحسب ضريبة المدخلات وتُرحّل الفاتورة والقيد المزدوج معاً.', 'Input VAT is calculated and the invoice and balanced journal entry post atomically.')} ({region.tax_rate}%)</p>
+            </div>
           </div>
+          {onBackToList && (
+            <button type="button" onClick={() => onBackToList()} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">
+              <ArrowRight className="h-4 w-4" />
+              {t('العودة إلى سجل فواتير المشتريات', 'Back to purchase invoices')}
+            </button>
+          )}
         </div>
 
         {!loading && (
@@ -459,14 +476,29 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
         {success && <div role="status" className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{success}</div>}
       </section>
 
+            )}
+
+      {!isCreateMode && (
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="flex items-center gap-2 border-b border-slate-100 p-5">
-          <Receipt className="h-4 w-4 text-emerald-700" />
-          <h3 className="font-bold text-slate-900">{t('سجل فواتير المشتريات', 'Purchase invoice register')}</h3>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-5">
+          <div className="flex items-center gap-2">
+            <Receipt className="h-4 w-4 text-emerald-700" />
+            <h3 className="font-bold text-slate-900">{t('سجل فواتير المشتريات', 'Purchase invoice register')}</h3>
+          </div>
+          {onOpenCreate && (
+            <button type="button" onClick={onOpenCreate} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-800">
+              <Plus className="h-4 w-4" />
+              {t('فاتورة مشتريات جديدة', 'New purchase invoice')}
+            </button>
+          )}
         </div>
-        {invoices.length === 0 ? (
+        {error && <div role="alert" className="m-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</div>}
+        {successMessage && <div role="status" className="m-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{successMessage}</div>}
+        {loading ? (
+          <div className="flex items-center justify-center gap-2 p-9 text-sm text-slate-500"><Loader2 className="h-5 w-5 animate-spin" />{t('جاري تحميل فواتير المشتريات...', 'Loading purchase invoices...')}</div>
+        ) : !error && invoices.length === 0 ? (
           <p className="p-9 text-center text-sm text-slate-500">{t('لا توجد فواتير مشتريات مسجلة.', 'No purchase invoices have been recorded.')}</p>
-        ) : (
+        ) : !error && (
           <div className="overflow-x-auto">
             <table className="min-w-full text-start text-sm">
               <thead className="bg-slate-50 text-xs font-bold text-slate-600">
@@ -497,6 +529,7 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
           </div>
         )}
       </section>
+      )}
     </div>
   );
 }

@@ -9,8 +9,7 @@ function readStored(orgId) {
   }
 }
 
-// The key stays in this browser only (never sent to the database). The environment key is read in development builds only,
-// matching the assistant, so production bundles never embed a secret.
+// The invoice-reading environment key is read in development builds only.
 export function getGeminiKey(orgId) {
   return readStored(orgId) || ENV_KEY;
 }

@@ -133,7 +133,8 @@ const NAV_GROUPS = [
     titleEn: 'Customers',
     icon: Users,
     items: [
-      { id: 'customerDirectory', label: 'إدارة العملاء وسجلهم', labelEn: 'Customer directory', tab: 'customers', route: 'customers', icon: Users }
+      { id: 'customerDirectory', label: 'إدارة العملاء وسجلهم', labelEn: 'Customer directory', tab: 'customers', route: 'customers', icon: Users },
+      { id: 'newCustomer', label: 'إضافة عميل جديد', labelEn: 'Add customer', tab: 'newCustomer', route: 'new-customer', icon: Plus }
     ]
   },
   {
@@ -143,7 +144,7 @@ const NAV_GROUPS = [
     icon: Package,
     items: [
       { id: 'items', label: 'الأصناف والخدمات', labelEn: 'Items & services', tab: 'items', icon: Package },
-      { id: 'newItem', label: 'إضافة صنف أو خدمة', labelEn: 'Add item or service', tab: 'items', icon: Plus }
+      { id: 'newItem', label: 'إضافة صنف أو خدمة', labelEn: 'Add item or service', tab: 'newItem', route: 'new-item', icon: Plus }
     ]
   },
   {
@@ -153,7 +154,9 @@ const NAV_GROUPS = [
     icon: Truck,
     items: [
       { id: 'supplierDirectory', label: 'الموردون', labelEn: 'Suppliers', tab: 'suppliers', route: 'suppliers', icon: Users },
-      { id: 'purchaseInvoices', label: 'فواتير المشتريات والمصروفات المباشرة', labelEn: 'Purchase invoices & direct expenses', tab: 'purchases', icon: Receipt }
+      { id: 'newSupplier', label: 'إضافة مورد جديد', labelEn: 'Add supplier', tab: 'newSupplier', route: 'new-supplier', icon: Plus },
+      { id: 'purchaseInvoices', label: 'فواتير المشتريات والمصروفات المباشرة', labelEn: 'Purchase invoices & direct expenses', tab: 'purchases', icon: Receipt },
+      { id: 'newPurchase', label: 'فاتورة مشتريات جديدة', labelEn: 'New purchase invoice', tab: 'newPurchase', route: 'new-purchase', icon: Plus }
     ]
   },
   {
@@ -194,7 +197,8 @@ const NAV_GROUPS = [
     titleEn: 'Employees',
     icon: BriefcaseBusiness,
     items: [
-      { id: 'employeeDirectory', label: 'دليل الموظفين', labelEn: 'Employee directory', tab: 'employees', icon: Users }
+      { id: 'employeeDirectory', label: 'دليل الموظفين', labelEn: 'Employee directory', tab: 'employees', icon: Users },
+      { id: 'newEmployee', label: 'إضافة موظف جديد', labelEn: 'Add employee', tab: 'newEmployee', route: 'new-employee', icon: Plus }
     ]
   },
   {
@@ -204,7 +208,7 @@ const NAV_GROUPS = [
     icon: Building,
     items: [
       { id: 'branches', label: 'إدارة الفروع والصناديق', labelEn: 'Branches & cash accounts', tab: 'branches', icon: GitBranch },
-      { id: 'warehouses', label: 'إدارة المستودعات', labelEn: 'Warehouse management', tab: 'branches', route: 'warehouses', icon: Boxes }
+      { id: 'warehouses', label: 'إدارة المستودعات', labelEn: 'Warehouse management', tab: 'warehouses', route: 'warehouses', icon: Boxes }
     ]
   },
   {
@@ -454,6 +458,7 @@ export default function Dashboard({ workspace, onSignOut }) {
   const [accounts, setAccounts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [accountsError, setAccountsError] = useState('');
+  const [purchaseSuccess, setPurchaseSuccess] = useState('');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() =>
     readStorageFlag('localStorage', 'namat-dashboard-sidebar-collapsed')
   );
@@ -1125,22 +1130,48 @@ export default function Dashboard({ workspace, onSignOut }) {
         )}
 
         {activeTab === 'invoices' && <InvoiceHistory org={org} />}
-        {activeTab === 'items' && <ItemsManager org={org} activeBranch={activeBranch} />}
-        {(activeTab === 'customers' || activeTab === 'suppliers') && (
+        {(activeTab === 'items' || activeTab === 'newItem') && (
+          <ItemsManager
+            key={activeTab}
+            org={org}
+            activeBranch={activeBranch}
+            mode={activeTab === 'newItem' ? 'create' : 'list'}
+            onOpenCreate={() => navigate({ id: 'newItem', tab: 'newItem', route: 'new-item', group: 'inventory' })}
+            onBackToList={() => navigate({ id: 'items', tab: 'items', group: 'inventory' })}
+          />
+        )}
+        {(['customers', 'newCustomer', 'suppliers', 'newSupplier'].includes(activeTab)) && (
           <BusinessPartnersManager
             key={activeTab}
             orgId={org.id}
-            partnerType={activeTab === 'customers' ? 'customer' : 'supplier'}
+            partnerType={['customers', 'newCustomer'].includes(activeTab) ? 'customer' : 'supplier'}
+            mode={['newCustomer', 'newSupplier'].includes(activeTab) ? 'create' : 'list'}
+            onOpenCreate={() => navigate(activeTab === 'customers'
+              ? { id: 'newCustomer', tab: 'newCustomer', group: 'customers' }
+              : { id: 'newSupplier', tab: 'newSupplier', group: 'purchases' })}
+            onBackToList={() => navigate(activeTab === 'newCustomer'
+              ? { id: 'customerDirectory', tab: 'customers', group: 'customers' }
+              : { id: 'supplierDirectory', tab: 'suppliers', group: 'purchases' })}
           />
         )}
-        {activeTab === 'purchases' && (
+        {(activeTab === 'purchases' || activeTab === 'newPurchase') && (
           <PurchasesManager
-            key={`${org.id}:${activeBranch?.id || 'no-active-branch'}`}
+            key={`${activeTab}:${org.id}:${activeBranch?.id || 'no-active-branch'}`}
             org={org}
             branches={branches}
             activeBranch={activeBranch}
             isOwner={orgUser.role === 'owner'}
             onOpenSettings={openSettings}
+            mode={activeTab === 'newPurchase' ? 'create' : 'list'}
+            successMessage={purchaseSuccess}
+            onOpenCreate={() => {
+              setPurchaseSuccess('');
+              navigate({ id: 'newPurchase', tab: 'newPurchase', group: 'purchases' });
+            }}
+            onBackToList={(message = '') => {
+              setPurchaseSuccess(message);
+              navigate({ id: 'purchaseInvoices', tab: 'purchases', group: 'purchases' });
+            }}
           />
         )}
         {activeTab === 'dataImporter' && (
@@ -1164,8 +1195,16 @@ export default function Dashboard({ workspace, onSignOut }) {
             }}
           />
         )}
-        {activeTab === 'employees' && (
-          <EmployeesManager org={org} branches={branches} activeBranch={activeBranch} />
+        {(activeTab === 'employees' || activeTab === 'newEmployee') && (
+          <EmployeesManager
+            key={activeTab}
+            org={org}
+            branches={branches}
+            activeBranch={activeBranch}
+            mode={activeTab === 'newEmployee' ? 'create' : 'list'}
+            onOpenCreate={() => navigate({ id: 'newEmployee', tab: 'newEmployee', group: 'employees' })}
+            onBackToList={() => navigate({ id: 'employeeDirectory', tab: 'employees', group: 'employees' })}
+          />
         )}
         {activeTab === 'attendance' && (
           <AttendanceManager org={org} />
@@ -1177,8 +1216,8 @@ export default function Dashboard({ workspace, onSignOut }) {
             branches={branches}
             activeBranch={activeBranch}
             onAddEmployee={() => navigate({
-              id: 'employeeDirectory',
-              tab: 'employees',
+              id: 'newEmployee',
+              tab: 'newEmployee',
               group: 'employees'
             })}
           />
@@ -1274,7 +1313,6 @@ export default function Dashboard({ workspace, onSignOut }) {
 
         {/* تبويب الفروع والصناديق */}
         {activeTab === 'branches' && (
-          <div className="space-y-5">
             <BranchesManager
               org={org}
               activeBranch={activeBranch}
@@ -1283,8 +1321,9 @@ export default function Dashboard({ workspace, onSignOut }) {
                 await Promise.all([refreshAccounts(), refreshBranches()]);
               }}
             />
-            <WarehousesManager org={org} branches={branches} />
-          </div>
+        )}
+        {activeTab === 'warehouses' && (
+          <WarehousesManager org={org} branches={branches} />
         )}
 
         {/* تبويب نقاط البيع (POS) */}

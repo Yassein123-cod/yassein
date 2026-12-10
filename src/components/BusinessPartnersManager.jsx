@@ -1,14 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Loader2, Plus, UsersRound } from 'lucide-react';
+import { ArrowRight, Loader2, Plus, UsersRound } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useLanguage } from '../i18n/LanguageContext';
 
-export default function BusinessPartnersManager({ orgId, partnerType }) {
+export default function BusinessPartnersManager({ orgId, partnerType, mode = 'list', onOpenCreate, onBackToList }) {
   const { language, t } = useLanguage();
   const [partners, setPartners] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(mode !== 'create');
   const [saving, setSaving] = useState(false);
-  const [showForm, setShowForm] = useState(false);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [taxNumber, setTaxNumber] = useState('');
@@ -16,6 +15,7 @@ export default function BusinessPartnersManager({ orgId, partnerType }) {
   const [success, setSuccess] = useState('');
 
   const isCustomer = partnerType === 'customer';
+  const isCreateMode = mode === 'create';
   const title = isCustomer ? t('إدارة العملاء', 'Customer management') : t('إدارة الموردين', 'Supplier management');
 
   const loadPartners = useCallback(async () => {
@@ -31,7 +31,12 @@ export default function BusinessPartnersManager({ orgId, partnerType }) {
   }, [orgId, partnerType]);
 
   useEffect(() => {
+    if (isCreateMode) {
+      setLoading(false);
+      return undefined;
+    }
     let active = true;
+    setLoading(true);
     loadPartners()
       .then((rows) => {
         if (active) setPartners(rows);
@@ -45,7 +50,7 @@ export default function BusinessPartnersManager({ orgId, partnerType }) {
     return () => {
       active = false;
     };
-  }, [loadPartners, t]);
+  }, [isCreateMode, loadPartners, t]);
 
   const handleCreate = async (event) => {
     event.preventDefault();
@@ -69,11 +74,14 @@ export default function BusinessPartnersManager({ orgId, partnerType }) {
       setName('');
       setPhone('');
       setTaxNumber('');
-      setShowForm(false);
       setSuccess(isCustomer
         ? t('تمت إضافة العميل.', 'Customer added.')
         : t('تمت إضافة المورد.', 'Supplier added.'));
-      setPartners(await loadPartners());
+      if (onBackToList) {
+        onBackToList();
+      } else {
+        setPartners(await loadPartners());
+      }
     } catch (insertError) {
       setError(insertError.message || t('تعذر حفظ البيانات.', 'Unable to save the record.'));
     } finally {
@@ -81,37 +89,37 @@ export default function BusinessPartnersManager({ orgId, partnerType }) {
     }
   };
 
-  return (
-    <div className="space-y-5" dir={language === 'ar' ? 'rtl' : 'ltr'}>
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
-              <UsersRound className="h-5 w-5" />
-            </span>
-            <div>
-              <h2 className="text-lg font-extrabold text-slate-900">{title}</h2>
-              <p className="mt-1 text-xs text-slate-500">
-                {t('البيانات مرتبطة بالمنشأة الحالية فقط.', 'Records are scoped to the current organization.')}
-              </p>
+  if (isCreateMode) {
+    return (
+      <div className="space-y-5" dir={language === 'ar' ? 'rtl' : 'ltr'}>
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+                <UsersRound className="h-5 w-5" />
+              </span>
+              <div>
+                <h2 className="text-lg font-extrabold text-slate-900">
+                  {isCustomer ? t('إضافة عميل جديد', 'Add new customer') : t('إضافة مورد جديد', 'Add new supplier')}
+                </h2>
+                <p className="mt-1 text-xs text-slate-500">
+                  {t('البيانات مرتبطة بالمنشأة الحالية فقط.', 'Records are scoped to the current organization.')}
+                </p>
+              </div>
             </div>
+            {onBackToList && (
+              <button
+                type="button"
+                onClick={onBackToList}
+                className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+              >
+                <ArrowRight className="h-4 w-4" />
+                {isCustomer ? t('العودة إلى سجل العملاء', 'Back to customers') : t('العودة إلى الموردين', 'Back to suppliers')}
+              </button>
+            )}
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              setShowForm((open) => !open);
-              setError('');
-              setSuccess('');
-            }}
-            className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-800"
-          >
-            <Plus className="h-4 w-4" />
-            {isCustomer ? t('إضافة عميل', 'Add customer') : t('إضافة مورد', 'Add supplier')}
-          </button>
-        </div>
 
-        {showForm && (
-          <form onSubmit={handleCreate} className="mb-5 grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 md:grid-cols-2 xl:grid-cols-4">
+          <form onSubmit={handleCreate} className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 md:grid-cols-2 xl:grid-cols-4">
             <label className="text-xs font-bold text-slate-700">
               {t('الاسم *', 'Name *')}
               <input
@@ -153,16 +161,43 @@ export default function BusinessPartnersManager({ orgId, partnerType }) {
               </button>
             </div>
           </form>
-        )}
 
-        {error && <div role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</div>}
-        {success && <div role="status" className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{success}</div>}
-      </section>
+          {error && <div role="alert" className="mt-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</div>}
+          {success && <div role="status" className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{success}</div>}
+        </section>
+      </div>
+    );
+  }
 
+  return (
+    <div className="space-y-5" dir={language === 'ar' ? 'rtl' : 'ltr'}>
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="border-b border-slate-100 px-5 py-4">
-          <h3 className="font-bold text-slate-900">{isCustomer ? t('سجل العملاء', 'Customer directory') : t('سجل الموردين', 'Supplier directory')}</h3>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-5">
+          <div className="flex items-center gap-3">
+            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+              <UsersRound className="h-5 w-5" />
+            </span>
+            <div>
+              <h2 className="text-lg font-extrabold text-slate-900">{title}</h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                {t('البيانات مرتبطة بالمنشأة الحالية فقط.', 'Records are scoped to the current organization.')}
+              </p>
+            </div>
+          </div>
+          {onOpenCreate && (
+            <button
+              type="button"
+              onClick={onOpenCreate}
+              className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-800"
+            >
+              <Plus className="h-4 w-4" />
+              {isCustomer ? t('إضافة عميل', 'Add customer') : t('إضافة مورد', 'Add supplier')}
+            </button>
+          )}
         </div>
+
+        {error && <div role="alert" className="m-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</div>}
+
         {loading ? (
           <div className="flex items-center justify-center gap-2 p-10 text-sm text-slate-500">
             <Loader2 className="h-5 w-5 animate-spin text-emerald-700" />

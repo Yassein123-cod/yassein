@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, Loader2, Pencil, Plus, Save, Trash2, X } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Loader2, Pencil, Plus, Save, Trash2, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useLanguage } from '../i18n/LanguageContext';
 import { formatNumber } from '../utils/formatters';
@@ -13,12 +13,13 @@ const EMPTY_FORM = {
   opening_stock: '0'
 };
 
-export default function ItemsManager({ org, activeBranch }) {
+export default function ItemsManager({ org, activeBranch, mode = 'list', onOpenCreate, onBackToList }) {
   const { language, t } = useLanguage();
   const orgId = org.id;
   const region = organizationRegion(org);
   const currency = currencyLabel(org, language);
   const dir = language === 'ar' ? 'rtl' : 'ltr';
+  const isCreateMode = mode === 'create';
   const formatPrice = (price) => formatNumber(price);
   const [items, setItems] = useState([]);
   const [soldQuantities, setSoldQuantities] = useState({});
@@ -26,7 +27,7 @@ export default function ItemsManager({ org, activeBranch }) {
   const [form, setForm] = useState(() => ({ ...EMPTY_FORM, tax_rate: String(region.tax_rate) }));
   const [editingItemId, setEditingItemId] = useState(null);
   const [editForm, setEditForm] = useState(EMPTY_FORM);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!isCreateMode);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
@@ -44,9 +45,7 @@ export default function ItemsManager({ org, activeBranch }) {
 
   const querySoldQuantities = useCallback(async () => {
     let query = supabase.from('invoices').select('items, branch_id').eq('org_id', orgId);
-    if (activeBranch?.id) {
-      query = query.eq('branch_id', activeBranch.id);
-    }
+    if (activeBranch?.id) query = query.eq('branch_id', activeBranch.id);
     const { data, error } = await query;
     if (error) return {};
 
@@ -56,9 +55,7 @@ export default function ItemsManager({ org, activeBranch }) {
       list.forEach((i) => {
         const id = i.id;
         const qty = Number(i.qty) || 0;
-        if (id) {
-          totals[id] = (totals[id] || 0) + qty;
-        }
+        if (id) totals[id] = (totals[id] || 0) + qty;
       });
     });
     return totals;
@@ -66,9 +63,7 @@ export default function ItemsManager({ org, activeBranch }) {
 
   const queryPurchasedQuantities = useCallback(async () => {
     let query = supabase.from('purchase_invoices').select('items, branch_id').eq('org_id', orgId);
-    if (activeBranch?.id) {
-      query = query.eq('branch_id', activeBranch.id);
-    }
+    if (activeBranch?.id) query = query.eq('branch_id', activeBranch.id);
     const { data, error } = await query;
     if (error) return {};
 
@@ -78,16 +73,19 @@ export default function ItemsManager({ org, activeBranch }) {
       list.forEach((i) => {
         const id = i.id || i.item_id;
         const qty = Number(i.qty ?? i.quantity) || 0;
-        if (id) {
-          totals[id] = (totals[id] || 0) + qty;
-        }
+        if (id) totals[id] = (totals[id] || 0) + qty;
       });
     });
     return totals;
   }, [orgId, activeBranch?.id]);
 
   useEffect(() => {
+    if (isCreateMode) {
+      setLoading(false);
+      return undefined;
+    }
     let active = true;
+    setLoading(true);
     Promise.all([queryItems(), querySoldQuantities(), queryPurchasedQuantities()])
       .then(([itemsData, soldData, purchasedData]) => {
         if (active) {
@@ -106,7 +104,7 @@ export default function ItemsManager({ org, activeBranch }) {
     return () => {
       active = false;
     };
-  }, [queryItems, querySoldQuantities, queryPurchasedQuantities, t]);
+  }, [isCreateMode, queryItems, querySoldQuantities, queryPurchasedQuantities, t]);
 
   const refreshItems = async () => {
     setErrorMsg('');
@@ -160,7 +158,11 @@ export default function ItemsManager({ org, activeBranch }) {
       if (error) throw error;
       setForm({ ...EMPTY_FORM, tax_rate: String(region.tax_rate) });
       setSuccessMsg(t('تمت إضافة الصنف إلى قائمة المنشأة.', 'Item added to the organization catalog.'));
-      await refreshItems();
+      if (onBackToList) {
+        onBackToList();
+      } else {
+        await refreshItems();
+      }
     } catch (error) {
       setErrorMsg(error.message || t('تعذر إضافة الصنف.', 'Unable to add the item.'));
     } finally {
@@ -349,54 +351,99 @@ export default function ItemsManager({ org, activeBranch }) {
     </>
   );
 
+  if (isCreateMode) {
+    return (
+      <div className="space-y-5" dir={dir}>
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-bold text-slate-900">{t('إضافة منتج أو خدمة', 'Add a Product or Service')}</h2>
+              <p className="mt-1 text-xs text-slate-500">
+                {t('تُحفظ الأصناف للمنشأة الحالية فقط، وتظهر الأصناف المفعّلة في شاشة نقطة البيع.', 'Items are saved for the current organization only. Active items appear in the point-of-sale screen.')}
+              </p>
+            </div>
+            {onBackToList && (
+              <button
+                type="button"
+                onClick={onBackToList}
+                className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+              >
+                <ArrowRight className="h-4 w-4" />
+                {t('العودة إلى الأصناف والخدمات', 'Back to items & services')}
+              </button>
+            )}
+          </div>
+
+          <form onSubmit={handleCreate} className="grid gap-4 md:grid-cols-2 xl:grid-cols-[1fr_150px_110px_130px_140px_auto] xl:items-end">
+            {renderItemFields(form, setForm, 'new-item')}
+            <button
+              type="submit"
+              disabled={saving}
+              className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-[#15803D] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-green-800 disabled:cursor-wait disabled:opacity-60"
+            >
+              <Plus className="h-4 w-4" />
+              {saving ? t('جاري الحفظ...', 'Saving...') : t('حفظ الصنف', 'Save item')}
+            </button>
+          </form>
+
+          {errorMsg && (
+            <div role="alert" className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+              {errorMsg}
+            </div>
+          )}
+          {successMsg && (
+            <div role="status" className="mt-4 flex items-center gap-2 rounded-xl border border-green-200 bg-green-50 p-3 text-sm text-green-800">
+              <CheckCircle2 className="h-4 w-4" />
+              {successMsg}
+            </div>
+          )}
+        </section>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-5" dir={dir}>
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="mb-5">
-          <h2 className="text-lg font-bold text-slate-900">{t('إضافة منتج أو خدمة', 'Add a Product or Service')}</h2>
-          <p className="mt-1 text-xs text-slate-500">
-            {t('تُحفظ الأصناف للمنشأة الحالية فقط، وتظهر الأصناف المفعّلة في شاشة نقطة البيع.', 'Items are saved for the current organization only. Active items appear in the point-of-sale screen.')}
-          </p>
+      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-5">
+          <div>
+            <h2 className="text-lg font-bold text-slate-900">{t('الأصناف والخدمات', 'Items & Services')}</h2>
+            <p className="mt-0.5 text-xs text-slate-500">
+              {t('قائمة المنتجات والخدمات المسجلة للمنشأة وأرصدتها المتوفرة.', 'Registered products and services with their live available quantities.')}
+            </p>
+          </div>
+          {onOpenCreate && (
+            <button
+              type="button"
+              onClick={onOpenCreate}
+              className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#15803D] px-4 py-2 text-sm font-bold text-white transition hover:bg-green-800"
+            >
+              <Plus className="h-4 w-4" />
+              {t('إضافة صنف أو خدمة', 'Add item or service')}
+            </button>
+          )}
         </div>
 
-        <form onSubmit={handleCreate} className="grid gap-4 md:grid-cols-2 xl:grid-cols-[1fr_150px_110px_130px_140px_auto] xl:items-end">
-          {renderItemFields(form, setForm, 'new-item')}
-          <button
-            type="submit"
-            disabled={saving}
-            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-[#15803D] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-green-800 disabled:cursor-wait disabled:opacity-60"
-          >
-            <Plus className="h-4 w-4" />
-            {t('إضافة', 'Add')}
-          </button>
-        </form>
-
         {errorMsg && (
-          <div role="alert" className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+          <div role="alert" className="m-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
             {errorMsg}
           </div>
         )}
         {successMsg && (
-          <div role="status" className="mt-4 flex items-center gap-2 rounded-xl border border-green-200 bg-green-50 p-3 text-sm text-green-800">
+          <div role="status" className="m-4 flex items-center gap-2 rounded-xl border border-green-200 bg-green-50 p-3 text-sm text-green-800">
             <CheckCircle2 className="h-4 w-4" />
             {successMsg}
           </div>
         )}
-      </section>
-
-      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="border-b border-slate-100 p-5">
-          <h2 className="font-bold text-slate-900">{t('أصناف المنشأة', 'Organization Items')}</h2>
-        </div>
 
         {loading ? (
           <div className="flex items-center justify-center gap-2 p-12 text-sm text-slate-500">
             <Loader2 className="h-5 w-5 animate-spin text-[#15803D]" />
             {t('جاري تحميل المنتجات والخدمات...', 'Loading products and services...')}
           </div>
-        ) : errorMsg ? null : items.length === 0 ? (
+        ) : items.length === 0 ? (
           <div className="p-12 text-center text-sm text-slate-400">
-            {t('لا توجد منتجات أو خدمات بعد. أضف أول صنف من النموذج أعلاه.', 'No products or services yet. Add the first item using the form above.')}
+            {t('لا توجد منتجات أو خدمات بعد. اضغط على «إضافة صنف أو خدمة» للبدء.', 'No products or services yet. Click “Add item or service” to get started.')}
           </div>
         ) : (
           <div className="overflow-x-auto">
