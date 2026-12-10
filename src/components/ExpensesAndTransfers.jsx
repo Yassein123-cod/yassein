@@ -22,7 +22,7 @@ import InvoiceOcrCapture from './InvoiceOcrCapture';
 import AnomalyWarnings from './AnomalyWarnings';
 import AnomalyAlertsPanel from './AnomalyAlertsPanel';
 import { alertsSignature } from '../services/anomalyDetection';
-import { suggestExpenseAccount } from '../services/invoiceOcrService';
+import { suggestExpenseAccount, summarizeItems } from '../services/invoiceOcrService';
 import { recordAnomalyAlerts, runInvoiceChecks, uploadInvoiceAttachment } from '../services/invoiceReviewService';
 import { currencyLabel, organizationRegion } from '../config/regions';
 import {
@@ -193,7 +193,7 @@ export default function ExpensesAndTransfers({ org, activeBranch, isOwner = fals
       amount: gross !== null ? String(gross) : amount,
       hasVat: extracted.taxAmount !== null ? extracted.taxAmount > 0 : hasVat,
       entryDate: extracted.invoiceDate || entryDate,
-      description: extracted.description || [extracted.supplierName, extracted.invoiceNumber].filter(Boolean).join(' - ') || description,
+      description: extracted.description || summarizeItems(extracted.items) || [extracted.supplierName, extracted.invoiceNumber].filter(Boolean).join(' - ') || description,
       vendorName: extracted.supplierName || vendorName,
       vendorInvoiceNumber: extracted.invoiceNumber || vendorInvoiceNumber,
       expenseAccountId: accountMatch?.id || expenseAccountId,

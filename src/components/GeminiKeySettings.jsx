@@ -37,7 +37,7 @@ export default function GeminiKeySettings({ orgId }) {
   const statusText = source === 'browser'
     ? t(`مفتاح محفوظ في هذا المتصفح (…${stored.slice(-4)})`, `Key saved in this browser (…${stored.slice(-4)})`)
     : source === 'env'
-      ? t('يُستخدم مفتاح متغير البيئة VITE_GEMINI_API_KEY (وضع التطوير فقط).', 'Using the VITE_GEMINI_API_KEY environment key (development mode only).')
+      ? t('يُستخدم مفتاح متغير البيئة VITE_GEMINI_API_KEY.', 'Using the VITE_GEMINI_API_KEY environment key.')
       : t('لا يوجد مفتاح. قراءة الفواتير بالذكاء الاصطناعي غير مفعّلة.', 'No key. AI invoice reading is not enabled.');
 
   return (

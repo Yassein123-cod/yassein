@@ -104,6 +104,19 @@ const RESPONSE_SCHEMA = {
     supplier_tax_number: { type: 'STRING', nullable: true },
     invoice_number: { type: 'STRING', nullable: true },
     invoice_date: { type: 'STRING', nullable: true },
+    items: {
+      type: 'ARRAY',
+      nullable: true,
+      items: {
+        type: 'OBJECT',
+        properties: {
+          name: { type: 'STRING', nullable: true },
+          quantity: { type: 'NUMBER', nullable: true },
+          unit_price: { type: 'NUMBER', nullable: true },
+          line_total: { type: 'NUMBER', nullable: true }
+        }
+      }
+    },
     net_amount: { type: 'NUMBER', nullable: true },
     tax_amount: { type: 'NUMBER', nullable: true },
     total_amount: { type: 'NUMBER', nullable: true },
@@ -119,6 +132,7 @@ const PROMPT = [
   'Extract the fields exactly as printed. If a field is missing or unreadable return null; never guess or calculate.',
   'supplier_name: the seller / vendor name. supplier_tax_number: the seller VAT/tax registration number, digits only.',
   'invoice_number: the invoice or receipt number. invoice_date: ISO format YYYY-MM-DD (read day-first dates as day/month/year).',
+  'items: the printed line items, each with name, quantity, unit_price, and line_total exactly as shown. Return an empty list if no line items are printed or legible; never invent items.',
   'net_amount: total BEFORE tax. tax_amount: the VAT amount. total_amount: the final total including tax. Plain numbers, no currency symbols or thousands separators.',
   `expense_category: the best match from this list: ${EXPENSE_CATEGORIES.join(', ')}.`,
   'description: a short Arabic or English summary of what was purchased (max 12 words).',
@@ -187,6 +201,24 @@ function readAmount(value) {
   return typeof cents === 'number' && cents >= 0 ? cents / 100 : null;
 }
 
+// Keeps only line items with at least one legible field, bounded to a sane count so a
+// misread document can never balloon the payload.
+function readItems(rawItems) {
+  if (!Array.isArray(rawItems)) return [];
+  return rawItems
+    .map((item) => {
+      if (!item || typeof item !== 'object') return null;
+      const name = cleanText(item.name, 120);
+      const quantity = readAmount(item.quantity);
+      const unitPrice = readAmount(item.unit_price);
+      const total = readAmount(item.line_total);
+      if (!name && quantity === null && unitPrice === null && total === null) return null;
+      return { name, quantity, unitPrice, total };
+    })
+    .filter(Boolean)
+    .slice(0, 50);
+}
+
 // Fills one missing figure from the other two; `hasAllThree` records whether all were printed (so mismatches are only judged then).
 export function normalizeOcrResult(raw) {
   const source = raw && typeof raw === 'object' ? raw : {};
@@ -212,6 +244,7 @@ export function normalizeOcrResult(raw) {
     supplierTaxNumber: normalizeTaxNumber(source.supplier_tax_number).slice(0, 20),
     invoiceNumber: cleanText(source.invoice_number, 60),
     invoiceDate: date || '',
+    items: readItems(source.items),
     netAmount,
     taxAmount,
     totalAmount,
@@ -223,7 +256,19 @@ export function normalizeOcrResult(raw) {
 }
 
 export function hasUsefulData(result) {
-  return Boolean(result.invoiceNumber || result.totalAmount !== null || result.netAmount !== null || result.supplierName);
+  return Boolean(
+    result.invoiceNumber || result.totalAmount !== null || result.netAmount !== null ||
+    result.supplierName || result.items?.length
+  );
+}
+
+// A short, readable fallback for the description field when the model did not return one,
+// e.g. "Cement, Iron bars +2" built from the printed line items.
+export function summarizeItems(items, max = 3) {
+  const names = (items || []).map((item) => item.name).filter(Boolean);
+  if (!names.length) return '';
+  const shown = names.slice(0, max).join('، ');
+  return names.length > max ? `${shown} +${names.length - max}` : shown;
 }
 
 // ---------- mapping onto the accounting forms ----------

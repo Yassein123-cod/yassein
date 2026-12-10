@@ -1,4 +1,4 @@
-const ENV_KEY = import.meta.env?.DEV ? String(import.meta.env?.VITE_GEMINI_API_KEY || '') : '';
+const ENV_KEY = String(import.meta.env?.VITE_GEMINI_API_KEY || '');
 const storageKey = (orgId) => `namat.gemini.api-key:${orgId}`;
 
 function readStored(orgId) {
@@ -9,7 +9,7 @@ function readStored(orgId) {
   }
 }
 
-// The invoice-reading environment key is read in development builds only.
+// The invoice-reading environment key is honoured in both development and production builds.
 export function getGeminiKey(orgId) {
   return readStored(orgId) || ENV_KEY;
 }

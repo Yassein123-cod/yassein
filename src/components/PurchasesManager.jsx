@@ -8,7 +8,7 @@ import InvoiceOcrCapture from './InvoiceOcrCapture';
 import AnomalyWarnings from './AnomalyWarnings';
 import AnomalyAlertsPanel from './AnomalyAlertsPanel';
 import { alertsSignature } from '../services/anomalyDetection';
-import { matchSupplier, suggestExpenseAccount } from '../services/invoiceOcrService';
+import { matchSupplier, suggestExpenseAccount, summarizeItems } from '../services/invoiceOcrService';
 import {
   getAttachmentUrl,
   recordAnomalyAlerts,
@@ -230,7 +230,7 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
       invoiceDate: extracted.invoiceDate || invoiceDate,
       netAmount: extracted.netAmount !== null ? String(extracted.netAmount) : netAmount,
       expenseAccountId: accountMatch?.id || expenseAccountId,
-      description: extracted.description || description,
+      description: extracted.description || summarizeItems(extracted.items) || description,
       branchId,
       ocr: extracted
     };
@@ -383,6 +383,22 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
                   <div><dt className="text-slate-500">{t('الإجمالي', 'Total')}</dt><dd className="font-mono font-semibold">{ocrData.totalAmount !== null ? formatCurrency(ocrData.totalAmount) : '—'}</dd></div>
                   <div><dt className="text-slate-500">{t('نوع المصروف المقترح', 'Suggested expense type')}</dt><dd className="font-semibold">{ocrData.description || ocrData.expenseCategory}</dd></div>
                 </dl>
+                {Array.isArray(ocrData.items) && ocrData.items.length > 0 && (
+                  <ul className="mt-2.5 divide-y divide-emerald-100 overflow-hidden rounded-lg border border-emerald-100 bg-white/70">
+                    {ocrData.items.map((item, index) => (
+                      <li key={index} className="flex items-center justify-between gap-3 px-2.5 py-1.5">
+                        <span className="truncate font-semibold">{item.name || t('صنف غير مسمى', 'Unnamed item')}</span>
+                        <span className="shrink-0 font-mono text-slate-500" dir="ltr">
+                          {item.quantity !== null ? formatNumber(item.quantity) : '—'}
+                          {' × '}
+                          {item.unitPrice !== null ? formatCurrency(item.unitPrice) : '—'}
+                          {' = '}
+                          {item.total !== null ? formatCurrency(item.total) : '—'}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 {ocrReview && !ocrReview.supplierMatched && (ocrData.supplierName || ocrData.supplierTaxNumber) && (
                   <p className="mt-2 font-semibold text-amber-700">{t(`المورد «${ocrData.supplierName || ocrData.supplierTaxNumber}» غير مسجل. اختر المورد يدوياً أو أضفه من قسم الموردين.`, `Supplier “${ocrData.supplierName || ocrData.supplierTaxNumber}” is not registered. Select a supplier manually or add it under Suppliers.`)}</p>
                 )}

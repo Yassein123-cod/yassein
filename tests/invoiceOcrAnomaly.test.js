@@ -17,7 +17,8 @@ import {
   extractInvoiceWithGemini,
   matchSupplier,
   normalizeOcrResult,
-  suggestExpenseAccount
+  suggestExpenseAccount,
+  summarizeItems
 } from '../src/services/invoiceOcrService.js';
 
 const supplier = { id: 's1', name: 'شركة الأمل للتجارة', taxNumber: '310123456700003' };
@@ -125,6 +126,34 @@ test('OCR output is normalised: Arabic digits, ISO dates, derived figures and un
   assert.equal(all.totalAmount, 130);
   assert.equal(normalizeOcrResult(null).netAmount, null);
   assert.equal(normalizeOcrResult({ net_amount: -5 }).netAmount, null);
+  assert.deepEqual(normalizeOcrResult(null).items, []);
+});
+
+test('line items are normalised, bounded, and summarised into a short description', () => {
+  const result = normalizeOcrResult({
+    expense_category: 'inventory_goods',
+    items: [
+      { name: '  اسمنت  ', quantity: '٢', unit_price: '50.00', line_total: 100 },
+      { name: 'حديد تسليح', quantity: 1, unit_price: 200, line_total: 200 },
+      { name: '', quantity: null, unit_price: null, line_total: null },
+      'not-an-object'
+    ]
+  });
+  assert.deepEqual(result.items, [
+    { name: 'اسمنت', quantity: 2, unitPrice: 50, total: 100 },
+    { name: 'حديد تسليح', quantity: 1, unitPrice: 200, total: 200 }
+  ]);
+
+  const tooMany = normalizeOcrResult({
+    expense_category: 'other',
+    items: Array.from({ length: 60 }, (_, index) => ({ name: `item ${index}`, quantity: 1, unit_price: 1, line_total: 1 }))
+  });
+  assert.equal(tooMany.items.length, 50);
+
+  assert.equal(summarizeItems(result.items), 'اسمنت، حديد تسليح');
+  assert.equal(summarizeItems(tooMany.items, 2), 'item 0، item 1 +48');
+  assert.equal(summarizeItems([]), '');
+  assert.equal(summarizeItems(normalizeOcrResult(null).items), '');
 });
 
 test('expense account suggestion uses Arabic names first, then the default chart codes', () => {
