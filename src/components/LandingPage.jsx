@@ -18,6 +18,7 @@ import {
 import { useLanguage } from '../i18n/LanguageContext';
 import LanguageToggle from './LanguageToggle';
 import FaqAccordion from './FaqAccordion';
+import InteractiveGuide from './InteractiveGuide';
 import { AnnouncementMarquee, WhyNamat } from './MarketingSections';
 import './LandingPage.css';
 
@@ -261,6 +262,10 @@ export default function LandingPage({ onLogin, onSignUp }) {
               );
             })}
           </div>
+        </section>
+
+        <section id="product-tour" className="landing-section landing-guide-section">
+          <InteractiveGuide />
         </section>
 
         <section id="industries" className="landing-section landing-industries-section">
