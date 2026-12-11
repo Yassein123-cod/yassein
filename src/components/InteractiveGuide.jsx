@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bot,
   CheckCircle2,
@@ -11,12 +11,15 @@ import {
   ReceiptText,
   ScanLine,
   ShoppingCart,
-  Users
+  Users,
+  Volume2,
+  VolumeX
 } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext';
 import './InteractiveGuide.css';
 
-const DURATION = 60;
+const YOUTUBE_VIDEO_URL = '';
+const DURATION = 24;
 
 function getYouTubeEmbedUrl(value) {
   const trimmed = value.trim();
@@ -47,41 +50,77 @@ export default function InteractiveGuide() {
   const { language, t } = useLanguage();
   const [isPlaying, setIsPlaying] = usePlayingState();
   const [elapsed, setElapsed] = useState(0);
-  const [youtubeUrl, setYoutubeUrl] = useState('');
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const audioContextRef = useRef(null);
 
   const scenes = useMemo(() => [
     {
       start: 0,
-      end: 15,
+      end: 6,
       title: t('نقطة البيع السريعة', 'Fast Point of Sale'),
       label: t('POS وفاتورة ضريبية', 'POS & tax invoice'),
+      speech: language === 'ar'
+        ? 'ابدأ البيع السريع وأصدر فاتورة ضريبية برمز ضريبي.'
+        : 'Start fast point of sale and issue a ZATCA tax invoice.',
       Icon: ShoppingCart
     },
     {
-      start: 15,
-      end: 30,
+      start: 6,
+      end: 12,
       title: t('مسح فواتير المشتريات', 'Scan purchase invoices'),
       label: t('OCR واستخراج البيانات', 'OCR data extraction'),
+      speech: language === 'ar'
+        ? 'امسح فاتورة المشتريات ليستخرج نمط بيانات المورد والأصناف والضريبة.'
+        : 'Scan a purchase invoice so Namat extracts supplier, items, and VAT.',
       Icon: ScanLine
     },
     {
-      start: 30,
-      end: 45,
+      start: 12,
+      end: 18,
       title: t('مساعد نمط الذكي', 'Namat AI Assistant'),
       label: t('أوامر اللهجة العامية', 'Arabic dialect commands'),
+      speech: language === 'ar'
+        ? 'اطلب من مساعد نمط الذكي تسجيل مصروف أو إضافة عميل باللهجة العامية.'
+        : 'Ask Namat AI Assistant to record an expense or add a customer.',
       Icon: Bot
     },
     {
-      start: 45,
-      end: 60,
+      start: 18,
+      end: 24,
       title: t('الإقرار الضريبي وميزان المراجعة', 'VAT filing & trial balance'),
       label: t('إقرار ربع سنوي لكل فرع', 'Quarterly filing per branch'),
+      speech: language === 'ar'
+        ? 'راجع إقرار ضريبة القيمة المضافة وميزان المراجعة لكل فرع.'
+        : 'Review the VAT return and trial balance for each branch.',
       Icon: Landmark
     }
-  ], [t]);
+  ], [language, t]);
 
-  const activeScene = Math.min(3, Math.floor(elapsed / 15));
-  const embedUrl = getYouTubeEmbedUrl(youtubeUrl);
+  const activeScene = Math.min(3, Math.floor(elapsed / 6));
+  const embedUrl = getYouTubeEmbedUrl(YOUTUBE_VIDEO_URL);
+
+  const playTransitionTone = () => {
+    if (!soundEnabled) return;
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContext) return;
+
+    const context = audioContextRef.current || new AudioContext();
+    audioContextRef.current = context;
+    if (context.state === 'suspended') context.resume();
+
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    oscillator.type = 'sine';
+    oscillator.frequency.setValueAtTime(540, context.currentTime);
+    oscillator.frequency.exponentialRampToValueAtTime(720, context.currentTime + 0.12);
+    gain.gain.setValueAtTime(0.0001, context.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.045, context.currentTime + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + 0.16);
+    oscillator.connect(gain);
+    gain.connect(context.destination);
+    oscillator.start();
+    oscillator.stop(context.currentTime + 0.17);
+  };
 
   useEffect(() => {
     if (!isPlaying) return undefined;
@@ -99,6 +138,28 @@ export default function InteractiveGuide() {
     return () => window.clearInterval(timer);
   }, [isPlaying, setIsPlaying]);
 
+  useEffect(() => {
+    if (!isPlaying || !soundEnabled) return undefined;
+
+    playTransitionTone();
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(scenes[activeScene].speech);
+      utterance.lang = language === 'ar' ? 'ar-SA' : 'en-US';
+      utterance.rate = 1.12;
+      utterance.pitch = 1;
+      window.speechSynthesis.speak(utterance);
+    }
+
+    return () => {
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    };
+  }, [activeScene, isPlaying, language, soundEnabled]);
+
+  useEffect(() => () => {
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+  }, []);
+
   const togglePlayback = () => {
     if (elapsed >= DURATION) setElapsed(0);
     setIsPlaying((playing) => !playing);
@@ -108,22 +169,19 @@ export default function InteractiveGuide() {
     setElapsed(nextTime);
   };
 
+  const toggleSound = () => {
+    setSoundEnabled((enabled) => {
+      if (enabled && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+      return !enabled;
+    });
+  };
+
   return (
     <div className="interactive-guide" dir={language === 'ar' ? 'rtl' : 'ltr'}>
       <div className="interactive-guide-heading">
         <div>
           <span className="landing-section-kicker">{t('جولة تفاعلية', 'Interactive walkthrough')}</span>
-          <h2>{t('شاهد كيف يعمل نظام نمط في 60 ثانية', 'See how Namat works in 60 seconds')}</h2>
-        </div>
-        <div className="interactive-guide-link">
-          <label htmlFor="namat-youtube-url">{t('فيديو يوتيوب مستقبلي', 'Future YouTube video')}</label>
-          <input
-            id="namat-youtube-url"
-            type="url"
-            value={youtubeUrl}
-            onChange={(event) => setYoutubeUrl(event.target.value)}
-            placeholder={t('الصق رابط يوتيوب', 'Paste a YouTube link')}
-          />
+          <h2>{t('شاهد كيف يعمل نظام نمط في ثوانٍ', 'See how Namat works in seconds')}</h2>
         </div>
       </div>
 
@@ -141,7 +199,7 @@ export default function InteractiveGuide() {
             <>
               <div className="interactive-guide-screen-top">
                 <span className="interactive-guide-status"><i /> Namat ERP</span>
-                <span className="interactive-guide-counter">{formatTime(elapsed)} / 1:00</span>
+                <span className="interactive-guide-counter">{formatTime(elapsed)} / 0:24</span>
               </div>
               <div className={`interactive-guide-scene scene-${activeScene + 1}`} key={activeScene}>
                 {activeScene === 0 && <POSScene />}
@@ -162,6 +220,15 @@ export default function InteractiveGuide() {
           >
             {isPlaying ? <Pause size={21} fill="currentColor" /> : <Play size={21} fill="currentColor" />}
           </button>
+          <button
+            type="button"
+            className="interactive-guide-mute"
+            onClick={toggleSound}
+            aria-label={soundEnabled ? t('كتم الصوت', 'Mute') : t('تشغيل الصوت', 'Unmute')}
+            title={soundEnabled ? t('كتم الصوت', 'Mute') : t('تشغيل الصوت', 'Unmute')}
+          >
+            {soundEnabled ? <Volume2 size={18} /> : <VolumeX size={18} />}
+          </button>
           <span className="interactive-guide-time">{formatTime(elapsed)}</span>
           <div className="interactive-guide-progress">
             <input
@@ -175,7 +242,7 @@ export default function InteractiveGuide() {
             />
             <span style={{ width: `${(elapsed / DURATION) * 100}%` }} />
           </div>
-          <span className="interactive-guide-duration">1:00</span>
+          <span className="interactive-guide-duration">0:24</span>
         </div>
 
         <div className="interactive-guide-steps" aria-label={t('مشاهد الجولة', 'Tour scenes')}>
@@ -212,6 +279,7 @@ function POSScene() {
     <div className="guide-demo-grid">
       <div className="guide-pos-panel">
         <div className="guide-panel-header"><ShoppingCart size={16} /><strong>نقطة البيع</strong><span>فاتورة #1048</span></div>
+        <span className="guide-pos-click" aria-hidden="true" />
         <div className="guide-pos-items">
           <div><span>قهوة عربية</span><strong>18.40 ر.س</strong></div>
         </div>
@@ -256,10 +324,10 @@ function AIScene() {
     <div className="guide-demo-grid guide-demo-grid-ai">
       <div className="guide-ai-orb"><Bot size={36} /><span /></div>
       <div className="guide-chat">
-        <div className="guide-chat-user">سجل مصروف قهوة 150 ريال</div>
-        <div className="guide-chat-ai"><Bot size={15} /><span>تم تسجيل المصروف وترحيله للحساب المناسب.</span></div>
-        <div className="guide-chat-user">أضف عميل اسمه أحمد التجريبي</div>
-        <div className="guide-chat-ai"><Bot size={15} /><span>تمت إضافة العميل بنجاح.</span></div>
+        <div className="guide-chat-user"><span className="guide-typed-command">سجل مصروف قهوة 150 ريال</span></div>
+        <div className="guide-chat-ai guide-chat-answer-one"><Bot size={15} /><span>تم تسجيل المصروف وترحيله للحساب المناسب.</span></div>
+        <div className="guide-chat-user guide-chat-command-two">أضف عميل اسمه أحمد التجريبي</div>
+        <div className="guide-chat-ai guide-chat-answer-two"><Bot size={15} /><span>تمت إضافة العميل بنجاح.</span></div>
       </div>
       <div className="guide-ai-actions"><span><Users size={14} /> عميل جديد</span><span><ReceiptText size={14} /> مصروف مسجل</span></div>
     </div>
@@ -267,12 +335,26 @@ function AIScene() {
 }
 
 function TaxScene() {
+  const [amount, setAmount] = useState(0);
+
+  useEffect(() => {
+    const start = 0;
+    const end = 38450;
+    const startTime = performance.now();
+    const timer = window.setInterval(() => {
+      const progress = Math.min(1, (performance.now() - startTime) / 900);
+      setAmount(Math.round(start + (end - start) * progress));
+      if (progress >= 1) window.clearInterval(timer);
+    }, 30);
+    return () => window.clearInterval(timer);
+  }, []);
+
   return (
     <div className="guide-demo-grid guide-demo-grid-tax">
       <div className="guide-tax-card">
         <div className="guide-panel-header"><Landmark size={16} /><strong>إقرار ضريبة القيمة المضافة</strong></div>
         <span>الربع الرابع 2026</span>
-        <div className="guide-tax-amount"><small>الضريبة المستحقة</small><strong>38,450 ر.س</strong></div>
+        <div className="guide-tax-amount"><small>الضريبة المستحقة</small><strong>{amount.toLocaleString('en-US')} ر.س</strong></div>
         <button type="button">جاهز للإقرار</button>
       </div>
       <div className="guide-trial-card">

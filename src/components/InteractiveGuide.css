@@ -26,34 +26,6 @@
   line-height: 1.45;
 }
 
-.interactive-guide-link {
-  display: grid;
-  min-width: 260px;
-  gap: 6px;
-}
-
-.interactive-guide-link label {
-  color: var(--landing-muted);
-  font-size: 10px;
-  font-weight: 750;
-}
-
-.interactive-guide-link input {
-  height: 38px;
-  border: 1px solid #dbe4e7;
-  border-radius: 9px;
-  background: #fff;
-  padding: 0 12px;
-  color: var(--landing-ink);
-  font-size: 11px;
-  outline: none;
-}
-
-.interactive-guide-link input:focus {
-  border-color: var(--landing-green);
-  box-shadow: 0 0 0 3px rgb(21 128 61 / 10%);
-}
-
 .interactive-guide-player {
   overflow: hidden;
   border: 1px solid #dde7e2;
@@ -143,8 +115,27 @@
 
 .guide-pos-panel,
 .guide-invoice-panel {
+  position: relative;
   min-height: 245px;
   padding: 17px;
+}
+
+.guide-pos-click {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  inset-inline-end: 18px;
+  top: 48px;
+  border: 2px solid #4ade80;
+  border-radius: 50%;
+  opacity: 0;
+  animation: guidePosClick 2.1s ease-in-out infinite;
+}
+
+@keyframes guidePosClick {
+  0%, 12% { opacity: 0; transform: scale(0.45); }
+  18%, 48% { opacity: 0.9; transform: scale(1); }
+  58%, 100% { opacity: 0; transform: scale(1.8); }
 }
 
 .guide-panel-header {
@@ -245,6 +236,15 @@
   transform: translate(-50%, -50%);
 }
 
+.guide-qr i {
+  animation: guideQrReveal 2.4s ease-out both;
+}
+
+@keyframes guideQrReveal {
+  0%, 35% { opacity: 0.08; transform: scale(0.4); }
+  65%, 100% { opacity: 1; transform: scale(1); }
+}
+
 .guide-invoice-panel small {
   margin-top: 8px;
   color: var(--landing-green);
@@ -299,7 +299,7 @@
   height: 3px;
   background: #22c55e;
   box-shadow: 0 0 18px #22c55e;
-  animation: guideScan 1.8s ease-in-out infinite;
+  animation: guideScan 1.15s ease-in-out infinite;
 }
 
 @keyframes guideScan {
@@ -324,6 +324,16 @@
   border-bottom: 1px solid #edf1f2;
   padding: 8px 0;
   font-size: 10px;
+}
+
+.guide-extraction > div:nth-child(2) { animation: guideDataFill 1.2s 0.2s ease both; }
+.guide-extraction > div:nth-child(3) { animation: guideDataFill 1.2s 0.48s ease both; }
+.guide-extraction > div:nth-child(4) { animation: guideDataFill 1.2s 0.76s ease both; }
+
+@keyframes guideDataFill {
+  0% { opacity: 0; transform: translateX(-8px); background: rgb(74 222 128 / 18%); }
+  55% { opacity: 1; background: rgb(74 222 128 / 12%); }
+  100% { transform: none; background: transparent; }
 }
 
 .guide-extraction span {
@@ -390,6 +400,39 @@
   color: #fff;
 }
 
+.guide-typed-command {
+  display: inline-block;
+  overflow: hidden;
+  max-width: 0;
+  direction: rtl;
+  vertical-align: bottom;
+  white-space: nowrap;
+  animation: guideTypeCommand 2.2s 0.15s steps(24, end) forwards;
+}
+
+@keyframes guideTypeCommand {
+  to { max-width: 240px; }
+}
+
+.guide-chat-answer-one {
+  animation: guideAnswerIn 0.55s 1.55s ease both;
+}
+
+.guide-chat-command-two {
+  opacity: 0;
+  animation: guideAnswerIn 0.45s 2.15s ease both;
+}
+
+.guide-chat-answer-two {
+  opacity: 0;
+  animation: guideAnswerIn 0.45s 2.7s ease both;
+}
+
+@keyframes guideAnswerIn {
+  from { opacity: 0; transform: translateY(5px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
 .guide-ai-actions {
   grid-column: 1 / -1;
   display: flex;
@@ -433,7 +476,17 @@
 }
 
 .guide-tax-amount small { color: var(--landing-muted); }
-.guide-tax-amount strong { color: var(--landing-green); font-size: 20px; }
+.guide-tax-amount strong {
+  color: var(--landing-green);
+  direction: ltr;
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+  animation: guideAmountPulse 0.18s ease-out alternate infinite;
+}
+
+@keyframes guideAmountPulse {
+  to { text-shadow: 0 0 12px rgb(21 128 61 / 28%); }
+}
 
 .guide-tax-card button {
   width: 100%;
@@ -458,7 +511,7 @@
 
 .interactive-guide-controls {
   display: grid;
-  grid-template-columns: 44px 46px 1fr 46px;
+  grid-template-columns: 44px 44px 46px 1fr 46px;
   align-items: center;
   gap: 10px;
   border-bottom: 1px solid #edf1f2;
@@ -477,6 +530,26 @@
   background: var(--landing-green);
   color: #fff;
   cursor: pointer;
+}
+
+.interactive-guide-mute {
+  display: flex;
+  width: 36px;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #dce6e1;
+  border-radius: 50%;
+  background: #f7faf8;
+  color: var(--landing-navy);
+  cursor: pointer;
+  transition: 160ms ease;
+}
+
+.interactive-guide-mute:hover {
+  border-color: #b9cfbf;
+  background: #eef6f1;
+  color: var(--landing-green);
 }
 
 .interactive-guide-time,
@@ -614,10 +687,6 @@
     flex-direction: column;
   }
 
-  .interactive-guide-link {
-    min-width: 0;
-  }
-
   .interactive-guide-screen,
   .interactive-guide-youtube {
     min-height: 360px;
@@ -661,7 +730,7 @@
   }
 
   .interactive-guide-controls {
-    grid-template-columns: 44px 38px 1fr 38px;
+    grid-template-columns: 44px 38px 38px 1fr 38px;
     gap: 5px;
   }
 
