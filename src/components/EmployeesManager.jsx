@@ -1,15 +1,22 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowRight, BriefcaseBusiness, Loader2, Plus, UserRound } from 'lucide-react';
+import { ArrowRight, BriefcaseBusiness, Loader2, Plus, Printer, UserRound } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useLanguage } from '../i18n/LanguageContext';
 import { formatNumber } from '../utils/formatters';
 import { currencyLabel } from '../config/regions';
+import './EmployeesManager.css';
 
 const EMPTY_EMPLOYEE = { fullName: '', jobTitle: '', branchId: '', phone: '', baseSalary: '' };
 
 export default function EmployeesManager({ org, branches = [], activeBranch, mode = 'list', onOpenCreate, onBackToList }) {
   const { language, t } = useLanguage();
   const currency = currencyLabel(org, language);
+  const printDate = new Date().toLocaleDateString(language === 'ar' ? 'ar' : 'en', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric'
+  });
+  const totalBaseSalary = employees.reduce((total, employee) => total + Number(employee.basic_salary || 0), 0);
   const isCreateMode = mode === 'create';
   const [employees, setEmployees] = useState([]);
   const [loading, setLoading] = useState(!isCreateMode);
@@ -189,16 +196,27 @@ export default function EmployeesManager({ org, branches = [], activeBranch, mod
               <p className="mt-0.5 text-xs text-slate-500">{t('قائمة الموظفين المسجلين ورواتبهم وحالتهم.', 'Registered employees, salaries, and status.')}</p>
             </div>
           </div>
-          {onOpenCreate && (
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={onOpenCreate}
-              className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-800"
+              onClick={() => window.print()}
+              disabled={loading}
+              className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-300 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
             >
-              <Plus className="h-4 w-4" />
-              {t('إضافة موظف', 'Add employee')}
+              <Printer className="h-4 w-4" />
+              {t('طباعة القائمة', 'Print List')}
             </button>
-          )}
+            {onOpenCreate && (
+              <button
+                type="button"
+                onClick={onOpenCreate}
+                className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-800"
+              >
+                <Plus className="h-4 w-4" />
+                {t('إضافة موظف', 'Add employee')}
+              </button>
+            )}
+          </div>
         </div>
 
         {error && <div role="alert" className="m-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</div>}
@@ -252,6 +270,48 @@ export default function EmployeesManager({ org, branches = [], activeBranch, mod
             </table>
           </div>
         )}
+      </section>
+      <section className="employee-print-report" dir={language === 'ar' ? 'rtl' : 'ltr'}>
+        <header className="employee-print-header">
+          <div>
+            <h1>{org.name || t('المنشأة', 'Organization')}</h1>
+            <p>{t('الفرع:', 'Branch:')} {activeBranch?.name || t('جميع الفروع', 'All branches')}</p>
+            <p>{t('تاريخ الطباعة:', 'Print date:')} {printDate}</p>
+          </div>
+          <h2>{t('كشف بيانات ورواتب الموظفين', 'Employee Details and Salaries')}</h2>
+        </header>
+        <table className="employee-print-table">
+          <thead>
+            <tr>
+              <th>{t('م', 'No.')}</th>
+              <th>{t('اسم الموظف', 'Employee name')}</th>
+              <th>{t('المسمى الوظيفي', 'Job title')}</th>
+              <th>{t('الفرع', 'Branch')}</th>
+              <th>{t('الراتب الأساسي', 'Base salary')}</th>
+              <th>{t('الحالة', 'Status')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {employees.map((employee, index) => (
+              <tr key={employee.id}>
+                <td>{formatNumber(index + 1)}</td>
+                <td>{employee.full_name}</td>
+                <td>{employee.job_title}</td>
+                <td>{branches.find((branch) => branch.id === employee.branch_id)?.name || '—'}</td>
+                <td>{formatNumber(employee.basic_salary)} {currency}</td>
+                <td>{employee.status === 'active' ? t('نشط', 'Active') : t('متوقف', 'Inactive')}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <th colSpan="3">{t('الإجمالي', 'Total')} ({formatNumber(employees.length)} {t('موظف', 'employees')})</th>
+              <th>{t('إجمالي الرواتب', 'Total salaries')}</th>
+              <th>{formatNumber(totalBaseSalary)} {currency}</th>
+              <th />
+            </tr>
+          </tfoot>
+        </table>
       </section>
     </div>
   );
