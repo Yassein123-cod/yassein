@@ -11,12 +11,6 @@ const EMPTY_EMPLOYEE = { fullName: '', jobTitle: '', branchId: '', phone: '', ba
 export default function EmployeesManager({ org, branches = [], activeBranch, mode = 'list', onOpenCreate, onBackToList }) {
   const { language, t } = useLanguage();
   const currency = currencyLabel(org, language);
-  const printDate = new Date().toLocaleDateString(language === 'ar' ? 'ar' : 'en', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric'
-  });
-  const totalBaseSalary = employees.reduce((total, employee) => total + Number(employee.basic_salary || 0), 0);
   const isCreateMode = mode === 'create';
   const [employees, setEmployees] = useState([]);
   const [loading, setLoading] = useState(!isCreateMode);
@@ -24,6 +18,12 @@ export default function EmployeesManager({ org, branches = [], activeBranch, mod
   const [form, setForm] = useState(() => ({ ...EMPTY_EMPLOYEE, branchId: activeBranch?.id || branches[0]?.id || '' }));
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const printDate = new Date().toLocaleDateString(language === 'ar' ? 'ar' : 'en', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric'
+  });
+  const totalBaseSalary = employees.reduce((total, employee) => total + Number(employee.basic_salary || 0), 0);
 
   const loadEmployees = useCallback(async () => {
     const { data, error: loadError } = await supabase
