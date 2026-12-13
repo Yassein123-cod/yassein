@@ -187,7 +187,7 @@ export default function PayrollManager({ org, branches = [], activeBranch, onAdd
             <div className="mt-5 grid gap-3 sm:grid-cols-3">
               <div className="rounded-xl border border-slate-100 bg-slate-50 p-4">
                 <span className="text-xs text-slate-500">{t('الموظفون النشطون', 'Active employees')}</span>
-                <strong className="mt-2 block text-2xl font-extrabold text-slate-900">{formatNumber(employeeCount, { maximumFractionDigits: 0 })}</strong>
+                <strong className="mt-2 block text-2xl font-extrabold text-slate-900">{formatNumber(employeeCount, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</strong>
               </div>
               <div className="rounded-xl border border-slate-100 bg-slate-50 p-4">
                 <span className="text-xs text-slate-500">{t('إجمالي الرواتب الأساسية', 'Total base salaries')}</span>

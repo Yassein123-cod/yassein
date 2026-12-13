@@ -8,6 +8,10 @@
 }
 
 @media print {
+  .employee-directory-screen {
+    display: none !important;
+  }
+
   html,
   body,
   #root {

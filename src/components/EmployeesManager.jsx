@@ -185,7 +185,7 @@ export default function EmployeesManager({ org, branches = [], activeBranch, mod
 
   return (
     <div className="space-y-5" dir={language === 'ar' ? 'rtl' : 'ltr'}>
-      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <section className="employee-directory-screen overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-5">
           <div className="flex items-center gap-3">
             <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
@@ -294,7 +294,7 @@ export default function EmployeesManager({ org, branches = [], activeBranch, mod
           <tbody>
             {employees.map((employee, index) => (
               <tr key={employee.id}>
-                <td>{formatNumber(index + 1)}</td>
+                <td>{formatNumber(index + 1, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</td>
                 <td>{employee.full_name}</td>
                 <td>{employee.job_title}</td>
                 <td>{branches.find((branch) => branch.id === employee.branch_id)?.name || '—'}</td>
@@ -305,7 +305,7 @@ export default function EmployeesManager({ org, branches = [], activeBranch, mod
           </tbody>
           <tfoot>
             <tr>
-              <th colSpan="3">{t('الإجمالي', 'Total')} ({formatNumber(employees.length)} {t('موظف', 'employees')})</th>
+              <th colSpan="3">{t('الإجمالي', 'Total')} ({formatNumber(employees.length, { minimumFractionDigits: 0, maximumFractionDigits: 0 })} {t('موظف', 'employees')})</th>
               <th>{t('إجمالي الرواتب', 'Total salaries')}</th>
               <th>{formatNumber(totalBaseSalary)} {currency}</th>
               <th />
