@@ -81,16 +81,20 @@
 
   .employee-print-table th,
   .employee-print-table td {
-    border: 1px solid #cbd5e1;
+    border: 1.5px solid #000;
     padding: 8px;
     text-align: start;
+    color: #000;
+    font-size: 15px;
+    font-weight: 700;
   }
 
   .employee-print-table thead th,
   .employee-print-table tfoot th {
-    background: #f1f5f9 !important;
-    color: #0b2545;
-    font-weight: 800;
+    background: #e5e7eb !important;
+    color: #000;
+    font-size: 16px;
+    font-weight: 700;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }

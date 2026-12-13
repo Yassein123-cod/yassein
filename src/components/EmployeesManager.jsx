@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowRight, BriefcaseBusiness, Loader2, Plus, Printer, UserRound } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useLanguage } from '../i18n/LanguageContext';
@@ -18,12 +18,43 @@ export default function EmployeesManager({ org, branches = [], activeBranch, mod
   const [form, setForm] = useState(() => ({ ...EMPTY_EMPLOYEE, branchId: activeBranch?.id || branches[0]?.id || '' }));
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [searchText, setSearchText] = useState('');
+  const [branchFilter, setBranchFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [sortOrder, setSortOrder] = useState('newest');
   const printDate = new Date().toLocaleDateString(language === 'ar' ? 'ar' : 'en', {
     year: 'numeric',
     month: 'long',
     day: 'numeric'
   });
-  const totalBaseSalary = employees.reduce((total, employee) => total + Number(employee.basic_salary || 0), 0);
+  const filteredEmployees = useMemo(() => {
+    const search = searchText.trim().toLocaleLowerCase(language === 'ar' ? 'ar' : 'en');
+    const matches = employees.filter((employee) => {
+      const employeeSearch = `${employee.full_name || ''} ${employee.job_title || ''}`
+        .toLocaleLowerCase(language === 'ar' ? 'ar' : 'en');
+      return (!search || employeeSearch.includes(search)) &&
+        (!branchFilter || employee.branch_id === branchFilter) &&
+        (statusFilter === 'all' || employee.status === statusFilter);
+    });
+
+    return matches.sort((first, second) => {
+      if (sortOrder === 'oldest' || sortOrder === 'newest') {
+        const difference = Date.parse(first.created_at || '') - Date.parse(second.created_at || '');
+        return (sortOrder === 'newest' ? -difference : difference) ||
+          String(first.full_name || '').localeCompare(String(second.full_name || ''));
+      }
+      if (sortOrder === 'salary-high' || sortOrder === 'salary-low') {
+        const difference = Number(first.basic_salary || 0) - Number(second.basic_salary || 0);
+        return (sortOrder === 'salary-high' ? -difference : difference) ||
+          String(first.full_name || '').localeCompare(String(second.full_name || ''));
+      }
+      return String(first.full_name || '').localeCompare(String(second.full_name || ''), language === 'ar' ? 'ar' : 'en');
+    });
+  }, [employees, searchText, branchFilter, statusFilter, sortOrder, language]);
+  const filteredBaseSalary = filteredEmployees.reduce(
+    (total, employee) => total + Number(employee.basic_salary || 0),
+    0
+  );
 
   const loadEmployees = useCallback(async () => {
     const { data, error: loadError } = await supabase
@@ -222,6 +253,56 @@ export default function EmployeesManager({ org, branches = [], activeBranch, mod
         {error && <div role="alert" className="m-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</div>}
         {success && <div role="status" className="m-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{success}</div>}
 
+        <div className="grid gap-3 border-b border-slate-100 p-4 sm:grid-cols-2 xl:grid-cols-4">
+          <label className="text-xs font-bold text-slate-700">
+            {t('بحث', 'Search')}
+            <input
+              type="search"
+              value={searchText}
+              onChange={(event) => setSearchText(event.target.value)}
+              placeholder={t('الاسم أو المسمى الوظيفي', 'Name or job title')}
+              className="mt-1.5 min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal"
+            />
+          </label>
+          <label className="text-xs font-bold text-slate-700">
+            {t('الفرع', 'Branch')}
+            <select
+              value={branchFilter}
+              onChange={(event) => setBranchFilter(event.target.value)}
+              className="mt-1.5 min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal"
+            >
+              <option value="">{t('كل الفروع', 'All branches')}</option>
+              {branches.map((branch) => <option value={branch.id} key={branch.id}>{branch.name}</option>)}
+            </select>
+          </label>
+          <label className="text-xs font-bold text-slate-700">
+            {t('الحالة', 'Status')}
+            <select
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value)}
+              className="mt-1.5 min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal"
+            >
+              <option value="all">{t('الكل', 'All')}</option>
+              <option value="active">{t('نشط', 'Active')}</option>
+              <option value="inactive">{t('موقوف', 'Inactive')}</option>
+            </select>
+          </label>
+          <label className="text-xs font-bold text-slate-700">
+            {t('ترتيب حسب', 'Sort by')}
+            <select
+              value={sortOrder}
+              onChange={(event) => setSortOrder(event.target.value)}
+              className="mt-1.5 min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal"
+            >
+              <option value="newest">{t('الأحدث', 'Newest')}</option>
+              <option value="oldest">{t('الأقدم', 'Oldest')}</option>
+              <option value="salary-high">{t('الأعلى راتباً', 'Highest salary')}</option>
+              <option value="salary-low">{t('الأقل راتباً', 'Lowest salary')}</option>
+              <option value="name">{t('أبجدياً أ-ي', 'Alphabetical A-Z')}</option>
+            </select>
+          </label>
+        </div>
+
         {loading ? (
           <div className="flex items-center justify-center gap-2 p-10 text-sm text-slate-500">
             <Loader2 className="h-5 w-5 animate-spin text-emerald-700" />
@@ -229,6 +310,8 @@ export default function EmployeesManager({ org, branches = [], activeBranch, mod
           </div>
         ) : (employees?.length || 0) === 0 ? (
           <p className="p-10 text-center text-sm text-slate-500">{t('لا يوجد موظفون مسجلون بعد.', 'No employees have been added yet.')}</p>
+        ) : filteredEmployees.length === 0 ? (
+          <p className="p-10 text-center text-sm text-slate-500">{t('لا توجد نتائج مطابقة للفلاتر المحددة.', 'No employees match the selected filters.')}</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="min-w-full text-start text-sm">
@@ -243,7 +326,7 @@ export default function EmployeesManager({ org, branches = [], activeBranch, mod
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {(employees || []).map((employee) => (
+                {filteredEmployees.map((employee) => (
                   <tr key={employee.id} className={employee.status !== 'active' ? 'bg-slate-50/70' : ''}>
                     <td className="px-5 py-3.5">
                       <span className="inline-flex items-center gap-2 font-semibold text-slate-800">
@@ -292,7 +375,7 @@ export default function EmployeesManager({ org, branches = [], activeBranch, mod
             </tr>
           </thead>
           <tbody>
-            {employees.map((employee, index) => (
+            {filteredEmployees.map((employee, index) => (
               <tr key={employee.id}>
                 <td>{formatNumber(index + 1, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</td>
                 <td>{employee.full_name}</td>
@@ -305,9 +388,9 @@ export default function EmployeesManager({ org, branches = [], activeBranch, mod
           </tbody>
           <tfoot>
             <tr>
-              <th colSpan="3">{t('الإجمالي', 'Total')} ({formatNumber(employees.length, { minimumFractionDigits: 0, maximumFractionDigits: 0 })} {t('موظف', 'employees')})</th>
+              <th colSpan="3">{t('الإجمالي', 'Total')} ({formatNumber(filteredEmployees.length, { minimumFractionDigits: 0, maximumFractionDigits: 0 })} {t('موظف', 'employees')})</th>
               <th>{t('إجمالي الرواتب', 'Total salaries')}</th>
-              <th>{formatNumber(totalBaseSalary)} {currency}</th>
+              <th>{formatNumber(filteredBaseSalary)} {currency}</th>
               <th />
             </tr>
           </tfoot>

@@ -164,6 +164,14 @@ export default function PosReceiptModal({ receipt, invoice, org, onClose }) {
               <span>{t('طريقة الدفع', 'Payment Method')}</span>
               <strong>{paymentMethod}</strong>
             </div>
+            {receipt.customerName && (
+              <div>
+                <span>{t('العميل', 'Customer')}</span>
+                <strong>{receipt.customerName}</strong>
+                {receipt.customerPhone && <small>{receipt.customerPhone}</small>}
+                {receipt.customerTaxNumber && <small>{t('الرقم الضريبي:', 'Tax number:')} {receipt.customerTaxNumber}</small>}
+              </div>
+            )}
             {receipt.qrReconstructed && (
               <p className="pos-receipt-vat-warning">
                 {t('أُعيد إنشاء رمز QR لهذه الفاتورة القديمة باستخدام بيانات المنشأة المتاحة حالياً.', 'The QR code for this older invoice was reconstructed using the organization details currently available.')}

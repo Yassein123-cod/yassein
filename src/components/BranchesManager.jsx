@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { Plus, Wallet, MapPin, Loader2, CheckCircle2 } from 'lucide-react';
+import { Plus, Wallet, MapPin, Loader2, CheckCircle2, Pencil } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useLanguage } from '../i18n/LanguageContext';
 
@@ -13,6 +13,8 @@ export default function BranchesManager({ org, activeBranch, onSelectBranch, onA
   const [showForm, setShowForm] = useState(false);
   const [branchName, setBranchName] = useState('');
   const [city, setCity] = useState('');
+  const [address, setAddress] = useState('');
+  const [editingBranch, setEditingBranch] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
 
   const fetchBranches = useCallback(async () => {
@@ -30,11 +32,15 @@ export default function BranchesManager({ org, activeBranch, onSelectBranch, onA
         .like('code', '1101%')
     ]);
 
-    if (!branchesRes.error && branchesRes.data) {
+    if (branchesRes.error) {
+      setErrorMsg(branchesRes.error.message || t('تعذر تحميل الفروع.', 'Unable to load branches.'));
+    } else if (branchesRes.data) {
       setBranches(branchesRes.data);
     }
 
-    if (!accountsRes.error && accountsRes.data) {
+    if (accountsRes.error) {
+      setErrorMsg(accountsRes.error.message || t('تعذر تحميل حسابات الصناديق.', 'Unable to load cash accounts.'));
+    } else if (accountsRes.data) {
       const map = {};
       accountsRes.data.forEach((acc) => {
         map[acc.id] = acc;
@@ -43,7 +49,7 @@ export default function BranchesManager({ org, activeBranch, onSelectBranch, onA
     }
 
     setLoading(false);
-  }, [org.id]);
+  }, [org.id, t]);
 
   useEffect(() => {
     fetchBranches();
@@ -57,6 +63,25 @@ export default function BranchesManager({ org, activeBranch, onSelectBranch, onA
     setErrorMsg('');
 
     try {
+      if (editingBranch) {
+        const { error: updateError } = await supabase.rpc('update_branch_details', {
+          p_branch_id: editingBranch.id,
+          p_name: branchName.trim(),
+          p_city: city.trim(),
+          p_address: address.trim() || null
+        });
+        if (updateError) throw updateError;
+
+        setBranchName('');
+        setCity('');
+        setAddress('');
+        setEditingBranch(null);
+        setShowForm(false);
+        await fetchBranches();
+        if (onAccountCreated) await onAccountCreated();
+        return;
+      }
+
       // جلب أعلى كود صندوق مسجل فعلياً لتوليد الكود التالي دون تكرار
       const { data: existingCashAccs } = await supabase
         .from('accounts')
@@ -99,6 +124,7 @@ export default function BranchesManager({ org, activeBranch, onSelectBranch, onA
           org_id: org.id,
           name: branchName.trim(),
           city: city.trim(),
+          address: address.trim() || null,
           is_main: false,
           cash_account_id: cashAcc.id
         }]);
@@ -107,6 +133,7 @@ export default function BranchesManager({ org, activeBranch, onSelectBranch, onA
 
       setBranchName('');
       setCity('');
+      setAddress('');
       setShowForm(false);
       await fetchBranches();
       if (onAccountCreated) onAccountCreated();
@@ -116,6 +143,74 @@ export default function BranchesManager({ org, activeBranch, onSelectBranch, onA
       setCreating(false);
     }
   };
+
+  const closeForm = () => {
+    setShowForm(false);
+    setEditingBranch(null);
+    setBranchName('');
+    setCity('');
+    setAddress('');
+  };
+
+  const branchForm = (
+    <form onSubmit={handleAddBranch} className="p-5 bg-slate-50 rounded-xl border border-slate-200 space-y-4">
+      <div className="font-bold text-sm text-slate-800">
+        {editingBranch ? t('تعديل بيانات الفرع', 'Edit Branch Details') : t('بيانات الفرع الجديد', 'New Branch Details')}
+      </div>
+      {errorMsg && <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{errorMsg}</div>}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label className="block text-xs font-semibold text-slate-700 mb-1">{t('اسم الفرع *', 'Branch Name *')}</label>
+          <input
+            type="text"
+            required
+            value={branchName}
+            onChange={(e) => setBranchName(e.target.value)}
+            className="w-full px-3.5 py-2 bg-white rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-slate-700 mb-1">{t('المدينة *', 'City *')}</label>
+          <input
+            type="text"
+            required
+            value={city}
+            onChange={(e) => setCity(e.target.value)}
+            className="w-full px-3.5 py-2 bg-white rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+          />
+        </div>
+        <div className="sm:col-span-2">
+          <label className="block text-xs font-semibold text-slate-700 mb-1">{t('العنوان', 'Address')}</label>
+          <input
+            type="text"
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+            className="w-full px-3.5 py-2 bg-white rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+          />
+        </div>
+      </div>
+      <div className="flex items-center gap-3">
+        <button
+          type="submit"
+          disabled={creating}
+          className="bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 text-white text-sm font-semibold px-5 py-2 rounded-xl transition cursor-pointer"
+        >
+          {creating
+            ? t('جاري الحفظ...', 'Saving...')
+            : editingBranch
+            ? t('حفظ التعديلات', 'Save changes')
+            : t('حفظ الفرع وتوليد الصندوق', 'Save Branch and Create Cash Account')}
+        </button>
+        <button
+          type="button"
+          onClick={closeForm}
+          className="text-slate-600 hover:text-slate-800 text-sm font-medium px-3 py-2 cursor-pointer"
+        >
+          {t('إلغاء', 'Cancel')}
+        </button>
+      </div>
+    </form>
+  );
 
   return (
     <div className="space-y-6" dir={dir}>
@@ -128,7 +223,10 @@ export default function BranchesManager({ org, activeBranch, onSelectBranch, onA
             </p>
           </div>
           <button
-            onClick={() => setShowForm(!showForm)}
+            onClick={() => {
+              closeForm();
+              setShowForm(true);
+            }}
             className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold px-4 py-2.5 rounded-xl transition cursor-pointer"
           >
             <Plus className="w-4 h-4" />
@@ -142,51 +240,7 @@ export default function BranchesManager({ org, activeBranch, onSelectBranch, onA
           </div>
         )}
 
-        {showForm && (
-          <form onSubmit={handleAddBranch} className="mb-6 p-5 bg-slate-50 rounded-xl border border-slate-200 space-y-4">
-            <div className="font-bold text-sm text-slate-800">{t('بيانات الفرع الجديد', 'New Branch Details')}</div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">{t('اسم الفرع *', 'Branch Name *')}</label>
-                <input
-                  type="text"
-                  required
-                  placeholder={t('مثال: فرع النرجس', 'e.g. North Branch')}
-                  value={branchName}
-                  onChange={(e) => setBranchName(e.target.value)}
-                  className="w-full px-3.5 py-2 bg-white rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">{t('المدينة *', 'City *')}</label>
-                <input
-                  type="text"
-                  required
-                  placeholder={t('مثال: الرياض', 'e.g. Riyadh')}
-                  value={city}
-                  onChange={(e) => setCity(e.target.value)}
-                  className="w-full px-3.5 py-2 bg-white rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
-                />
-              </div>
-            </div>
-            <div className="flex items-center gap-3">
-              <button
-                type="submit"
-                disabled={creating}
-                className="bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 text-white text-sm font-semibold px-5 py-2 rounded-xl transition cursor-pointer"
-              >
-                {creating ? t('جاري إنشاء الفرع والصندوق...', 'Creating branch and cash account...') : t('حفظ الفرع وتوليد الصندوق', 'Save Branch and Create Cash Account')}
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowForm(false)}
-                className="text-slate-600 hover:text-slate-800 text-sm font-medium px-3 py-2 cursor-pointer"
-              >
-                {t('إلغاء', 'Cancel')}
-              </button>
-            </div>
-          </form>
-        )}
+        {showForm && !editingBranch && <div className="mb-6">{branchForm}</div>}
 
         {loading ? (
           <div className="py-10 flex items-center justify-center text-slate-500 gap-2 text-sm">
@@ -227,22 +281,41 @@ export default function BranchesManager({ org, activeBranch, onSelectBranch, onA
                           <MapPin className="w-3.5 h-3.5" />
                           <span>{br.city}</span>
                         </div>
+                        {br.address && <div className="mt-1 text-xs text-slate-500">{br.address}</div>}
                       </div>
                     </div>
 
-                    {isSelected ? (
-                      <span className="inline-flex items-center gap-1 text-xs font-bold text-indigo-700 bg-indigo-100 px-2.5 py-1 rounded-lg">
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>{t('نشط حالياً', 'Currently Active')}</span>
-                      </span>
-                    ) : (
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      {isSelected ? (
+                        <span className="inline-flex items-center gap-1 text-xs font-bold text-indigo-700 bg-indigo-100 px-2.5 py-1 rounded-lg">
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>{t('نشط حالياً', 'Currently Active')}</span>
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => onSelectBranch(br)}
+                          className="text-xs font-semibold text-indigo-600 hover:bg-indigo-50 px-3 py-1.5 rounded-lg border border-indigo-200 transition cursor-pointer"
+                        >
+                          {t('تفعيل الفرع', 'Activate Branch')}
+                        </button>
+                      )}
                       <button
-                        onClick={() => onSelectBranch(br)}
-                        className="text-xs font-semibold text-indigo-600 hover:bg-indigo-50 px-3 py-1.5 rounded-lg border border-indigo-200 transition cursor-pointer"
+                        type="button"
+                        onClick={() => {
+                          setEditingBranch(br);
+                          setBranchName(br.name || '');
+                          setCity(br.city || '');
+                          setAddress(br.address || '');
+                          setErrorMsg('');
+                          setShowForm(true);
+                        }}
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 px-3 py-1.5 rounded-lg border border-slate-200 transition cursor-pointer"
                       >
-                        {t('تفعيل الفرع', 'Activate Branch')}
+                        <Pencil className="w-3.5 h-3.5" />
+                        {t('تعديل', 'Edit')}
                       </button>
-                    )}
+                    </div>
                   </div>
 
                   <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
@@ -257,6 +330,19 @@ export default function BranchesManager({ org, activeBranch, onSelectBranch, onA
           </div>
         )}
       </div>
+      {showForm && editingBranch && (
+        <div className="fixed inset-0 z-[130] flex items-center justify-center bg-slate-950/60 p-4" role="presentation">
+          <section
+            className="w-full max-w-2xl rounded-2xl bg-white p-5 shadow-2xl"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('تعديل بيانات الفرع', 'Edit Branch Details')}
+            dir={dir}
+          >
+            {branchForm}
+          </section>
+        </div>
+      )}
     </div>
   );
 }

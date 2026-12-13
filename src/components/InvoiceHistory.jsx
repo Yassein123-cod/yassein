@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Eye, Loader2, Receipt, RefreshCw } from 'lucide-react';
+import { Edit3, Eye, Loader2, Receipt, RefreshCw } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import PosReceiptModal from './PosReceiptModal';
+import InvoiceEditModal from './InvoiceEditModal';
 import { useLanguage } from '../i18n/LanguageContext';
 import { organizationRegion } from '../config/regions';
 import { createInvoiceQr, createZatcaPayload } from '../utils/invoiceQr';
@@ -61,6 +62,7 @@ export default function InvoiceHistory({ org }) {
   const [invoices, setInvoices] = useState([]);
   const [branchesById, setBranchesById] = useState({});
   const [selectedInvoice, setSelectedInvoice] = useState(null);
+  const [editingInvoice, setEditingInvoice] = useState(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -180,6 +182,9 @@ export default function InvoiceHistory({ org }) {
           t('بيانات المنشأة وقت الإصدار غير متوفرة', 'Organization details were unavailable at the time of issue'),
         branchName,
         vatNumber: savedZatcaFields.vatNumber || org.vat_number || '',
+        customerName: invoice.customer_name || '',
+        customerPhone: invoice.customer_phone || '',
+        customerTaxNumber: invoice.customer_tax_number || '',
         paymentMethod: invoice.payment_method,
         qrReconstructed
       }
@@ -274,14 +279,27 @@ export default function InvoiceHistory({ org }) {
                     {formatCurrency(invoice.total_amount, invoice)}
                   </td>
                   <td className="px-5 py-3.5">
-                    <button
-                      type="button"
-                      onClick={() => openReceipt(invoice)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#15803D]/25 px-3 py-2 text-xs font-bold text-[#15803D] transition hover:bg-green-50"
-                    >
-                      <Eye className="h-4 w-4" />
-                      {t('معاينة / طباعة', 'Preview / Print')}
-                    </button>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedInvoice(null);
+                          setEditingInvoice(invoice);
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-50"
+                      >
+                        <Edit3 className="h-4 w-4" />
+                        {t('تعديل', 'Edit')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openReceipt(invoice)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#15803D]/25 px-3 py-2 text-xs font-bold text-[#15803D] transition hover:bg-green-50"
+                      >
+                        <Eye className="h-4 w-4" />
+                        {t('معاينة / طباعة', 'Preview / Print')}
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -297,6 +315,15 @@ export default function InvoiceHistory({ org }) {
           receipt={selectedInvoice.receipt}
           org={org}
           onClose={() => setSelectedInvoice(null)}
+        />
+      )}
+      {editingInvoice && (
+        <InvoiceEditModal
+          key={editingInvoice.id}
+          invoice={editingInvoice}
+          org={org}
+          onClose={() => setEditingInvoice(null)}
+          onSaved={fetchInvoices}
         />
       )}
     </section>
