@@ -94,6 +94,8 @@ export default function ExpensesAndTransfers({ org, activeBranch, isOwner = fals
       .from('accounts')
       .select('id, code, name_ar, account_type')
       .eq('org_id', org.id)
+      .eq('is_active', true)
+      .eq('is_group', false)
       .order('code', { ascending: true });
 
     if (data) {

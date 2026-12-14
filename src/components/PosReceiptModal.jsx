@@ -30,7 +30,7 @@ export default function PosReceiptModal({ receipt, invoice, org, onClose }) {
   const qrPayloadValid = isSaudi ? isZatcaPayload(qrPayload) : Boolean(qrPayload);
   const currency = currencyLabel({ ...org, currency_code: invoice.currency_code ?? org.currency_code, currency_symbol: invoice.currency_symbol ?? org.currency_symbol }, language);
   const organizationName = receipt.organizationName || org.name || t('المنشأة', 'Organization');
-  const address = org.national_address || t('غير متوفر', 'Unavailable');
+  const address = org.address || t('غير متوفر', 'Unavailable');
   const vatNumber = receipt.vatNumber || org.vat_number || '';
   const isValidVatNumber = isSaudi ? /^\d{15}$/.test(String(vatNumber)) : Boolean(vatNumber);
 

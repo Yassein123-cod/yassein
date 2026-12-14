@@ -39,7 +39,12 @@ export default function PayrollManager({ org, branches = [], activeBranch, onAdd
     let active = true;
     const payrollMonth = `${month}-01`;
     Promise.all([
-      supabase.from('accounts').select('id, code, name_ar, account_type').eq('org_id', org.id).order('code'),
+      supabase.from('accounts')
+        .select('id, code, name_ar, account_type')
+        .eq('org_id', org.id)
+        .eq('is_active', true)
+        .eq('is_group', false)
+        .order('code'),
       supabase.from('employees').select('id, basic_salary, status').eq('org_id', org.id).eq('status', 'active'),
       supabase
         .from('payroll_runs')

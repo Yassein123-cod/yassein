@@ -102,6 +102,14 @@ export default function BranchesManager({ org, activeBranch, onSelectBranch, onA
 
       const cashCode = `1101${String(nextNumber).padStart(2, '0')}`;
 
+      const { data: cashParent, error: parentError } = await supabase
+        .from('accounts')
+        .select('id, is_active, is_group')
+        .eq('org_id', org.id)
+        .eq('code', '1101')
+        .maybeSingle();
+      if (parentError) throw parentError;
+
       // 1. إنشاء حساب صندوق النقدية المستقل في شجرة الحسابات
       const { data: cashAcc, error: accError } = await supabase
         .from('accounts')
@@ -110,6 +118,10 @@ export default function BranchesManager({ org, activeBranch, onSelectBranch, onA
           code: cashCode,
           name_ar: `صندوق نقدية - ${branchName.trim()}`,
           account_type: 'asset',
+          parent_id: cashParent?.is_active && cashParent?.is_group ? cashParent.id : null,
+          normal_balance: 'debit',
+          is_group: false,
+          is_active: true,
           is_system: true
         }])
         .select()

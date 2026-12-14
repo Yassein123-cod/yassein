@@ -284,6 +284,8 @@ async function loadOrganizationAccounts(orgId) {
     .from('accounts')
     .select('id, code, name_ar, account_type')
     .eq('org_id', orgId)
+    .eq('is_active', true)
+    .eq('is_group', false)
     .order('code', { ascending: true });
 
   if (error) throw error;
@@ -1017,6 +1019,13 @@ export default function NamatAiAssistant({
         }
 
         const cashCode = await nextAccountCode(org.id, '1101', 6);
+        const { data: cashParent, error: cashParentError } = await supabase
+          .from('accounts')
+          .select('id, is_active, is_group')
+          .eq('org_id', org.id)
+          .eq('code', '1101')
+          .maybeSingle();
+        if (cashParentError) throw cashParentError;
         const { data: cashAccount, error: accountError } = await supabase
             .from('accounts')
             .insert([{
@@ -1024,6 +1033,10 @@ export default function NamatAiAssistant({
               code: cashCode,
               name_ar: `صندوق نقدية - ${branchName}`,
               account_type: 'asset',
+              parent_id: cashParent?.is_active && cashParent?.is_group ? cashParent.id : null,
+              normal_balance: 'debit',
+              is_group: false,
+              is_active: true,
               is_system: true
             }])
             .select('id')
@@ -1052,7 +1065,10 @@ export default function NamatAiAssistant({
             id: cashAccount.id,
             code: cashCode,
             name_ar: `صندوق نقدية - ${branchName}`,
-            account_type: 'asset'
+            account_type: 'asset',
+            normal_balance: 'debit',
+            is_group: false,
+            is_active: true
         }]);
         await Promise.all([onAccountsUpdated?.(), onBranchesUpdated?.()]);
         addAssistantMessage({ text: t(`تم إنشاء الفرع «${branchName}» وربطه بحساب الصندوق ${cashCode}.`, `Branch “${branchName}” was created with cash account ${cashCode}.`) });
@@ -1065,7 +1081,7 @@ export default function NamatAiAssistant({
         }
         const { data: existingAccounts, error: existingError } = await supabase
             .from('accounts')
-            .select('id, name_ar')
+            .select('id, name_ar, code, account_type, is_group, is_active')
             .eq('org_id', org.id);
         if (existingError) throw existingError;
 
@@ -1112,6 +1128,15 @@ export default function NamatAiAssistant({
             ? '31'
             : '12';
         const code = await nextAccountCode(org.id, codePrefix, codePrefix.length === 4 ? 6 : 4);
+        const parentAccount = (existingAccounts || [])
+          .filter((account) =>
+            account.is_active &&
+            account.is_group &&
+            account.account_type === accountType &&
+            code.startsWith(String(account.code)) &&
+            code !== account.code
+          )
+          .sort((left, right) => String(right.code).length - String(left.code).length)[0];
         const { data: createdAccount, error: createError } = await supabase
             .from('accounts')
             .insert([{
@@ -1119,6 +1144,10 @@ export default function NamatAiAssistant({
               code,
               name_ar: finalName,
               account_type: accountType,
+              parent_id: parentAccount?.id || null,
+              normal_balance: ['asset', 'expense'].includes(accountType) ? 'debit' : 'credit',
+              is_group: false,
+              is_active: true,
               is_system: false
             }])
             .select('id')
@@ -1151,7 +1180,11 @@ export default function NamatAiAssistant({
             id: createdAccount.id,
             code,
             name_ar: finalName,
-            account_type: accountType
+            account_type: accountType,
+            parent_id: parentAccount?.id || null,
+            normal_balance: ['asset', 'expense'].includes(accountType) ? 'debit' : 'credit',
+            is_group: false,
+            is_active: true
         }]);
         await Promise.all([onAccountsUpdated?.(), branch ? onBranchesUpdated?.() : null]);
         addAssistantMessage({ text: t(`تم إنشاء الحساب «${finalName}» بالرمز ${code}.`, `Account “${finalName}” was created with code ${code}.`) });
@@ -1206,6 +1239,13 @@ export default function NamatAiAssistant({
             );
             if (!receivableAccount) {
               const code = await nextAccountCode(org.id, '12', 4);
+              const { data: assetParent, error: assetParentError } = await supabase
+                .from('accounts')
+                .select('id, is_active, is_group')
+                .eq('org_id', org.id)
+                .eq('code', '1')
+                .maybeSingle();
+              if (assetParentError) throw assetParentError;
               const { data: createdReceivable, error: receivableError } = await supabase
                 .from('accounts')
                 .insert([{
@@ -1213,6 +1253,10 @@ export default function NamatAiAssistant({
                   code,
                   name_ar: 'ذمم العملاء',
                   account_type: 'asset',
+                  parent_id: assetParent?.is_active && assetParent?.is_group ? assetParent.id : null,
+                  normal_balance: 'debit',
+                  is_group: false,
+                  is_active: true,
                   is_system: false
                 }])
                 .select('id')
@@ -1223,7 +1267,11 @@ export default function NamatAiAssistant({
                 ...createdReceivable,
                 code,
                 name_ar: 'ذمم العملاء',
-                account_type: 'asset'
+                account_type: 'asset',
+                parent_id: assetParent?.is_active && assetParent?.is_group ? assetParent.id : null,
+                normal_balance: 'debit',
+                is_group: false,
+                is_active: true
               }]);
               await onAccountsUpdated?.();
             }

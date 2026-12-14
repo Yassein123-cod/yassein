@@ -120,7 +120,12 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
 
   const loadFormData = useCallback(async () => {
     const [accountsResult, suppliersResult] = await Promise.all([
-      supabase.from('accounts').select('id, code, name_ar, account_type').eq('org_id', org.id).order('code'),
+      supabase.from('accounts')
+        .select('id, code, name_ar, account_type')
+        .eq('org_id', org.id)
+        .eq('is_active', true)
+        .eq('is_group', false)
+        .order('code'),
       supabase.from('business_partners').select('id, name, tax_number').eq('org_id', org.id).eq('partner_type', 'supplier').order('name')
     ]);
     if (accountsResult.error) throw accountsResult.error;

@@ -62,7 +62,7 @@ async function validateJournalReferences(orgId, branchId, normalizedLines) {
       .maybeSingle(),
     supabase
       .from('accounts')
-      .select('id')
+      .select('id, is_active, is_group')
       .eq('org_id', orgId)
       .in('id', accountIds)
   ]);
@@ -73,6 +73,9 @@ async function validateJournalReferences(orgId, branchId, normalizedLines) {
   const ownedAccounts = new Set((accountsResult.data || []).map((account) => account.id));
   if (accountIds.some((accountId) => !ownedAccounts.has(accountId))) {
     throw new Error('يتضمن القيد حساباً لا يتبع هذه المنشأة.');
+  }
+  if ((accountsResult.data || []).some((account) => !account.is_active || account.is_group)) {
+    throw new Error('تتضمن القيود حساباً غير نشط أو حساباً تجميعياً لا يقبل الترحيل.');
   }
 }
 

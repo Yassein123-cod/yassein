@@ -45,6 +45,7 @@ import NamatAiAssistant from './NamatAiAssistant';
 import DataImporter from './DataImporter';
 import BusinessPartnersManager from './BusinessPartnersManager';
 import PurchasesManager from './PurchasesManager';
+import ChartOfAccounts from './ChartOfAccounts';
 import EmployeesManager from './EmployeesManager';
 import AttendanceManager from './AttendanceManager';
 import PayrollManager from './PayrollManager';
@@ -58,14 +59,6 @@ import { useLanguage } from '../i18n/LanguageContext';
 import { formatDate, formatDateTime, formatNumber } from '../utils/formatters';
 import { getSubscriptionState } from '../utils/subscription';
 import './Dashboard.css';
-
-const ACCOUNT_TYPE_LABELS = {
-  asset: { label: 'أصول', labelEn: 'Assets', color: 'bg-blue-100 text-blue-700' },
-  liability: { label: 'خصوم', labelEn: 'Liabilities', color: 'bg-amber-100 text-amber-700' },
-  equity: { label: 'حقوق ملكية', labelEn: 'Equity', color: 'bg-purple-100 text-purple-700' },
-  revenue: { label: 'إيرادات', labelEn: 'Revenue', color: 'bg-emerald-100 text-emerald-700' },
-  expense: { label: 'مصروفات', labelEn: 'Expenses', color: 'bg-rose-100 text-rose-700' },
-};
 
 function readStorageFlag(storageName, key) {
   try {
@@ -1240,85 +1233,13 @@ export default function Dashboard({ workspace, onSignOut }) {
 
         {/* تبويب دليل الحسابات */}
         {activeTab === 'accounts' && (
-          <div className="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
-            <div className="p-6 border-b border-slate-100 flex items-center justify-between">
-              <div>
-                <h2 className="text-lg font-bold text-slate-800">
-                  {t('شجرة الحسابات المولّدة تلقائياً', 'Generated chart of accounts')}
-                </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  {t(
-                    'تم تجهيز هذا الدليل آلياً بناءً على طبيعة نشاط منشأتك',
-                    'This chart was generated for your organization’s business type.'
-                  )}
-                </p>
-              </div>
-              <span className="text-xs font-bold bg-indigo-50 text-indigo-700 px-3 py-1.5 rounded-lg">
-                {t(
-                  `إجمالي الحسابات: ${formatNumber(accounts.length, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`,
-                  `Total accounts: ${formatNumber(accounts.length, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`
-                )}
-              </span>
-            </div>
-
-            {loading ? (
-              <div className="p-12 flex items-center justify-center text-slate-500 gap-2">
-                <Loader2 className="w-5 h-5 animate-spin text-indigo-600" />
-                <span>{t('جاري تحميل دليل الحسابات من السحابة...', 'Loading chart of accounts...')}</span>
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-right text-sm">
-                  <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
-                    <tr>
-                      <th className="py-3.5 px-6">{t('رمز الحساب', 'Account code')}</th>
-                      <th className="py-3.5 px-6">{t('اسم الحساب', 'Account name')}</th>
-                      <th className="py-3.5 px-6">{t('التصنيف', 'Category')}</th>
-                      <th className="py-3.5 px-6">{t('النوع', 'Type')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {accounts.map((acc) => {
-                      const typeInfo = ACCOUNT_TYPE_LABELS[acc.account_type] || {
-                        label: acc.account_type,
-                        labelEn: acc.account_type,
-                        color: 'bg-slate-100 text-slate-700'
-                      };
-                      const isMainCategory = acc.code.length === 1;
-                      const depth = acc.code.length > 4 ? 2 : acc.code.length > 1 ? 1 : 0;
-                      return (
-                        <tr
-                          key={acc.id}
-                          className={isMainCategory ? 'bg-slate-50/70 font-bold' : 'hover:bg-slate-50/50'}
-                        >
-                            <td className="py-3 px-6 font-mono text-[#0B2545]">{acc.code}</td>
-                            <td
-                              className="py-3 px-6 text-slate-800"
-                              style={{
-                                [language === 'ar' ? 'paddingRight' : 'paddingLeft']:
-                                  `${1.5 + depth * 1.15}rem`
-                              }}
-                            >
-                              {acc.name_ar}
-                            </td>
-                          <td className="py-3 px-6">
-                            <span className={`px-2.5 py-1 rounded-lg text-xs font-semibold ${typeInfo.color}`}>
-                              {t(typeInfo.label, typeInfo.labelEn)}
-                            </span>
-                          </td>
-                          <td className="py-3 px-6 text-xs text-slate-500">
-                            {isMainCategory
-                              ? t('حساب رئيسي', 'Main account')
-                              : t('حساب فرعي', 'Subaccount')}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
+          <ChartOfAccounts
+            org={org}
+            accounts={accounts}
+            loading={loading}
+            error={accountsError}
+            onAccountsUpdated={refreshAccounts}
+          />
         )}
 
         {/* تبويب الفروع والصناديق */}
@@ -1368,17 +1289,6 @@ export default function Dashboard({ workspace, onSignOut }) {
             onOpenCreate={() => navigate({ id: 'newJournal', tab: 'newJournal', route: 'new-journal', group: 'accounting' })}
             onBackToList={() => navigate({ id: 'journal', tab: 'journal', group: 'accounting' })}
           />
-        )}
-        {accountsError && activeTab === 'accounts' && (
-          <div role="alert" className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
-            {accountsError}
-          </div>
-        )}
-        {loading && activeTab === 'accounts' && (
-          <div className="mt-4 flex items-center gap-2 text-sm text-slate-500">
-            <Loader2 className="h-4 w-4 animate-spin text-[#15803D]" />
-            {t('جاري تحميل شجرة الحسابات...', 'Loading chart of accounts...')}
-          </div>
         )}
         </div>
       </main>

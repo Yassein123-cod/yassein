@@ -60,7 +60,9 @@ export async function createExpenseVoucherAndEntry({
   const { data: orgAccounts, error: accErr } = await supabase
     .from('accounts')
     .select('id, code, name_ar')
-    .eq('org_id', orgId);
+    .eq('org_id', orgId)
+    .eq('is_active', true)
+    .eq('is_group', false);
 
   if (accErr || !orgAccounts) {
     throw new Error('تعذر قراءة دليل حسابات المنشأة');
@@ -180,7 +182,9 @@ export async function createCashTransferEntry({
   const { data: orgAccounts, error: accErr } = await supabase
     .from('accounts')
     .select('id, code, name_ar')
-    .eq('org_id', orgId);
+    .eq('org_id', orgId)
+    .eq('is_active', true)
+    .eq('is_group', false);
 
   if (accErr || !orgAccounts) {
     throw new Error('تعذر قراءة دليل الحسابات');

@@ -28,7 +28,9 @@ export async function createPosInvoiceAndEntry({
   const { data: orgAccounts, error: accErr } = await supabase
     .from('accounts')
     .select('id, code, name_ar, account_type')
-    .eq('org_id', orgId);
+    .eq('org_id', orgId)
+    .eq('is_active', true)
+    .eq('is_group', false);
 
   if (accErr || !orgAccounts) {
     throw new Error('تعذر قراءة دليل حسابات المنشأة');

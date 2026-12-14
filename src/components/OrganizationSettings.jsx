@@ -18,7 +18,7 @@ export default function OrganizationSettings({ org, onOrganizationUpdated }) {
     org.commercial_registration_number || ''
   );
   const [nationalAddress, setNationalAddress] = useState(
-    org.national_address || ''
+    org.address || ''
   );
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -58,7 +58,7 @@ export default function OrganizationSettings({ org, onOrganizationUpdated }) {
           tax_rate: Number(region.tax_rate),
           vat_number: normalizedVat || null,
           commercial_registration_number: commercialRegistration.trim() || null,
-          national_address: nationalAddress.trim() || (region.country_code === 'SA' ? DEFAULT_ORGANIZATION_ADDRESS : null)
+          address: nationalAddress.trim() || (region.country_code === 'SA' ? DEFAULT_ORGANIZATION_ADDRESS : null)
         })
         .eq('id', org.id)
         .select('*')

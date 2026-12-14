@@ -55,6 +55,8 @@ export default function DataImporter({ org, branches = [], activeBranch }) {
       .from('accounts')
       .select('id, code, name_ar')
       .eq('org_id', org.id)
+      .eq('is_active', true)
+      .eq('is_group', false)
       .order('code', { ascending: true });
     const promise = request
       .then(({ data, error }) => {

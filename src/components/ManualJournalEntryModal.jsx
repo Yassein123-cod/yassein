@@ -49,7 +49,12 @@ export default function ManualJournalEntryModal({ org, initialEntry, onClose, on
   useEffect(() => {
     let active = true;
     Promise.all([
-      supabase.from('accounts').select('id, code, name_ar').eq('org_id', org.id).order('code'),
+      supabase.from('accounts')
+        .select('id, code, name_ar')
+        .eq('org_id', org.id)
+        .eq('is_active', true)
+        .eq('is_group', false)
+        .order('code'),
       supabase.from('branches').select('id, name').eq('org_id', org.id).order('name')
     ])
       .then(([accountsResult, branchesResult]) => {
