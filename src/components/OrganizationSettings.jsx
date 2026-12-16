@@ -5,11 +5,12 @@ import { useLanguage } from '../i18n/LanguageContext';
 import RegionFields from './RegionFields';
 import GeminiKeySettings from './GeminiKeySettings';
 import DailyWhatsAppSummarySettings from './DailyWhatsAppSummarySettings';
+import ZatcaOnboardingWizard from './ZatcaOnboardingWizard';
 import { organizationRegion, validRegion } from '../config/regions';
 
 const DEFAULT_ORGANIZATION_ADDRESS = 'المملكة العربية السعودية';
 
-export default function OrganizationSettings({ org, userRole, onOrganizationUpdated }) {
+export default function OrganizationSettings({ org, userRole, membershipId, branches, onOrganizationUpdated }) {
   const { language, t } = useLanguage();
   const dir = language === 'ar' ? 'rtl' : 'ltr';
   const [name, setName] = useState(org.name || '');
@@ -181,6 +182,19 @@ export default function OrganizationSettings({ org, userRole, onOrganizationUpda
           </div>
         </form>
       </div>
+      {region.country_code === 'SA' && (['owner', 'admin'].includes(userRole) && membershipId ? (
+        <ZatcaOnboardingWizard key={`${org.id}:${membershipId}`} org={org} branches={branches} membershipId={membershipId}
+          marketChanged={region.country_code !== (org.country_code ?? 'SA')} />
+      ) : (
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-600">{t('معالج فاتورة متاح لمالك المنشأة أو مسؤولها.', 'The Fatoora onboarding wizard is available to organization owners and admins.')}</div>
+      ))}
+      {region.country_code === 'EG' && (
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-700">
+          <h2 className="mb-2 text-base font-bold text-slate-900">{t('الفوترة الإلكترونية المصرية (ETA)', 'Egyptian e-invoicing (ETA)')}</h2>
+          <p>{t('تستخدم مصر منظومتي الفاتورة والإيصال الإلكتروني التابعتين لمصلحة الضرائب المصرية. إعداد ضريبة 14% لا يعني تفعيل الربط؛ التكامل مع ETA غير متاح حالياً.', 'Egypt uses the Egyptian Tax Authority e-invoice and e-receipt systems. Configuring 14% VAT does not activate integration; ETA integration is not yet available.')}</p>
+          <a href="https://sdk.invoicing.eta.gov.eg/start/" target="_blank" rel="noopener noreferrer" className="mt-3 inline-block font-bold text-emerald-700 underline">{t('دليل البدء الرسمي لمنظومة ETA', 'Official ETA getting-started guide')}</a>
+        </div>
+      )}
       <GeminiKeySettings orgId={org.id} />
       {['owner', 'admin'].includes(userRole) && <DailyWhatsAppSummarySettings key={org.id} org={org} />}
     </section>

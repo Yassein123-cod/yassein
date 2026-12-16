@@ -89,6 +89,14 @@ The customer-facing `/invoice/<token>` page requires no login. A token is create
 
 These automated checks are **not a complete security audit**: administrators must also review all existing `SECURITY DEFINER` functions, grants and onboarding flows to ensure nobody can forge organization membership or bypass invoice isolation. Test two distinct tenants and anonymous access before release. Authorized members call `issue_invoice_share_token`; the database generates the random token. To revoke a compromised link, an administrator must clear that invoice's `share_token`; there is currently no revocation button. Do not deploy or distribute links until the prerequisite security review is complete.
 
+## Fatoora Phase 2 preparation wizard
+
+Organization settings show a Saudi Phase 2 preparation guide for owners and admins, and a separate ETA notice for Egypt. The wizard is **guidance only**: it does not generate a cryptographic CSR or private key, accept an OTP, obtain a CSID, sign or submit invoices, run compliance tests, or activate production. The copied JSON is preparation data, not a CSR. Checkboxes represent planned tests, not passing results. Readiness is capped at 75% until real integration and authority-verified checks exist; completing the form or creating a TLV QR does not establish ZATCA compliance. The existing POS invoice workflow is unchanged.
+
+The wizard stores non-secret device drafts and the current step in browser storage, scoped to the organization and membership. Use a trusted device; browser storage is not encrypted and clearing it removes local-only drafts. OTPs, private keys, CSIDs and certificate secrets are never requested or stored by the wizard. Saving also attempts to persist drafts in `zatca_onboarding_drafts`; unavailable cloud storage is explicitly labelled as local-only, and concurrent cloud changes are not silently overwritten.
+
+Cloud persistence requires `supabase/migrations/20261216000015_zatca_onboarding_drafts.sql` after the preceding migrations. As with invoice sharing, deployment is **blocked on the currently connected database** until tenant membership and the earlier migration prerequisites are secured and reviewed. The migration checks for direct membership-write privileges but is not a full security audit; review all privileged functions and onboarding flows, test tenant isolation in staging, and apply migrations only after review. Local drafts can be saved without the migration and explicitly synced later by pressing Save draft.
+
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 
 Currently, two official plugins are available:
