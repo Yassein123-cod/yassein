@@ -28,7 +28,7 @@ export const FAQ_TRANSLATIONS = {
       },
       {
         question: 'كم تكلفة الاشتراك في نمط؟',
-        answer: 'تتوفر باقات مرنة تناسب حجم منشأتك، ويمكنك تجربة نظام نمط السحابي بكامل مميزاته مجاناً لمدة 15 يوماً قبل الاشتراك.'
+        answer: 'تجربة مجانية كاملة المميزات لمدة 15 يوماً بدون بطاقة ائتمان. بعد انتهاء اليوم الـ 15 تظل بياناتك محفوظة بالكامل، ويمكنك الترقية لأي باقة مدفوعة للاستمرار في إصدار الفواتير والقيود.'
       }
     ]
   },
@@ -58,7 +58,7 @@ export const FAQ_TRANSLATIONS = {
       },
       {
         question: 'How much does a Namat subscription cost?',
-        answer: 'Flexible plans are available to suit your business. You can try Namat Cloud ERP with all its features free for 15 days before subscribing.'
+        answer: 'Enjoy a full-featured 15-day free trial with no credit card. After day 15, your data remains saved and you can upgrade to any paid plan to continue issuing invoices and journal entries.'
       }
     ]
   }

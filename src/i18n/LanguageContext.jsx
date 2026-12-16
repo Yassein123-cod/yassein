@@ -5,11 +5,15 @@ import {
   LANGUAGE_STORAGE_KEY,
   translate
 } from './translations';
+import { SEO_ROUTES, publicRoute } from '../seo/metadata';
 
 const LanguageContext = createContext(null);
 
-export function LanguageProvider({ children }) {
+export function LanguageProvider({ children, initialLanguage }) {
   const [language, setLanguage] = useState(() => {
+    if (initialLanguage) return initialLanguage;
+    if (window.location.pathname === '/en' || window.location.pathname.startsWith('/en/')) return 'en';
+    if (SEO_ROUTES.includes(publicRoute(window.location.pathname))) return 'ar';
     const savedLanguage = window.localStorage.getItem(LANGUAGE_STORAGE_KEY);
     return savedLanguage === 'en' ? 'en' : DEFAULT_LANGUAGE;
   });

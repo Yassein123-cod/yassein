@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -16,10 +16,12 @@ import {
   X
 } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext';
-import LanguageToggle from './LanguageToggle';
+import { MarketSwitcher, useMarket } from '../i18n/MarketContext';
+import { MARKET_PRICES, publicPath } from '../seo/metadata';
 import FaqAccordion from './FaqAccordion';
 import InteractiveGuide from './InteractiveGuide';
 import { AnnouncementMarquee, WhyNamat } from './MarketingSections';
+import { ContactSection, FloatingWhatsApp, PublicFooter, PublicLanguageToggle } from './PublicSite';
 import './LandingPage.css';
 
 const FEATURES = [
@@ -34,7 +36,7 @@ const FEATURES = [
     icon: FileCheck2,
     title: 'فواتير ضريبية مبسطة',
     titleEn: 'Simple tax invoices',
-    description: 'أصدر فواتير ضريبية مبسطة ومعتمدة متوافقة مع متطلبات هيئة الزكاة والضريبة والجمارك (ZATCA) مع ضريبة القيمة المضافة 15% ورمز QR.',
+    description: 'أصدر فواتير ضريبية مبسطة متوافقة مع متطلبات الفوترة الإلكترونية لهيئة الزكاة والضريبة والجمارك (ZATCA) مع ضريبة القيمة المضافة 15% ورمز QR.',
     descriptionEn: 'Create clear invoices with VAT and a QR code for e-invoicing.'
   },
   {
@@ -60,43 +62,130 @@ const INDUSTRIES = [
   { icon: Landmark, title: 'الخدمات والمؤسسات', titleEn: 'Services and organizations', description: 'تنظيم الإيرادات والمصروفات والحسابات.', descriptionEn: 'Organize revenue, expenses, and accounts.' }
 ];
 
-const PLANS = [
+const SCENARIOS = [
   {
-    name: 'التجريبية',
-    nameEn: 'Starter',
-    price: 'مجانية',
-    priceEn: 'Free',
-    description: 'ابدأ باكتشاف أدوات نمط وإدارة عمليات منشأتك.',
-    descriptionEn: 'Explore Namat tools and manage your business operations.',
-    features: [['نقطة بيع وفواتير', 'POS and invoices'], ['تقارير وأرصدة', 'Reports and balances'], ['إدارة فرع', 'Branch management']],
-    featured: false
+    title: 'سلسلة مراكز تجميل وسبا — الرياض',
+    titleEn: 'Beauty and spa chain — Riyadh',
+    description: 'مثال على متابعة مبيعات نقاط البيع والصناديق عبر الفروع من مكان واحد.',
+    descriptionEn: 'An example of tracking point-of-sale and cash drawer activity across branches in one place.'
   },
   {
-    name: 'الأعمال',
-    nameEn: 'Business',
-    price: 'تواصل معنا',
-    priceEn: 'Contact us',
-    description: 'أدوات عملية للمنشآت التي تريد تنظيم حساباتها ومبيعاتها.',
-    descriptionEn: 'Practical tools for businesses looking to organize accounts and sales.',
-    features: [['كل مميزات التجريبية', 'Everything in Starter'], ['قيود ومصروفات', 'Journal entries and expenses'], ['تقارير مالية', 'Financial reports']],
-    featured: true
+    title: 'مجمع عيادات طبية — الخبر',
+    titleEn: 'Medical clinic group — Al Khobar',
+    description: 'مثال على تنظيم الإيرادات والفواتير الضريبية وتسجيل مصروفات العمولات.',
+    descriptionEn: 'An example of organizing revenue and tax invoices and recording commission expenses.'
   },
   {
-    name: 'الفروع المتعددة',
-    nameEn: 'Multi-branch',
-    price: 'تواصل معنا',
-    priceEn: 'Contact us',
-    description: 'متابعة مركزية لفروع متعددة وصناديق مستقلة.',
-    descriptionEn: 'Centralized management for multiple branches and independent cash drawers.',
-    features: [['كل مميزات الأعمال', 'Everything in Business'], ['إدارة عدة فروع', 'Multiple branch management'], ['أرصدة الصناديق', 'Cash drawer balances']],
-    featured: false
+    title: 'مؤسسة تجارية — جدة',
+    titleEn: 'Trading business — Jeddah',
+    description: 'مثال على تنظيم الحسابات ومراجعة كشوفها بوضوح.',
+    descriptionEn: 'An example of organizing accounts and reviewing clear account statements.'
   }
 ];
 
-export default function LandingPage({ onLogin, onSignUp }) {
+const PLANS = [
+  {
+    id: 'trial',
+    name: 'التجريبية',
+    nameEn: 'Trial',
+    price: 'مجانية لمدة 15 يوماً',
+    priceEn: 'Free for 15 days',
+    description: 'تجربة كاملة المميزات بدون بطاقة ائتمان.',
+    descriptionEn: 'A full-featured trial with no credit card required.',
+    features: [['نقطة بيع وفواتير', 'POS and invoices'], ['تقارير وأرصدة', 'Reports and balances'], ['إدارة الفروع', 'Branch management']],
+    featured: false
+  },
+  {
+    id: 'individual',
+    name: 'الفردية',
+    nameEn: 'Individual',
+    description: 'باقة للأعمال الفردية.',
+    descriptionEn: 'A plan for individual businesses.',
+    features: [['نقطة بيع وفواتير', 'POS and invoices'], ['قيود ومصروفات', 'Journal entries and expenses'], ['تقارير مالية', 'Financial reports']],
+    featured: false
+  },
+  {
+    id: 'business',
+    name: 'الأعمال',
+    nameEn: 'Business',
+    description: 'أدوات عملية لتنظيم حسابات منشأتك ومبيعاتها.',
+    descriptionEn: 'Practical tools to organize your business accounts and sales.',
+    features: [['نقطة بيع وفواتير', 'POS and invoices'], ['قيود ومصروفات', 'Journal entries and expenses'], ['تقارير مالية', 'Financial reports']],
+    featured: true
+  }
+];
+
+export function FeatureSection() {
   const { language, t } = useLanguage();
+  const { market } = useMarket();
+  const DirectionArrow = language === 'ar' ? ArrowLeft : ArrowRight;
+  return (
+    <section id="features" className="landing-section landing-features-section">
+      <div className="landing-section-heading">
+        <span className="landing-section-kicker">{t('كل ما تحتاجه لإدارة يومك', 'Everything you need to run your day')}</span>
+        <h2>{t('أدوات عملية، في نظام واحد', 'Practical tools, all in one system')}</h2>
+        <p>{t('من أول عملية بيع إلى التقارير المحاسبية، نمط يساعدك على متابعة التفاصيل بثقة.', 'From the first sale to accounting reports, Namat helps you confidently track every detail.')}</p>
+      </div>
+      <div className="landing-feature-grid">
+        {FEATURES.map((feature, index) => {
+          const FeatureIcon = feature.icon;
+          const description = index === 1 && market === 'EG'
+            ? t('أصدر فواتير مع ضريبة قابلة للإعداد، وتُضبط النسبة الافتراضية لمصر على 14%. لا يتضمن النظام حالياً تكاملاً مع منظومة الفاتورة الإلكترونية المصرية.', 'Create invoices with configurable tax, defaulting to 14% for Egypt. The system does not currently integrate with the Egyptian e-invoicing platform.')
+            : t(feature.description, feature.descriptionEn);
+          return (
+            <article className="landing-feature-card" key={feature.title}>
+              <span className={`landing-feature-icon feature-color-${index + 1}`}><FeatureIcon size={22} /></span>
+              <h3>{t(feature.title, feature.titleEn)}</h3><p>{description}</p>
+              <span className="landing-feature-arrow"><DirectionArrow size={17} /></span>
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+export function PricingSection({ onSignUp }) {
+  const { language, t } = useLanguage();
+  const { market } = useMarket();
+  const DirectionArrow = language === 'ar' ? ArrowLeft : ArrowRight;
+  return (
+    <section id="pricing" className="landing-section landing-pricing-section">
+      <div className="landing-section-heading">
+        <span className="landing-section-kicker">{t('خطط مرنة لمنشأتك', 'Flexible plans for your business')}</span>
+        <h2>{t('ابدأ مجاناً، واختر ما يناسب نموك', 'Start free and choose what fits your growth')}</h2>
+        <p>{t('تجربة مجانية كاملة المميزات لمدة 15 يوماً بدون بطاقة ائتمان. بعد انتهاء اليوم الـ 15 تظل بياناتك محفوظة بالكامل، ويمكنك الترقية لأي باقة مدفوعة للاستمرار في إصدار الفواتير والقيود.', 'Enjoy a full-featured 15-day free trial with no credit card. After day 15, your data remains saved and you can upgrade to any paid plan to continue issuing invoices and journal entries.')}</p>
+      </div>
+      <div className="landing-plan-grid">
+        {PLANS.map((plan) => (
+          <article className={`landing-plan-card${plan.featured ? ' is-featured' : ''}`} key={plan.name}>
+            {plan.featured && <span className="landing-plan-badge">{t('للأعمال', 'Popular')}</span>}
+            <h3>{t(`باقة ${plan.name}`, `${plan.nameEn} plan`)}</h3>
+            <div className="landing-plan-price">{plan.id === 'trial'
+              ? t(plan.price, plan.priceEn)
+              : t(`يبدأ من ${MARKET_PRICES[market][plan.id]} ${market === 'EG' ? 'جنيه' : 'ريال'} / شهرياً`, `From ${MARKET_PRICES[market].currency} ${MARKET_PRICES[market][plan.id]} / month`)}</div>
+            <p className="landing-plan-description">{t(plan.description, plan.descriptionEn)}</p>
+            <ul>{plan.features.map(([feature, featureEn]) => <li key={feature}><Check size={16} />{t(feature, featureEn)}</li>)}</ul>
+            <button type="button" className={plan.featured ? 'landing-primary-button' : 'landing-plan-secondary'} onClick={onSignUp}>
+              {t('ابدأ تجربتك المجانية', 'Start your free trial')}<DirectionArrow size={16} />
+            </button>
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export default function LandingPage({ onLogin, onSignUp, onDemo }) {
+  const { language, t } = useLanguage();
+  const { market } = useMarket();
   const DirectionArrow = language === 'ar' ? ArrowLeft : ArrowRight;
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    const id = window.location.hash.slice(1);
+    if (id) document.getElementById(id)?.scrollIntoView();
+  }, []);
 
   const goToAuth = (mode) => {
     setMobileMenuOpen(false);
@@ -111,7 +200,7 @@ export default function LandingPage({ onLogin, onSignUp }) {
       <header className="landing-header">
         <AnnouncementMarquee />
         <div className="landing-header-inner">
-          <a className="landing-brand" href="#home" onClick={closeMobileMenu}>
+          <a className="landing-brand" href={publicPath('/', language)} onClick={closeMobileMenu}>
             <span className="landing-brand-mark">
               <img src="/logo.png" alt={t('شعار نظام نمط', 'Namat system logo')} />
             </span>
@@ -122,11 +211,13 @@ export default function LandingPage({ onLogin, onSignUp }) {
           </a>
 
           <nav className={`landing-nav${mobileMenuOpen ? ' is-open' : ''}`} aria-label={t('التنقل الرئيسي', 'Main navigation')}>
-            <a href="#features" onClick={closeMobileMenu}>{t('المزايا', 'Features')}</a>
+            <a href={publicPath('/features', language)} onClick={closeMobileMenu}>{t('المزايا', 'Features')}</a>
             <a href="#industries" onClick={closeMobileMenu}>{t('مجالات العمل', 'Industries')}</a>
-            <a href="#pricing" onClick={closeMobileMenu}>{t('الباقات والأسعار', 'Plans and pricing')}</a>
+            <a href={publicPath('/pricing', language)} onClick={closeMobileMenu}>{t('الباقات والأسعار', 'Plans and pricing')}</a>
             <a href="#why-namat" onClick={closeMobileMenu}>{t('لماذا نمط؟', 'Why Namat?')}</a>
-            <a href="#faq" onClick={closeMobileMenu}>{t('الأسئلة الشائعة', 'FAQ')}</a>
+            <a href={publicPath('/faq', language)} onClick={closeMobileMenu}>{t('الأسئلة الشائعة', 'FAQ')}</a>
+            <a href={publicPath('/blog', language)} onClick={closeMobileMenu}>{t('المدونة', 'Blog')}</a>
+            <a href="#contact" onClick={closeMobileMenu}>{t('تواصل معنا', 'Contact')}</a>
             <div className="landing-mobile-actions">
               <button type="button" className="landing-login-link" onClick={() => goToAuth('login')}>
                 {t('تسجيل الدخول', 'Log in')}
@@ -148,7 +239,8 @@ export default function LandingPage({ onLogin, onSignUp }) {
             </button>
           </div>
 
-          <LanguageToggle className="landing-language-toggle" />
+          <MarketSwitcher />
+          <PublicLanguageToggle path="/" />
           <button
             type="button"
             className="landing-menu-toggle"
@@ -170,14 +262,17 @@ export default function LandingPage({ onLogin, onSignUp }) {
                 <span className="landing-eyebrow-dot" />
                 {t('إدارة أعمالك تبدأ من هنا', 'Manage your business from here')}
               </div>
-              <h1>{t('نظام نمط السحابي (Namat ERP) — برنامج محاسبة ونقاط بيع POS وفوترة إلكترونية ZATCA في السعودية', 'Namat Cloud ERP — Cloud Accounting, POS & ZATCA E-Invoicing System in Saudi Arabia')}</h1>
+              <h1>{market === 'EG' ? t('نظام نمط السحابي — برنامج محاسبة ونقاط بيع وفواتير للمنشآت في مصر', 'Namat Cloud ERP — Accounting, POS and invoicing for businesses in Egypt') : t('نظام نمط السحابي (Namat ERP) — برنامج محاسبة ونقاط بيع POS وفوترة إلكترونية ZATCA في السعودية', 'Namat Cloud ERP — Cloud Accounting, POS & ZATCA E-Invoicing System in Saudi Arabia')}</h1>
               <p>
-                {t('نظام ERP سحابي متكامل لإدارة الحسابات، الفوترة الإلكترونية المتوافقة مع هيئة الزكاة والضريبة والجمارك (ZATCA)، نقاط البيع السريعة POS، المخزون، القيود المحاسبية التلقائية، وإدارة الفروع والصناديق المستقلة.', 'All-in-one cloud ERP system for accounting, ZATCA-compliant e-invoicing, fast POS, inventory, automatic journal entries, and multi-branch cash management.')}
+                {market === 'EG' ? t('أدر الحسابات والفواتير ونقاط البيع والمخزون والفروع، مع إعداد افتراضي لضريبة القيمة المضافة بنسبة 14% في مصر.', 'Manage accounting, invoices, POS, inventory and branches, with a default 14% VAT setting for Egypt.') : t('نظام ERP سحابي متكامل لإدارة الحسابات، الفوترة الإلكترونية المتوافقة مع هيئة الزكاة والضريبة والجمارك (ZATCA)، نقاط البيع السريعة POS، المخزون، القيود المحاسبية التلقائية، وإدارة الفروع والصناديق المستقلة.', 'All-in-one cloud ERP system for accounting, ZATCA-compliant e-invoicing, fast POS, inventory, automatic journal entries, and multi-branch cash management.')}
               </p>
               <div className="landing-hero-actions">
                 <button type="button" className="landing-primary-button landing-primary-large" onClick={() => goToAuth('signup')}>
                   {t('ابدأ الاستخدام مجاناً', 'Get started for free')}
                   <DirectionArrow size={18} />
+                </button>
+                <button type="button" className="landing-secondary-button" onClick={onDemo}>
+                  {t('استكشف النسخة التجريبية (بدون تسجيل)', 'Live Demo')}
                 </button>
                 <a className="landing-secondary-button" href="#features">
                   {t('اكتشف المزايا', 'Explore features')}
@@ -185,7 +280,7 @@ export default function LandingPage({ onLogin, onSignUp }) {
               </div>
               <div className="landing-hero-assurance">
                 <ShieldCheck size={17} />
-                {t('تجربة سهلة • بياناتك محفوظة بأمان عبر Supabase', 'An easy experience • Your data is securely stored with Supabase')}
+                {t('تشفير كامل للبيانات (SSL/TLS)، نسخ احتياطي يومي تلقائي، واستضافة سحابية عالية الاعتمادية', 'Encrypted data connections (SSL/TLS), automatic daily backups, and highly reliable cloud hosting')}
               </div>
             </div>
 
@@ -233,7 +328,7 @@ export default function LandingPage({ onLogin, onSignUp }) {
           <div className="landing-trust-strip">
             <div><Check size={17} /> {t('تجربة مجانية', 'Free trial')}</div>
             <span className="landing-trust-separator" />
-            <div><Check size={17} /> {t('يدعم متطلبات الفوترة الإلكترونية', 'Supports e-invoicing requirements')}</div>
+            <div><Check size={17} /> {market === 'EG' ? t('فواتير وضريبة قابلة للإعداد', 'Invoices with configurable tax') : t('يدعم متطلبات الفوترة الإلكترونية', 'Supports e-invoicing requirements')}</div>
             <span className="landing-trust-separator" />
             <div><Check size={17} /> {t('جاهز للعمل فوراً', 'Ready to use right away')}</div>
             <span className="landing-trust-separator" />
@@ -241,32 +336,11 @@ export default function LandingPage({ onLogin, onSignUp }) {
           </div>
         </section>
 
-        <section id="features" className="landing-section landing-features-section">
-          <div className="landing-section-heading">
-            <span className="landing-section-kicker">{t('كل ما تحتاجه لإدارة يومك', 'Everything you need to run your day')}</span>
-            <h2>{t('أدوات عملية، في نظام واحد', 'Practical tools, all in one system')}</h2>
-            <p>{t('من أول عملية بيع إلى التقارير المحاسبية، نمط يساعدك على متابعة التفاصيل بثقة.', 'From the first sale to accounting reports, Namat helps you confidently track every detail.')}</p>
-          </div>
-          <div className="landing-feature-grid">
-            {FEATURES.map((feature, index) => {
-              const FeatureIcon = feature.icon;
-              return (
-                <article className="landing-feature-card" key={feature.title}>
-                  <span className={`landing-feature-icon feature-color-${index + 1}`}>
-                    <FeatureIcon size={22} />
-                  </span>
-                  <h3>{t(feature.title, feature.titleEn)}</h3>
-                  <p>{t(feature.description, feature.descriptionEn)}</p>
-                  <span className="landing-feature-arrow"><DirectionArrow size={17} /></span>
-                </article>
-              );
-            })}
-          </div>
-        </section>
+        <FeatureSection />
 
-        <section id="product-tour" className="landing-section landing-guide-section">
+        {market === 'SA' && <section id="product-tour" className="landing-section landing-guide-section">
           <InteractiveGuide />
-        </section>
+        </section>}
 
         <section id="industries" className="landing-section landing-industries-section">
           <div className="landing-section-heading">
@@ -291,36 +365,29 @@ export default function LandingPage({ onLogin, onSignUp }) {
           </div>
         </section>
 
-        <section id="pricing" className="landing-section landing-pricing-section">
+        <section className="landing-section landing-scenarios-section" aria-labelledby="landing-scenarios-title">
           <div className="landing-section-heading">
-            <span className="landing-section-kicker">{t('خطط مرنة لمنشأتك', 'Flexible plans for your business')}</span>
-            <h2>{t('ابدأ مجاناً، واختر ما يناسب نموك', 'Start free and choose what fits your growth')}</h2>
-            <p>{t('ابدأ بالتجربة المجانية، وتواصل معنا لمعرفة تفاصيل باقات الأعمال والفروع المتعددة.', 'Start with the free trial, then contact us to learn about Business and Multi-branch plans.')}</p>
+            <span className="landing-section-kicker">{t('نمط لمختلف المنشآت', 'Namat for different businesses')}</span>
+            <h2 id="landing-scenarios-title">{t('نماذج لاحتياجات أصحاب المنشآت', 'Examples of business needs')}</h2>
+            <p>{t('سيناريوهات توضيحية افتراضية، وليست شهادات أو آراء عملاء فعلية.', 'Illustrative scenarios, not actual customer testimonials or reviews.')}</p>
           </div>
-          <div className="landing-plan-grid">
-            {PLANS.map((plan) => (
-              <article className={`landing-plan-card${plan.featured ? ' is-featured' : ''}`} key={plan.name}>
-                {plan.featured && <span className="landing-plan-badge">{t('للأعمال', 'Popular')}</span>}
-                <h3>{t(`باقة ${plan.name}`, `${plan.nameEn} plan`)}</h3>
-                <div className="landing-plan-price">{t(plan.price, plan.priceEn)}</div>
-                <p className="landing-plan-description">{t(plan.description, plan.descriptionEn)}</p>
-                <ul>
-                  {plan.features.map(([feature, featureEn]) => (
-                    <li key={feature}><Check size={16} />{t(feature, featureEn)}</li>
-                  ))}
-                </ul>
-                <button
-                  type="button"
-                  className={plan.featured ? 'landing-primary-button' : 'landing-plan-secondary'}
-                  onClick={() => goToAuth('signup')}
-                >
-                  {t('ابدأ الاستخدام', 'Get started')}
-                  <DirectionArrow size={16} />
-                </button>
+          <div className="landing-readiness-strip">
+            <div><GitBranch size={21} />{t('إدارة متعددة الفروع', 'Multi-branch management')}</div>
+            <div><FileCheck2 size={21} />{market === 'EG' ? t('فواتير مع ضريبة قابلة للإعداد', 'Invoices with configurable tax') : t('فواتير إلكترونية متوافقة مع متطلبات ZATCA', 'ZATCA-compliant e-invoicing')}</div>
+            <div><BarChart3 size={21} />{t('تقارير مالية لحظية', 'Live financial reports')}</div>
+          </div>
+          <div className="landing-scenarios-grid">
+            {SCENARIOS.map((scenario) => (
+              <article className="landing-scenario-card" key={scenario.title}>
+                <span>{t('سيناريو توضيحي', 'Illustrative scenario')}</span>
+                <h3>{t(scenario.title, scenario.titleEn)}</h3>
+                <p>{t(scenario.description, scenario.descriptionEn)}</p>
               </article>
             ))}
           </div>
         </section>
+
+        <PricingSection onSignUp={() => goToAuth('signup')} />
 
         <section id="why-namat" className="landing-section landing-why-section">
           <WhyNamat />
@@ -331,6 +398,8 @@ export default function LandingPage({ onLogin, onSignUp }) {
             <FaqAccordion />
           </div>
         </section>
+
+        <ContactSection />
 
         <section className="landing-final-cta">
           <div>
@@ -344,19 +413,8 @@ export default function LandingPage({ onLogin, onSignUp }) {
         </section>
       </main>
 
-      <footer className="landing-footer">
-        <div className="landing-footer-inner">
-          <a className="landing-brand" href="#home">
-            <span className="landing-brand-mark"><img src="/logo.png" alt={t('شعار نظام نمط', 'Namat system logo')} /></span>
-            <span className="landing-brand-copy">
-              <strong>{t('نظام نمط السحابي', 'Namat Cloud ERP')}</strong>
-              <small>{t('نمط ERP', 'Namat ERP')}</small>
-            </span>
-          </a>
-          <p>{t('حلول محاسبية سحابية تساعد منشأتك على النمو.', 'Cloud accounting solutions to help your business grow.')}</p>
-          <span className="landing-footer-copy">{t('© نظام نمط السحابي - نمط ERP', '© Namat Cloud ERP')}</span>
-        </div>
-      </footer>
+      <PublicFooter />
+      <FloatingWhatsApp />
     </div>
   );
 }

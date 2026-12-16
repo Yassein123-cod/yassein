@@ -1,4 +1,6 @@
 User-agent: *
 Allow: /
+Allow: /en/
+Disallow: /demo
 
 Sitemap: https://www.namat.cloud/sitemap.xml

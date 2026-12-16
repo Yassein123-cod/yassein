@@ -1,5 +1,13 @@
 # React + Vite
 
+## Public website
+
+The landing page and the public `/privacy` and `/terms` pages share their contact information and footer in `src/components/PublicSite.jsx`. Update the WhatsApp number, support email, plan prices, and legal text when business details change. Add the legal entity, commercial registration, address, and social links once confirmed, and obtain legal review of the privacy policy and terms before publication.
+
+The public `/demo` route is a separate, read-only preview using fictional in-memory data. It does not create a workspace or access the database; it is not the authenticated dashboard. Landing-page industry scenarios are illustrative and must not be presented as customer testimonials without verified permission.
+
+`npm run build` prerenders the public SEO routes in Arabic and English (`/en/`); the three blog articles are Arabic-only. Keep `src/seo/metadata.js`, the article routes and `public/sitemap.xml` in sync. The market switcher stores its selection locally; Egyptian invoices support configurable VAT but do not integrate with the Egyptian e-invoicing platform.
+
 ## Regional settings
 
 Apply the complete `supabase/migrations/20261208000004_regional_settings.sql` migration before deploying the regional-settings UI. It updates organizations, snapshots invoice currency and country, protects against changing currency after financial activity, and updates purchase tax posting. Verify the migration on a backup or staging database first.

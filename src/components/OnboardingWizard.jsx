@@ -3,18 +3,20 @@ import { Building2, Sparkles, ArrowLeft, ArrowRight, Loader2, LogOut } from 'luc
 import { createWorkspaceTenant } from '../services/onboardingService';
 import { supabase } from '../lib/supabase';
 import { useLanguage } from '../i18n/LanguageContext';
+import { useMarket } from '../i18n/MarketContext';
 import LanguageToggle from './LanguageToggle';
 import RegionFields from './RegionFields';
 import { regionDefaults, validRegion } from '../config/regions';
 
 export default function OnboardingWizard({ authUser, onComplete }) {
   const { language, t } = useLanguage();
+  const { market } = useMarket();
   const ContinueArrow = language === 'ar' ? ArrowLeft : ArrowRight;
   const [orgName, setOrgName] = useState('');
   const [businessType, setBusinessType] = useState('salon_spa');
   const [ownerName, setOwnerName] = useState(authUser?.user_metadata?.full_name || '');
   const [city, setCity] = useState('');
-  const [region, setRegion] = useState(() => regionDefaults('SA'));
+  const [region, setRegion] = useState(() => regionDefaults(market));
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 

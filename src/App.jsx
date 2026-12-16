@@ -6,12 +6,58 @@ import AuthScreen from './components/AuthScreen';
 import LandingPage from './components/LandingPage';
 import OnboardingWizard from './components/OnboardingWizard';
 import Dashboard from './components/Dashboard';
+import { FloatingWhatsApp, LegalPage } from './components/PublicSite';
+import DemoPage from './components/DemoPage';
+import SeoPage from './components/SeoPage';
+import PageHead from './components/PageHead';
+import { SEO_ROUTES, publicPath, publicRoute } from './seo/metadata';
+import { useLanguage } from './i18n/LanguageContext';
 
 export default function App() {
+  const { language } = useLanguage();
+  const [path, setPath] = useState(() => publicRoute(window.location.pathname));
+  const [initialAuthMode, setInitialAuthMode] = useState(() => new URLSearchParams(window.location.search).get('auth') === 'signup' ? 'signup' : null);
+
+  useEffect(() => {
+    const handleNavigation = () => {
+      setInitialAuthMode(null);
+      setPath(publicRoute(window.location.pathname));
+    };
+    window.addEventListener('popstate', handleNavigation);
+    return () => window.removeEventListener('popstate', handleNavigation);
+  }, []);
+
+  const enterDemo = () => {
+    window.history.pushState(null, '', '/demo');
+    setPath('/demo');
+    window.scrollTo(0, 0);
+  };
+
+  const leaveDemo = (mode = null) => {
+    window.history.pushState(null, '', publicPath('/', language));
+    setInitialAuthMode(mode);
+    setPath('/');
+    window.scrollTo(0, 0);
+  };
+
+  if (path === '/demo') {
+    return <DemoPage onSignUp={() => leaveDemo('signup')} onBack={() => leaveDemo()} />;
+  }
+
+  if (path !== '/' && SEO_ROUTES.includes(path)) {
+    return <><PageHead path={path} />{path === '/privacy' || path === '/terms'
+      ? <LegalPage type={path.slice(1)} />
+      : <SeoPage path={path} onSignUp={() => leaveDemo('signup')} />}</>;
+  }
+
+  return <SessionApp onDemo={enterDemo} initialAuthMode={initialAuthMode} />;
+}
+
+function SessionApp({ onDemo, initialAuthMode }) {
   const [session, setSession] = useState(null);
   const [workspace, setWorkspace] = useState(null);
   const [initializing, setInitializing] = useState(true);
-  const [authMode, setAuthMode] = useState(null);
+  const [authMode, setAuthMode] = useState(initialAuthMode);
   const [signupEmail, setSignupEmail] = useState('');
   const [signupSuccess, setSignupSuccess] = useState(false);
 
@@ -35,10 +81,12 @@ export default function App() {
 
     const { data: authListener } = supabase.auth.onAuthStateChange(
       async (_event, newSession) => {
+        if (!isMounted) return;
         setSession(newSession);
         if (newSession?.user) {
           setInitializing(true);
           const ws = await loadUserWorkspace(newSession.user);
+          if (!isMounted) return;
           setWorkspace(ws);
           setInitializing(false);
         } else {
@@ -75,12 +123,14 @@ export default function App() {
   if (!session) {
     if (authMode) {
       return (
+        <>
         <AuthScreen
           key={authMode}
           initialMode={authMode}
           initialEmail={signupEmail}
           signupSuccess={signupSuccess}
           onClearSignupNotice={() => setSignupSuccess(false)}
+          onDemo={onDemo}
           onSignUpSuccess={(registeredEmail) => {
             setSignupEmail(registeredEmail);
             setSignupSuccess(true);
@@ -92,11 +142,14 @@ export default function App() {
             setAuthMode(null);
           }}
         />
+        <FloatingWhatsApp />
+        </>
       );
     }
 
     return (
-      <LandingPage
+      <><PageHead path="/" /><LandingPage
+        onDemo={onDemo}
         onLogin={() => {
           setSignupEmail('');
           setSignupSuccess(false);
@@ -107,7 +160,7 @@ export default function App() {
           setSignupSuccess(false);
           setAuthMode('signup');
         }}
-      />
+      /></>
     );
   }
 

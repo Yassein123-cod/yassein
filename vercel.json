@@ -21,6 +21,26 @@
   ],
   "rewrites": [
     {
+      "source": "/:page(features|pricing|faq|blog|privacy|terms)",
+      "destination": "/:page.html"
+    },
+    {
+      "source": "/en/:page(features|pricing|faq|blog|privacy|terms)",
+      "destination": "/en/:page.html"
+    },
+    {
+      "source": "/blog/:slug",
+      "destination": "/blog/:slug.html"
+    },
+    {
+      "source": "/en",
+      "destination": "/en/index.html"
+    },
+    {
+      "source": "/en/",
+      "destination": "/en/index.html"
+    },
+    {
       "source": "/((?!assets/|favicon\\.svg|icons\\.svg|logo\\.png|manifest\\.json|sw\\.js).*)",
       "destination": "/index.html"
     }

@@ -1,9 +1,20 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url>
-    <loc>https://www.namat.cloud/</loc>
-    <lastmod>2026-12-09</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>1.0</priority>
-  </url>
+  <url><loc>https://www.namat.cloud/</loc></url>
+  <url><loc>https://www.namat.cloud/en/</loc></url>
+  <url><loc>https://www.namat.cloud/features</loc></url>
+  <url><loc>https://www.namat.cloud/en/features</loc></url>
+  <url><loc>https://www.namat.cloud/pricing</loc></url>
+  <url><loc>https://www.namat.cloud/en/pricing</loc></url>
+  <url><loc>https://www.namat.cloud/faq</loc></url>
+  <url><loc>https://www.namat.cloud/en/faq</loc></url>
+  <url><loc>https://www.namat.cloud/blog</loc></url>
+  <url><loc>https://www.namat.cloud/en/blog</loc></url>
+  <url><loc>https://www.namat.cloud/privacy</loc></url>
+  <url><loc>https://www.namat.cloud/en/privacy</loc></url>
+  <url><loc>https://www.namat.cloud/terms</loc></url>
+  <url><loc>https://www.namat.cloud/en/terms</loc></url>
+  <url><loc>https://www.namat.cloud/blog/restaurant-accounting-pos</loc></url>
+  <url><loc>https://www.namat.cloud/blog/zatca-small-business</loc></url>
+  <url><loc>https://www.namat.cloud/blog/chart-of-accounts-branches</loc></url>
 </urlset>

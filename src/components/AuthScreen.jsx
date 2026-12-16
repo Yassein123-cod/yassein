@@ -12,7 +12,8 @@ export default function AuthScreen({
   signupSuccess = false,
   onSignUpSuccess,
   onClearSignupNotice,
-  onBackToHome
+  onBackToHome,
+  onDemo
 }) {
   const { language, t } = useLanguage();
   const BackArrow = language === 'ar' ? ArrowRight : ArrowLeft;
@@ -237,6 +238,12 @@ export default function AuthScreen({
             >
               <BackArrow className="h-4 w-4" />
               {t('العودة للصفحة الرئيسية', 'Back to home')}
+            </button>
+          )}
+          {onDemo && (
+            <button type="button" onClick={onDemo}
+              className="mt-4 w-full rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-bold text-emerald-800 transition hover:bg-emerald-100">
+              {t('استكشف النسخة التجريبية بدون تسجيل', 'Explore the live demo without signing up')}
             </button>
           )}
         </div>
