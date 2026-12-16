@@ -44,6 +44,7 @@ export default function InvoiceWhatsAppButton({ invoice, org }) {
   const start = async () => {
     setError('');
     setCopied(false);
+    setLink('');
     let number = '';
     try { number = normalizeInvoiceWhatsAppPhone(phone, invoice.country_code || org.country_code); } catch { /* The dialog collects a valid number. */ }
     const direct = Boolean(number && !reminder);
@@ -96,7 +97,7 @@ export default function InvoiceWhatsAppButton({ invoice, org }) {
               <h2 id={`invoice-share-${invoice.id}`} className="text-lg font-bold text-slate-900">{reminder ? t('تذكير العميل بالسداد', 'Remind customer to pay') : t('مشاركة الفاتورة', 'Share invoice')}</h2>
               <button type="button" onClick={() => setOpen(false)} aria-label={t('إغلاق', 'Close')} className="rounded-lg p-2 text-slate-600 hover:bg-slate-100"><X className="h-5 w-5" /></button>
             </div>
-            <p className="mb-4 text-sm text-slate-600">{t('الرابط يتيح لمن يملكه عرض الفاتورة. شاركه مع العميل المقصود فقط.', 'Anyone with the link can view this invoice. Share it only with the intended customer.')}</p>
+            <p className="mb-4 text-sm text-slate-600">{link ? t('الرابط يتيح لمن يملكه عرض الفاتورة. شاركه مع العميل المقصود فقط.', 'Anyone with the link can view this invoice. Share it only with the intended customer.') : !busy ? t('الرابط غير متاح حالياً؛ يمكنك إرسال تفاصيل الفاتورة بدونه.', 'The link is currently unavailable; you can send the invoice details without it.') : t('يمكنك إرسال تفاصيل الفاتورة حتى قبل تجهيز الرابط.', 'You can send the invoice details before the link is ready.')}</p>
             {error && <p role="alert" className="mb-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
             <label className="mb-3 block text-sm font-semibold text-slate-700">
               {t('رقم واتساب العميل', 'Customer WhatsApp number')}
@@ -115,7 +116,7 @@ export default function InvoiceWhatsAppButton({ invoice, org }) {
               <input readOnly dir="ltr" value={link} placeholder={busy ? t('جارٍ إنشاء الرابط...', 'Preparing link...') : ''} onFocus={(event) => event.target.select()} className="mt-1 block w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 text-left text-xs" />
             </label>
             <div className="mt-4 flex flex-wrap gap-2">
-              <button type="button" disabled={!link || busy} onClick={send} className="rounded-lg bg-green-700 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">{t('فتح واتساب', 'Open WhatsApp')}</button>
+              <button type="button" onClick={send} className="rounded-lg bg-green-700 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">{t('فتح واتساب', 'Open WhatsApp')}</button>
               <button type="button" disabled={!link || busy} onClick={copy} className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 disabled:opacity-50">{copied ? t('تم النسخ', 'Copied') : t('نسخ الرابط', 'Copy link')}</button>
               {!link && !busy && <button type="button" onClick={start} className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700">{t('إعادة المحاولة', 'Retry')}</button>}
             </div>

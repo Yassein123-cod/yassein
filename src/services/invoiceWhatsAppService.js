@@ -24,7 +24,7 @@ export function isInvoicePaymentReminder(invoice) {
 }
 
 export function formatInvoiceWhatsAppMessage({ invoice, organization, shareUrl, language = 'ar', remainingAmount, dueDate }) {
-  if (!invoice.invoice_number || !organization.name || !invoice.created_at || !shareUrl) throw new Error('MISSING_INVOICE_DETAILS');
+  if (!invoice.invoice_number || !organization.name || !invoice.created_at) throw new Error('MISSING_INVOICE_DETAILS');
   const total = Number(invoice.total_amount);
   if (invoice.total_amount == null || !Number.isFinite(total) || total < 0) throw new Error('INVALID_INVOICE_TOTAL');
   const ar = language === 'ar';
@@ -46,16 +46,25 @@ export function formatInvoiceWhatsAppMessage({ invoice, organization, shareUrl, 
     if (!parsedDate || Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== dueDate) throw new Error('INVALID_DUE_DATE');
     lines.push(ar ? `نود تذكيركم بلطف بالمبلغ المتبقي: ${money(amount)}` : `A friendly reminder that the outstanding balance is ${money(amount)}.`);
     lines.push(ar ? `تاريخ الاستحقاق: ${formatDate(dueDate, language)}` : `Due date: ${formatDate(dueDate, language)}`);
+  } else if (String(invoice.payment_status || '').toLowerCase() === 'paid') {
+    lines.push(ar ? 'حالة الدفع: مدفوعة' : 'Payment status: Paid');
   }
-  lines.push(ar ? `عرض الفاتورة أو حفظها PDF: ${shareUrl}` : `View or save the invoice as a PDF: ${shareUrl}`);
+  if (shareUrl) lines.push(ar ? `عرض الفاتورة أو حفظها PDF: ${shareUrl}` : `View or save the invoice as a PDF: ${shareUrl}`);
   lines.push(ar ? 'شكراً لتعاملكم معنا.' : 'Thank you for your business.');
   return lines.join('\n');
 }
 
 export async function createInvoiceShareUrl(client, invoiceId, origin, language = 'ar') {
-  const { data: token, error } = await client.rpc('issue_invoice_share_token', { p_invoice_id: invoiceId });
-  if (error) throw error;
-  if (typeof token !== 'string' || !TOKEN_PATTERN.test(token)) throw new Error('INVALID_SHARE_TOKEN');
+  let token;
+  try {
+    const result = await client.rpc('issue_invoice_share_token', { p_invoice_id: invoiceId });
+    if (result.error) throw result.error;
+    if (typeof result.data !== 'string' || !TOKEN_PATTERN.test(result.data)) throw new Error('INVALID_SHARE_TOKEN');
+    token = result.data;
+  } catch (error) {
+    console.warn('Invoice share link unavailable:', error);
+    return '';
+  }
   const url = new URL(`/invoice/${token}`, origin);
   url.searchParams.set('lang', language === 'en' ? 'en' : 'ar');
   return url.toString();

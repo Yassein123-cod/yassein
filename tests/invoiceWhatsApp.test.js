@@ -31,6 +31,7 @@ test('formats paid invoices and separately requires confirmed reminder data', ()
   assert.match(paid, /INV-1001/);
   assert.match(paid, /115\.00 SAR/);
   assert.match(paid, /View or save the invoice as a PDF/);
+  assert.match(paid, /Payment status: Paid/);
   assert.doesNotMatch(paid, /outstanding/i);
   const credit = { ...invoice, payment_status: 'unpaid' };
   assert.equal(isInvoicePaymentReminder(credit), true);
@@ -47,14 +48,40 @@ test('formats paid invoices and separately requires confirmed reminder data', ()
   assert.ok(reminder.includes(url));
 });
 
-test('creates a language-specific link only after token issuance and propagates errors', async () => {
+test('formats paid invoices and reminders without a public link in both languages', () => {
+  for (const language of ['ar', 'en']) {
+    const paid = formatInvoiceWhatsAppMessage({ invoice, organization, language });
+    assert.ok(paid.includes('INV-1001'));
+    assert.ok(paid.includes(organization.name));
+    assert.doesNotMatch(paid, /https?:|undefined|PDF/);
+    assert.match(paid, language === 'ar' ? /حالة الدفع: مدفوعة/ : /Payment status: Paid/);
+    const reminder = formatInvoiceWhatsAppMessage({
+      invoice: { ...invoice, payment_status: 'partial' }, organization, language,
+      remainingAmount: '60.25', dueDate: '2026-12-25', shareUrl: ''
+    });
+    assert.match(reminder, language === 'ar' ? /المبلغ المتبقي/ : /outstanding balance/);
+    assert.match(reminder, language === 'ar' ? /تاريخ الاستحقاق/ : /Due date/);
+    assert.doesNotMatch(reminder, /https?:|undefined|PDF/);
+  }
+  assert.throws(() => formatInvoiceWhatsAppMessage({
+    invoice: { ...invoice, payment_status: 'unpaid' }, organization
+  }), /INVALID_REMAINING_AMOUNT/);
+});
+
+test('creates a language-specific link and falls back when token issuance fails', async () => {
   const calls = [];
   const client = { rpc: async (...args) => { calls.push(args); return { data: '123e4567-e89b-42d3-a456-426614174000', error: null }; } };
   assert.equal(await createInvoiceShareUrl(client, 'invoice-id', 'https://example.test', 'en'), url);
   assert.deepEqual(calls, [['issue_invoice_share_token', { p_invoice_id: 'invoice-id' }]]);
   assert.equal(validInvoiceShareToken('not-a-token'), false);
-  await assert.rejects(createInvoiceShareUrl({ rpc: async () => ({ error: new Error('denied') }) }, 'id', 'https://example.test'), /denied/);
-  await assert.rejects(createInvoiceShareUrl({ rpc: async () => ({ data: 'bad', error: null }) }, 'id', 'https://example.test'), /INVALID_SHARE_TOKEN/);
+  for (const client of [
+    { rpc: async () => ({ error: new Error('missing column') }) },
+    { rpc: async () => { throw new Error('network error'); } },
+    { rpc: async () => ({ data: 'bad', error: null }) }
+  ]) {
+    assert.equal(await createInvoiceShareUrl(client, 'id', 'https://example.test'), '');
+  }
+  await assert.rejects(createInvoiceShareUrl(client, 'id', 'invalid origin'), /Invalid URL/);
 });
 
 test('prepares the existing tax QR and reconstructs old missing QR with a warning', () => {
