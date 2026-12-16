@@ -56,3 +56,27 @@ export function canDuplicatePurchaseAtRate(invoice, taxRate) {
   return Number.isFinite(subtotal) && subtotal > 0 && Number.isFinite(vat) &&
     Number.isFinite(rate) && Math.round(subtotal * rate) === Math.round(vat * 100);
 }
+
+export function purchaseMutationSnapshot(invoice) {
+  return {
+    id: invoice.id, branch_id: invoice.branch_id, supplier_id: invoice.supplier_id,
+    invoice_number: invoice.invoice_number, invoice_date: invoice.invoice_date,
+    description: invoice.description, expense_account_id: invoice.expense_account_id,
+    payment_account_id: invoice.payment_account_id, subtotal: Number(invoice.subtotal),
+    vat_amount: Number(invoice.vat_amount), total_amount: Number(invoice.total_amount),
+    journal_entry_id: invoice.journal_entry_id, attachment_url: invoice.attachment_url ?? null
+  };
+}
+
+export async function mutatePurchaseInvoice(client, orgId, invoice, changes = null) {
+  const { data, error } = await client.rpc('mutate_purchase_invoice', {
+    p_org_id: orgId,
+    p_invoice_id: invoice.id,
+    p_expected: purchaseMutationSnapshot(invoice),
+    p_delete: changes === null,
+    ...(changes || {})
+  });
+  if (error) throw error;
+  if (!data || data.invoice_id !== invoice.id) throw new Error('INVALID_PURCHASE_MUTATION_RESULT');
+  return data;
+}

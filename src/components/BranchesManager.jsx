@@ -1,7 +1,8 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { Plus, Wallet, MapPin, Loader2, CheckCircle2, Pencil } from 'lucide-react';
+import { Plus, Wallet, MapPin, Loader2, CheckCircle2, Pencil, Printer } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useLanguage } from '../i18n/LanguageContext';
+import RecordDetailsModal from './RecordDetailsModal';
 
 export default function BranchesManager({ org, activeBranch, onSelectBranch, onAccountCreated, focusBranchId }) {
   const { language, t } = useLanguage();
@@ -15,6 +16,7 @@ export default function BranchesManager({ org, activeBranch, onSelectBranch, onA
   const [city, setCity] = useState('');
   const [address, setAddress] = useState('');
   const [editingBranch, setEditingBranch] = useState(null);
+  const [printBranch, setPrintBranch] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
 
   const fetchBranches = useCallback(async () => {
@@ -224,6 +226,15 @@ export default function BranchesManager({ org, activeBranch, onSelectBranch, onA
         </button>
         <button
           type="button"
+          title={t('عرض وطباعة', 'View & print')}
+          aria-label={t(`طباعة ${br.name}`, `Print ${br.name}`)}
+          onClick={() => setPrintBranch(br)}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+        >
+          <Printer className="h-3.5 w-3.5" />{t('طباعة', 'Print')}
+        </button>
+        <button
+          type="button"
           onClick={closeForm}
           className="text-slate-600 hover:text-slate-800 text-sm font-medium px-3 py-2 cursor-pointer"
         >
@@ -366,6 +377,12 @@ export default function BranchesManager({ org, activeBranch, onSelectBranch, onA
           </section>
         </div>
       )}
+      {printBranch && <RecordDetailsModal title={t('بيانات الفرع', 'Branch details')} orgName={org.name} fields={[
+        { key: 'name', label: t('الفرع', 'Branch') },
+        { key: 'city', label: t('المدينة', 'City') },
+        { key: 'address', label: t('العنوان', 'Address') },
+        { key: 'cash', label: t('حساب الصندوق المرتبط', 'Linked cash account') }
+      ]} values={{ name: printBranch.name, city: printBranch.city, address: printBranch.address, cash: accountsMap[printBranch.cash_account_id] ? `${accountsMap[printBranch.cash_account_id].code} - ${accountsMap[printBranch.cash_account_id].name_ar}` : '' }} onClose={() => setPrintBranch(null)} />}
     </div>
   );
 }

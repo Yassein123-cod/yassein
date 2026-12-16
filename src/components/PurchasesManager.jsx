@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowRight, Copy, ExternalLink, Eye, FilePlus2, Loader2, Paperclip, Plus, Printer, Receipt, ShoppingBag, X } from 'lucide-react';
+import { ArrowRight, Copy, ExternalLink, Eye, FilePlus2, Loader2, Paperclip, Pencil, Plus, Printer, Receipt, ShoppingBag, Trash2, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useLanguage } from '../i18n/LanguageContext';
 import { formatCurrency as formatLocalizedCurrency, formatDate, formatNumber } from '../utils/formatters';
@@ -9,7 +9,7 @@ import AnomalyWarnings from './AnomalyWarnings';
 import AnomalyAlertsPanel from './AnomalyAlertsPanel';
 import PurchasePrintModal from './PurchasePrintModal';
 import { alertsSignature } from '../services/anomalyDetection';
-import { canDuplicatePurchaseAtRate, loadPurchaseRegister } from '../services/purchaseRegister';
+import { canDuplicatePurchaseAtRate, loadPurchaseRegister, mutatePurchaseInvoice } from '../services/purchaseRegister';
 import { matchSupplier, suggestExpenseAccount, summarizeItems } from '../services/invoiceOcrService';
 import {
   getAttachmentUrl,
@@ -50,8 +50,10 @@ function AttachmentLink({ path, label }) {
   );
 }
 
-export default function PurchasesManager({ org, branches = [], activeBranch, isOwner = false, onOpenSettings, mode = 'list', onOpenCreate, onBackToList, successMessage = '', duplicateInvoice = null }) {
+export default function PurchasesManager({ org, branches = [], activeBranch, isOwner = false, canManagePurchase = false, onOpenSettings, mode = 'list', onOpenCreate, onOpenEdit, onBackToList, successMessage = '', duplicateInvoice = null, editInvoice = null }) {
   const isCreateMode = mode === 'create';
+  const isEditing = Boolean(editInvoice);
+  const sourceInvoice = editInvoice || duplicateInvoice;
   const { language, t } = useLanguage();
   const region = organizationRegion(org);
   const currency = currencyLabel(org, language);
@@ -62,14 +64,17 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
   const [invoiceSuppliers, setInvoiceSuppliers] = useState({});
   const [printSelection, setPrintSelection] = useState(null);
   const [duplicateNotice, setDuplicateNotice] = useState('');
-  const [branchId, setBranchId] = useState(duplicateInvoice?.branch_id || activeBranch?.id || '');
-  const [supplierId, setSupplierId] = useState(duplicateInvoice?.supplier_id || '');
-  const [invoiceNumber, setInvoiceNumber] = useState('');
-  const [invoiceDate, setInvoiceDate] = useState(localDateString);
-  const [description, setDescription] = useState(duplicateInvoice?.description || '');
-  const [netAmount, setNetAmount] = useState(duplicateInvoice ? String(duplicateInvoice.subtotal) : '');
-  const [expenseAccountId, setExpenseAccountId] = useState(duplicateInvoice?.expense_account_id || '');
-  const [paymentAccountId, setPaymentAccountId] = useState(duplicateInvoice?.payment_account_id || '');
+  const [actionError, setActionError] = useState('');
+  const [branchId, setBranchId] = useState(sourceInvoice?.branch_id || activeBranch?.id || '');
+  const [supplierId, setSupplierId] = useState(sourceInvoice?.supplier_id || '');
+  const [invoiceNumber, setInvoiceNumber] = useState(editInvoice?.invoice_number || '');
+  const [invoiceDate, setInvoiceDate] = useState(editInvoice?.invoice_date || localDateString);
+  const [description, setDescription] = useState(sourceInvoice?.description || '');
+  const [netAmount, setNetAmount] = useState(sourceInvoice ? String(sourceInvoice.subtotal) : '');
+  const [editedVat, setEditedVat] = useState(editInvoice ? String(editInvoice.vat_amount) : '');
+  const [keepAttachment, setKeepAttachment] = useState(Boolean(editInvoice?.attachment_url));
+  const [expenseAccountId, setExpenseAccountId] = useState(sourceInvoice?.expense_account_id || '');
+  const [paymentAccountId, setPaymentAccountId] = useState(sourceInvoice?.payment_account_id || '');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -98,7 +103,7 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
     [accounts]
   );
   const net = Number(netAmount) || 0;
-  const vatAmount = Math.round(net * region.tax_rate) / 100;
+  const vatAmount = isEditing ? Number(editedVat) : Math.round(net * region.tax_rate) / 100;
   const totalAmount = Math.round((net + vatAmount) * 100) / 100;
 
   const loadInvoices = useCallback(async () => {
@@ -188,7 +193,8 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
       expenseAccountId: values.expenseAccountId,
       netAmount: validNet ? netValue : null,
       ocr: values.ocr,
-      postedTotal: validNet ? Math.round((netValue + Math.round(netValue * region.tax_rate) / 100) * 100) / 100 : null
+      excludePurchaseId: editInvoice?.id,
+      postedTotal: validNet && Number.isFinite(vatAmount) ? Math.round((netValue + vatAmount) * 100) / 100 : null
     };
   };
 
@@ -197,6 +203,18 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
     setAlerts(result.alerts);
     setUnavailableChecks(result.unavailable);
     return result;
+  };
+
+  const purchaseMutationError = (failure) => {
+    const message = String(failure?.message || '');
+    if (/PURCHASE_RECONCILED/.test(message)) return t('لا يمكن تغيير أو حذف فاتورة مرتبطة بتسوية بنكية.', 'A bank-reconciled purchase cannot be changed or deleted.');
+    if (/PURCHASE_CHANGED/.test(message)) return t('تغيرت الفاتورة؛ أعد تحميل السجل ثم حاول مجدداً.', 'The invoice changed; reload the register and try again.');
+    if (/PURCHASE_ENTRY_INVALID/.test(message)) return t('القيد المرتبط غير مطابق للفاتورة؛ راجع المسؤول قبل المتابعة.', 'The linked journal entry does not match the invoice; contact an administrator.');
+    if (/PURCHASE_PERMISSION_DENIED/.test(message)) return t('لا تملك صلاحية تعديل أو حذف الفاتورة.', 'You do not have permission to change or delete this invoice.');
+    if (/PURCHASE_NOT_FOUND/.test(message)) return t('الفاتورة غير موجودة؛ أعد تحميل السجل.', 'The invoice was not found; reload the register.');
+    if (/PURCHASE_VAT_ACCOUNT_MISSING|INVALID_PURCHASE_ACCOUNT/.test(message)) return t('تحقق من حسابات المصروف والدفع وضريبة المدخلات النشطة.', 'Check the active expense, payment, and input VAT accounts.');
+    if (failure?.code === 'PGRST202' || /mutate_purchase_invoice/.test(message)) return t('تحديث المشتريات غير متاح؛ يلزم تطبيق ترحيل قاعدة البيانات بعد تأمين الصلاحيات.', 'Purchase changes are unavailable; the database migration must be applied after securing permissions.');
+    return '';
   };
 
   const applyOcrResult = async ({ prepared, extracted }) => {
@@ -252,7 +270,9 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
       !paymentAccounts.some((account) => account.id === paymentAccountId) ||
       !Number.isFinite(parsedAmount) ||
       parsedAmount <= 0 ||
-      Math.abs(parsedAmount * 100 - Math.round(parsedAmount * 100)) > 1e-7
+      Math.abs(parsedAmount * 100 - Math.round(parsedAmount * 100)) > 1e-7 ||
+      (isEditing && (editedVat.trim() === '' || !Number.isFinite(vatAmount) || vatAmount < 0 ||
+        Math.abs(vatAmount * 100 - Math.round(vatAmount * 100)) > 1e-7))
     ) {
       setError(t('أكمل بيانات الفاتورة وأدخل مبلغاً صحيحاً قبل الضريبة.', 'Complete the invoice details and enter a valid pre-tax amount.'));
       return;
@@ -279,9 +299,9 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
           mimeType: attachment.mimeType,
           extension: attachment.extension
         })
-        : null;
+        : (isEditing && keepAttachment ? editInvoice.attachment_url : null);
 
-      const { data, error: rpcError } = await supabase.rpc('post_purchase_invoice', {
+      const payload = {
         p_org_id: org.id,
         p_branch_id: branchId,
         p_supplier_id: supplierId,
@@ -292,9 +312,20 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
         p_expense_account_id: expenseAccountId,
         p_payment_account_id: paymentAccountId,
         ...(attachmentPath ? { p_attachment_url: attachmentPath } : {})
-      });
-      if (rpcError) throw rpcError;
-      const result = Array.isArray(data) ? data[0] : data;
+      };
+      let result;
+      if (isEditing) {
+        result = await mutatePurchaseInvoice(supabase, org.id, editInvoice, {
+          p_branch_id: branchId, p_supplier_id: supplierId, p_invoice_number: invoiceNumber.trim(),
+          p_invoice_date: invoiceDate, p_description: description.trim(), p_subtotal: parsedAmount,
+          p_vat: vatAmount, p_expense_account_id: expenseAccountId, p_payment_account_id: paymentAccountId,
+          p_attachment_url: attachmentPath
+        });
+      } else {
+        const { data, error: rpcError } = await supabase.rpc('post_purchase_invoice', payload);
+        if (rpcError) throw rpcError;
+        result = Array.isArray(data) ? data[0] : data;
+      }
       if (!result?.invoice_id || !result?.entry_number) {
         throw new Error(t('لم تُرجع قاعدة البيانات نتيجة ترحيل صالحة.', 'The database did not return a valid posting result.'));
       }
@@ -312,8 +343,8 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
       }
 
       const message = t(
-        `رُحّلت الفاتورة ${invoiceNumber} بالقيد ${result.entry_number}. الإجمالي ${formatCurrency(result.total_amount, language)}.${alertNote}`,
-        `Invoice ${invoiceNumber} posted as entry ${result.entry_number}. Total ${formatCurrency(result.total_amount, language)}.${alertNote}`
+        `${isEditing ? 'حُدّثت' : 'رُحّلت'} الفاتورة ${invoiceNumber} بالقيد ${result.entry_number}. الإجمالي ${formatCurrency(result.total_amount, language)}.${alertNote}`,
+        `Invoice ${invoiceNumber} ${isEditing ? 'updated' : 'posted'} as entry ${result.entry_number}. Total ${formatCurrency(result.total_amount, language)}.${alertNote}`
       );
       setSuccess(message);
       setInvoiceNumber('');
@@ -328,11 +359,31 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
       if (onBackToList) onBackToList(message);
     } catch (submitError) {
       const message = String(submitError?.message || '');
+      const mutationError = purchaseMutationError(submitError);
       setError(/duplicate key|purchase_invoices_org_id_invoice_number/i.test(message)
         ? t('رقم الفاتورة مسجل مسبقاً في المنشأة ولا يمكن تكراره.', 'This invoice number is already recorded for the organization and cannot be repeated.')
+        : mutationError
+          ? mutationError
         : /bucket|storage|row-level security/i.test(message)
           ? t('تعذر رفع صورة الفاتورة. تأكد من تشغيل آخر ترحيل لقاعدة البيانات أو أزل المرفق.', 'The invoice image could not be uploaded. Make sure the latest database migration was applied, or remove the attachment.')
           : message || t('تعذر ترحيل فاتورة المشتريات.', 'Unable to post the purchase invoice.'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const deleteInvoice = async (invoice) => {
+    if (!canManagePurchase || saving || !window.confirm(t(`حذف الفاتورة ${invoice.invoice_number} وقيدها؟ لا يمكن التراجع عن الحذف.`, `Delete invoice ${invoice.invoice_number} and its journal entry? This cannot be undone.`))) return;
+    setSaving(true);
+    setActionError('');
+    try {
+      await mutatePurchaseInvoice(supabase, org.id, invoice);
+      setInvoices((current) => current.filter((item) => item.id !== invoice.id));
+      setAlertsRefresh((current) => current + 1);
+      setSuccess(t('حُذفت الفاتورة وقيدها.', 'The invoice and its journal entry were deleted.'));
+    } catch (failure) {
+      const message = String(failure?.message || '');
+      setActionError(purchaseMutationError(failure) || message || t('تعذر حذف الفاتورة.', 'Unable to delete the invoice.'));
     } finally {
       setSaving(false);
     }
@@ -347,8 +398,8 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
           <div className="flex items-center gap-3">
             <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-50 text-amber-700"><ShoppingBag className="h-5 w-5" /></span>
             <div>
-              <h2 className="text-lg font-extrabold text-slate-900">{t('فاتورة مشتريات / مصروف مباشر', 'Purchase invoice / direct expense')}</h2>
-              <p className="mt-1 text-xs leading-5 text-slate-500">{t('تُحسب ضريبة المدخلات وتُرحّل الفاتورة والقيد المزدوج معاً.', 'Input VAT is calculated and the invoice and balanced journal entry post atomically.')} ({region.tax_rate}%)</p>
+              <h2 className="text-lg font-extrabold text-slate-900">{isEditing ? t('تعديل فاتورة المشتريات', 'Edit purchase invoice') : t('فاتورة مشتريات / مصروف مباشر', 'Purchase invoice / direct expense')}</h2>
+              <p className="mt-1 text-xs leading-5 text-slate-500">{isEditing ? t('تُحفظ الضريبة المسجلة ما لم تعدّلها، ويُحدّث القيد في المعاملة نفسها.', 'The recorded tax is preserved unless edited, and the entry is updated in the same transaction.') : `${t('تُحسب ضريبة المدخلات وتُرحّل الفاتورة والقيد المزدوج معاً.', 'Input VAT is calculated and the invoice and balanced journal entry post atomically.')} (${region.tax_rate}%)`}</p>
             </div>
           </div>
           {onBackToList && (
@@ -362,6 +413,12 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
         {!loading && (
           <div className="mb-5 space-y-3">
             {duplicateInvoice && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{t('نُسخ المبلغ والبيان المحفوظان فقط؛ لم تُحفظ بنود تفصيلية للفاتورة الأصلية. راجع المورد والفرع والحسابات قبل الترحيل.', 'Only the recorded amount and description were copied; the original invoice has no saved line items. Review the supplier, branch, and accounts before posting.')}</p>}
+            {isEditing && editInvoice.attachment_url && !attachment && (
+              <div className="flex flex-wrap items-center gap-3 rounded-lg bg-slate-50 p-3 text-sm">
+                <AttachmentLink path={editInvoice.attachment_url} label={t('عرض المرفق الحالي', 'View current attachment')} />
+                <label className="flex items-center gap-2"><input type="checkbox" checked={keepAttachment} onChange={(event) => setKeepAttachment(event.target.checked)} />{t('الاحتفاظ بالمرفق الحالي', 'Keep current attachment')}</label>
+              </div>
+            )}
             <InvoiceOcrCapture org={org} disabled={saving} onResult={applyOcrResult} onOpenSettings={onOpenSettings} />
             {ocrData && (
               <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3.5 text-xs text-slate-700">
@@ -460,12 +517,15 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
               {t('المبلغ قبل الضريبة', 'Pre-tax amount')} ({currency}) *
               <input required type="number" min="0.01" step="0.01" value={netAmount} onChange={(event) => setNetAmount(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal" />
             </label>
+            {isEditing && <label className="text-xs font-bold text-slate-700">{t('ضريبة المدخلات', 'Input VAT')} ({currency}) *
+              <input required type="number" min="0" step="0.01" value={editedVat} onChange={(event) => setEditedVat(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal" />
+            </label>}
             <label className="text-xs font-bold text-slate-700 md:col-span-2 xl:col-span-2">
               {t('البيان', 'Description')}
               <input value={description} onChange={(event) => setDescription(event.target.value)} placeholder={t('مثال: مشتريات تشغيلية', 'e.g. Operating supplies')} className="mt-1.5 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal" />
             </label>
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl bg-slate-50 p-3 text-xs md:col-span-2 xl:col-span-3">
-              <span>{t('ضريبة المدخلات', 'Input VAT')} {region.tax_rate}%: <strong className="font-mono">{formatNumber(vatAmount, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></span>
+              <span>{t('ضريبة المدخلات', 'Input VAT')}{!isEditing && ` ${region.tax_rate}%`}: <strong className="font-mono">{formatNumber(vatAmount, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></span>
               <span>{t('الإجمالي', 'Total')}: <strong className="font-mono text-emerald-800">{formatNumber(totalAmount, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {currency}</strong></span>
               <button type="submit" disabled={saving || !suppliers.length || !expenseAccounts.length || !paymentAccounts.length || !branches.length} className={`ms-auto inline-flex min-h-10 items-center gap-2 rounded-lg px-4 font-bold text-white disabled:opacity-50 ${pendingSignature ? 'bg-amber-600' : 'bg-emerald-700'}`}>
                 {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <FilePlus2 className="h-4 w-4" />}
@@ -473,7 +533,7 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
                   ? t('جاري الفحص والترحيل...', 'Checking and posting...')
                   : pendingSignature
                     ? t('حفظ وترحيل رغم التحذيرات', 'Save and post despite warnings')
-                    : t('حفظ وترحيل الفاتورة', 'Save and post invoice')}
+                    : isEditing ? t('حفظ التعديلات', 'Save changes') : t('حفظ وترحيل الفاتورة', 'Save and post invoice')}
               </button>
             </div>
             {(alerts.length > 0 || unavailableChecks.length > 0) && (
@@ -513,6 +573,8 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
         </div>
         {error && <div role="alert" className="m-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</div>}
         {duplicateNotice && <div role="alert" className="m-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">{duplicateNotice}</div>}
+        {actionError && <div role="alert" className="m-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{actionError}</div>}
+        {success && <div role="status" className="m-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{success}</div>}
         {successMessage && <div role="status" className="m-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{successMessage}</div>}
         {loading ? (
           <div className="flex items-center justify-center gap-2 p-9 text-sm text-slate-500"><Loader2 className="h-5 w-5 animate-spin" />{t('جاري تحميل فواتير المشتريات...', 'Loading purchase invoices...')}</div>
@@ -545,6 +607,7 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
                     <td className="px-5 py-3.5">{invoice.attachment_url ? <AttachmentLink path={invoice.attachment_url} label={t('عرض', 'View')} /> : '—'}</td>
                     <td className="px-5 py-3.5"><div className="flex gap-2">
                       <button type="button" title={t('عرض وطباعة', 'View & print')} aria-label={t(`عرض وطباعة ${invoice.invoice_number}`, `View and print ${invoice.invoice_number}`)} onClick={() => setPrintSelection({ type: 'invoice', invoice })} className="rounded-lg border border-slate-200 p-2 text-emerald-700 hover:bg-emerald-50"><Eye className="h-4 w-4" /></button>
+                      {canManagePurchase && onOpenEdit && <button type="button" disabled={saving} title={t('تعديل', 'Edit')} aria-label={t(`تعديل ${invoice.invoice_number}`, `Edit ${invoice.invoice_number}`)} onClick={() => onOpenEdit(invoice)} className="rounded-lg border border-slate-200 p-2 text-blue-700 hover:bg-blue-50 disabled:opacity-50"><Pencil className="h-4 w-4" /></button>}
                       {onOpenCreate && <button type="button" title={t('نسخ الفاتورة', 'Duplicate invoice')} aria-label={t(`نسخ ${invoice.invoice_number}`, `Duplicate ${invoice.invoice_number}`)} onClick={() => {
                         if (!canDuplicatePurchaseAtRate(invoice, region.tax_rate)) {
                           setDuplicateNotice(t('تختلف ضريبة الفاتورة عن إعداد الضريبة الحالي؛ لا يمكن نسخها تلقائياً.', 'The invoice tax differs from the current tax setting; it cannot be copied automatically.'));
@@ -553,6 +616,7 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
                           onOpenCreate(invoice);
                         }
                       }} className="rounded-lg border border-slate-200 p-2 text-indigo-700 hover:bg-indigo-50"><Copy className="h-4 w-4" /></button>}
+                      {canManagePurchase && <button type="button" disabled={saving} title={t('حذف', 'Delete')} aria-label={t(`حذف ${invoice.invoice_number}`, `Delete ${invoice.invoice_number}`)} onClick={() => deleteInvoice(invoice)} className="rounded-lg border border-slate-200 p-2 text-rose-700 hover:bg-rose-50 disabled:opacity-50"><Trash2 className="h-4 w-4" /></button>}
                     </div></td>
                   </tr>
                 ))}

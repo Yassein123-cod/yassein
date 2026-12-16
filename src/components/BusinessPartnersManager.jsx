@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowRight, Loader2, Plus, UsersRound } from 'lucide-react';
+import { ArrowRight, Loader2, Pencil, Plus, Printer, UsersRound } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useLanguage } from '../i18n/LanguageContext';
+import RecordDetailsModal from './RecordDetailsModal';
 
-export default function BusinessPartnersManager({ orgId, partnerType, mode = 'list', onOpenCreate, onBackToList }) {
+export default function BusinessPartnersManager({ orgId, orgName, partnerType, mode = 'list', onOpenCreate, onBackToList }) {
   const { language, t } = useLanguage();
   const [partners, setPartners] = useState([]);
   const [loading, setLoading] = useState(mode !== 'create');
@@ -13,10 +14,30 @@ export default function BusinessPartnersManager({ orgId, partnerType, mode = 'li
   const [taxNumber, setTaxNumber] = useState('');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [selectedPartner, setSelectedPartner] = useState(null);
 
   const isCustomer = partnerType === 'customer';
   const isCreateMode = mode === 'create';
   const title = isCustomer ? t('إدارة العملاء', 'Customer management') : t('إدارة الموردين', 'Supplier management');
+  const partnerFields = [
+    { key: 'name', label: t('الاسم', 'Name'), required: true },
+    { key: 'phone', label: t('رقم الجوال', 'Mobile number'), type: 'tel' },
+    { key: 'tax_number', label: t('الرقم الضريبي', 'Tax number') }
+  ];
+
+  const savePartner = async (form) => {
+    if (!form.name.trim()) throw new Error(t('أدخل الاسم.', 'Enter a name.'));
+    let query = supabase.from('business_partners').update({
+      name: form.name.trim(), phone: form.phone.trim() || null, tax_number: form.tax_number.trim() || null
+    }).eq('id', selectedPartner.record.id).eq('org_id', orgId).eq('partner_type', partnerType)
+      .eq('name', selectedPartner.record.name);
+    query = selectedPartner.record.phone == null ? query.is('phone', null) : query.eq('phone', selectedPartner.record.phone);
+    query = selectedPartner.record.tax_number == null ? query.is('tax_number', null) : query.eq('tax_number', selectedPartner.record.tax_number);
+    const { data, error: saveError } = await query.select('id, name, partner_type, phone, tax_number, created_at').maybeSingle();
+    if (saveError) throw saveError;
+    if (!data) throw new Error(t('تغيرت البيانات؛ أعد تحميل القائمة.', 'The record changed; reload the list.'));
+    setPartners((current) => current.map((partner) => partner.id === data.id ? data : partner));
+  };
 
   const loadPartners = useCallback(async () => {
     const { data, error: loadError } = await supabase
@@ -216,6 +237,7 @@ export default function BusinessPartnersManager({ orgId, partnerType, mode = 'li
                   <th className="px-5 py-3">{t('رقم الجوال', 'Mobile')}</th>
                   <th className="px-5 py-3">{t('الرقم الضريبي', 'Tax number')}</th>
                   <th className="px-5 py-3">{t('تاريخ الإضافة', 'Added')}</th>
+                  <th className="px-5 py-3">{t('الإجراءات', 'Actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -227,6 +249,10 @@ export default function BusinessPartnersManager({ orgId, partnerType, mode = 'li
                     <td className="px-5 py-3.5 text-xs text-slate-500">
                       {partner.created_at ? new Date(partner.created_at).toLocaleDateString(language === 'ar' ? 'ar-SA-u-nu-latn' : 'en-US') : '—'}
                     </td>
+                    <td className="px-5 py-3.5"><div className="flex gap-2">
+                      <button type="button" title={t('تعديل', 'Edit')} aria-label={t(`تعديل ${partner.name}`, `Edit ${partner.name}`)} onClick={() => setSelectedPartner({ record: partner, editable: true })} className="rounded-lg border border-slate-200 p-2 text-blue-700"><Pencil className="h-4 w-4" /></button>
+                      <button type="button" title={t('عرض وطباعة', 'View & print')} aria-label={t(`طباعة ${partner.name}`, `Print ${partner.name}`)} onClick={() => setSelectedPartner({ record: partner, editable: false })} className="rounded-lg border border-slate-200 p-2 text-emerald-700"><Printer className="h-4 w-4" /></button>
+                    </div></td>
                   </tr>
                 ))}
               </tbody>
@@ -234,6 +260,7 @@ export default function BusinessPartnersManager({ orgId, partnerType, mode = 'li
           </div>
         )}
       </section>
+      {selectedPartner && <RecordDetailsModal title={isCustomer ? t('بيانات العميل', 'Customer details') : t('بيانات المورد', 'Supplier details')} orgName={orgName} fields={partnerFields} values={{ name: selectedPartner.record.name || '', phone: selectedPartner.record.phone || '', tax_number: selectedPartner.record.tax_number || '' }} editable={selectedPartner.editable} onSave={savePartner} onClose={() => setSelectedPartner(null)} />}
     </div>
   );
 }

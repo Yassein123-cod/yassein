@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowRight, BriefcaseBusiness, Loader2, Plus, Printer, UserRound } from 'lucide-react';
+import { ArrowRight, BriefcaseBusiness, Loader2, Pencil, Plus, Printer, UserRound } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useLanguage } from '../i18n/LanguageContext';
 import { formatNumber } from '../utils/formatters';
 import { currencyLabel } from '../config/regions';
+import RecordDetailsModal from './RecordDetailsModal';
 import './EmployeesManager.css';
 
 const EMPTY_EMPLOYEE = { fullName: '', jobTitle: '', branchId: '', phone: '', baseSalary: '' };
@@ -22,6 +23,33 @@ export default function EmployeesManager({ org, branches = [], activeBranch, mod
   const [branchFilter, setBranchFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [sortOrder, setSortOrder] = useState('newest');
+  const [selectedEmployee, setSelectedEmployee] = useState(null);
+  const employeeFields = [
+    { key: 'full_name', label: t('اسم الموظف', 'Employee name'), required: true },
+    { key: 'job_title', label: t('المسمى الوظيفي', 'Job title'), required: true },
+    { key: 'branch_id', label: t('الفرع', 'Branch'), required: true, options: branches.map((branch) => ({ value: branch.id, label: branch.name })) },
+    { key: 'basic_salary', label: `${t('الراتب الأساسي', 'Base salary')} (${currency})`, type: 'number', min: '0', step: '0.01', required: true },
+    { key: 'phone', label: t('رقم الجوال', 'Mobile number'), type: 'tel' }
+  ];
+  const saveEmployee = async (values) => {
+    const salary = Number(values.basic_salary);
+    if (!values.full_name.trim() || !values.job_title.trim() || !branches.some((branch) => branch.id === values.branch_id) ||
+      values.basic_salary === '' || !Number.isFinite(salary) || salary < 0 ||
+      Math.abs(salary * 100 - Math.round(salary * 100)) > 1e-7) {
+      throw new Error(t('أكمل الاسم والمسمى والفرع وأدخل راتباً صحيحاً.', 'Enter a name, job title, branch, and valid salary.'));
+    }
+    const original = selectedEmployee.record;
+    let query = supabase.from('employees').update({
+      full_name: values.full_name.trim(), job_title: values.job_title.trim(), branch_id: values.branch_id,
+      basic_salary: salary, phone: values.phone.trim() || null
+    }).eq('id', original.id).eq('org_id', org.id).eq('full_name', original.full_name)
+      .eq('job_title', original.job_title).eq('branch_id', original.branch_id).eq('basic_salary', original.basic_salary);
+    query = original.phone == null ? query.is('phone', null) : query.eq('phone', original.phone);
+    const { data, error: updateError } = await query.select('id, full_name, job_title, branch_id, phone, basic_salary, status, created_at').maybeSingle();
+    if (updateError) throw updateError;
+    if (!data) throw new Error(t('تغيرت بيانات الموظف؛ أعد تحميل القائمة.', 'Employee details changed; reload the list.'));
+    setEmployees((current) => current.map((employee) => employee.id === data.id ? data : employee));
+  };
   const printDate = new Date().toLocaleDateString(language === 'ar' ? 'ar' : 'en', {
     year: 'numeric',
     month: 'long',
@@ -343,6 +371,8 @@ export default function EmployeesManager({ org, branches = [], activeBranch, mod
                       </span>
                     </td>
                     <td className="px-5 py-3.5">
+                      <button type="button" title={t('تعديل', 'Edit')} aria-label={t(`تعديل ${employee.full_name}`, `Edit ${employee.full_name}`)} onClick={() => setSelectedEmployee({ record: employee, editable: true })} className="me-2 rounded-lg border border-slate-200 p-2 text-blue-700"><Pencil className="h-4 w-4" /></button>
+                      <button type="button" title={t('عرض وطباعة', 'View & print')} aria-label={t(`طباعة ${employee.full_name}`, `Print ${employee.full_name}`)} onClick={() => setSelectedEmployee({ record: employee, editable: false })} className="me-2 rounded-lg border border-slate-200 p-2 text-emerald-700"><Printer className="h-4 w-4" /></button>
                       <button type="button" onClick={() => toggleStatus(employee)} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50">
                         {employee.status === 'active' ? t('إيقاف', 'Deactivate') : t('تفعيل', 'Activate')}
                       </button>
@@ -354,6 +384,7 @@ export default function EmployeesManager({ org, branches = [], activeBranch, mod
           </div>
         )}
       </section>
+      {selectedEmployee && <RecordDetailsModal title={t('بيانات الموظف', 'Employee details')} orgName={org.name} fields={employeeFields} values={{ full_name: selectedEmployee.record.full_name || '', job_title: selectedEmployee.record.job_title || '', branch_id: selectedEmployee.record.branch_id || '', basic_salary: String(selectedEmployee.record.basic_salary ?? ''), phone: selectedEmployee.record.phone || '' }} editable={selectedEmployee.editable} onSave={saveEmployee} onClose={() => setSelectedEmployee(null)} />}
       <section className="employee-print-report" dir={language === 'ar' ? 'rtl' : 'ltr'}>
         <header className="employee-print-header">
           <div>

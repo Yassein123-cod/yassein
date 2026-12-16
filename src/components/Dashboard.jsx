@@ -473,6 +473,7 @@ export default function Dashboard({ workspace, onSignOut }) {
   const [accountsError, setAccountsError] = useState('');
   const [purchaseSuccess, setPurchaseSuccess] = useState('');
   const [purchaseDuplicate, setPurchaseDuplicate] = useState(null);
+  const [purchaseEdit, setPurchaseEdit] = useState(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() =>
     readStorageFlag('localStorage', 'namat-dashboard-sidebar-collapsed')
   );
@@ -636,7 +637,10 @@ export default function Dashboard({ workspace, onSignOut }) {
       return;
     }
     if (item.tab !== 'branches') setBranchDetailsId(null);
-    if (!item.preservePurchaseDuplicate) setPurchaseDuplicate(null);
+    if (!item.preservePurchaseDuplicate) {
+      setPurchaseDuplicate(null);
+      setPurchaseEdit(null);
+    }
     setActiveNavItem(item.id);
     setActiveTab(item.tab);
     if (item.reportTab) setActiveReportTab(item.reportTab);
@@ -745,7 +749,10 @@ export default function Dashboard({ workspace, onSignOut }) {
       const navigation = findNavigationByRoute(window.location.hash);
       if (!navigation) return;
 
-      if (navigation.item.tab !== 'newPurchase') setPurchaseDuplicate(null);
+      if (navigation.item.tab !== 'newPurchase') {
+        setPurchaseDuplicate(null);
+        setPurchaseEdit(null);
+      }
       setActiveTab(navigation.item.tab);
       setActiveReportTab(navigation.item.reportTab || 'summary');
       setActiveNavItem(navigation.item.id);
@@ -1152,7 +1159,7 @@ export default function Dashboard({ workspace, onSignOut }) {
           }} />
         )}
 
-        {activeTab === 'invoices' && <InvoiceHistory org={org} />}
+        {activeTab === 'invoices' && <InvoiceHistory org={org} onOpenCreate={() => navigate({ id: 'pos', tab: 'pos', group: 'sales' })} />}
         {(activeTab === 'items' || activeTab === 'newItem') && (
           <ItemsManager
             key={activeTab}
@@ -1167,6 +1174,7 @@ export default function Dashboard({ workspace, onSignOut }) {
           <BusinessPartnersManager
             key={activeTab}
             orgId={org.id}
+            orgName={org.name}
             partnerType={['customers', 'newCustomer'].includes(activeTab) ? 'customer' : 'supplier'}
             mode={['newCustomer', 'newSupplier'].includes(activeTab) ? 'create' : 'list'}
             onOpenCreate={() => navigate(activeTab === 'customers'
@@ -1184,18 +1192,28 @@ export default function Dashboard({ workspace, onSignOut }) {
             branches={branches}
             activeBranch={activeBranch}
             isOwner={orgUser.role === 'owner'}
+            canManagePurchase={['owner', 'admin'].includes(orgUser.role)}
             onOpenSettings={openSettings}
             mode={activeTab === 'newPurchase' ? 'create' : 'list'}
             successMessage={purchaseSuccess}
             duplicateInvoice={purchaseDuplicate}
+            editInvoice={purchaseEdit}
             onOpenCreate={(invoice = null) => {
               setPurchaseSuccess('');
               setPurchaseDuplicate(invoice);
+              setPurchaseEdit(null);
+              navigate({ id: 'newPurchase', tab: 'newPurchase', group: 'purchases', preservePurchaseDuplicate: true });
+            }}
+            onOpenEdit={(invoice) => {
+              setPurchaseSuccess('');
+              setPurchaseDuplicate(null);
+              setPurchaseEdit(invoice);
               navigate({ id: 'newPurchase', tab: 'newPurchase', group: 'purchases', preservePurchaseDuplicate: true });
             }}
             onBackToList={(message = '') => {
               setPurchaseSuccess(message);
               setPurchaseDuplicate(null);
+              setPurchaseEdit(null);
               navigate({ id: 'purchaseInvoices', tab: 'purchases', group: 'purchases' });
             }}
           />

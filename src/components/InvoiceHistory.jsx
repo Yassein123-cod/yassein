@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Edit3, Eye, Loader2, Receipt, RefreshCw } from 'lucide-react';
+import { Edit3, Eye, Loader2, Plus, Receipt, RefreshCw } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import PosReceiptModal from './PosReceiptModal';
 import InvoiceEditModal from './InvoiceEditModal';
@@ -13,7 +13,7 @@ import {
   formatDateTime
 } from '../utils/formatters';
 
-export default function InvoiceHistory({ org }) {
+export default function InvoiceHistory({ org, onOpenCreate }) {
   const { language, t } = useLanguage();
   const dir = language === 'ar' ? 'rtl' : 'ltr';
   const region = organizationRegion(org);
@@ -109,6 +109,8 @@ export default function InvoiceHistory({ org }) {
             {t('معاينة الفاتورة ورمزها الضريبي أو طباعتها من سجل المنشأة.', 'Preview or print invoices and their tax QR codes from the organization history.')}
           </p>
         </div>
+        <div className="flex flex-wrap gap-2">
+        {onOpenCreate && <button type="button" onClick={onOpenCreate} className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-xs font-bold text-white"><Plus className="h-4 w-4" />{t('فاتورة مبيعات جديدة', 'New sales invoice')}</button>}
         <button
           type="button"
           onClick={fetchInvoices}
@@ -118,6 +120,7 @@ export default function InvoiceHistory({ org }) {
           <RefreshCw className="h-4 w-4" />
           {t('تحديث السجل', 'Refresh History')}
         </button>
+        </div>
       </div>
 
       {errorMsg && (

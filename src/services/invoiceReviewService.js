@@ -115,7 +115,7 @@ async function loadBaseline({ orgId, branchId, expenseAccountId, invoiceDate }) 
 
 // A check that cannot run (older database, network) never blocks saving; it is reported in `unavailable`.
 export async function runInvoiceChecks({
-  orgId, branchId, supplier, invoiceNumber, invoiceDate, expenseAccountId, netAmount, ocr, postedTotal
+  orgId, branchId, supplier, invoiceNumber, invoiceDate, expenseAccountId, netAmount, ocr, postedTotal, excludePurchaseId
 }) {
   const unavailable = [];
   let candidates = [];
@@ -142,7 +142,8 @@ export async function runInvoiceChecks({
   }
 
   return {
-    alerts: buildAlerts({ invoiceNumber, supplier, candidates, netAmount, baseline, ocr, postedTotal }),
+    alerts: buildAlerts({ invoiceNumber, supplier, candidates: candidates.filter((candidate) =>
+      candidate.source !== 'purchase_invoice' || candidate.id !== excludePurchaseId), netAmount, baseline, ocr, postedTotal }),
     unavailable: [...new Set(unavailable)]
   };
 }

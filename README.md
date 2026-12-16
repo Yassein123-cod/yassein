@@ -49,7 +49,9 @@ The report supports date and multi-branch filters, UTF-8 BOM CSV export and A4 p
 
 ## Purchase invoice register
 
-The register loads all purchase pages and supports printable previews and register printing. Existing purchases store a single subtotal and description, not itemized lines; previews identify this limitation. Duplicating copies the stored supplier, branch, accounts, amount and description into a new form with a new date and blank invoice number. Duplication is blocked when the current tax rate would change the recorded VAT. Posted purchase editing and deletion are not supported by this interface.
+The register loads all purchase pages and supports printable previews and register printing. Existing purchases store a single subtotal and description, not itemized lines; previews identify this limitation. Duplicating copies the stored supplier, branch, accounts, amount and description into a new form with a new date and blank invoice number. Duplication is blocked when the current tax rate would change the recorded VAT.
+
+Owners and admins can edit or delete a posted purchase through `20261216000016_purchase_invoice_mutations.sql`. The database function updates the linked journal entry atomically, rejects changed or bank-reconciled records, and retains an audit snapshot. It preserves the recorded tax and attachment unless explicitly changed. The migration deliberately refuses to run while API roles can modify organization memberships; membership policies, privileged functions, and subscription protections must be reviewed and secured first. Until the migration is applied, the interface reports that purchase mutations are unavailable. Do not apply it to a database with development-wide access policies.
 
 ## Daily WhatsApp summary
 
