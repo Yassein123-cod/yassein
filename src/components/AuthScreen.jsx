@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, Mail, Lock, User, LogIn, UserPlus, Loader2, ShieldCheck } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useLanguage } from '../i18n/LanguageContext';
@@ -24,6 +24,15 @@ export default function AuthScreen({
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [localSuccessMsg, setLocalSuccessMsg] = useState(false);
+
+  useLayoutEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    // Cancel any anchor scrolling that continues after the screen changes.
+    const frame = window.requestAnimationFrame(() => {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
 
   const clearSignupNotice = () => {
     setLocalSuccessMsg(false);

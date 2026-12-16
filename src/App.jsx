@@ -16,11 +16,11 @@ import { useLanguage } from './i18n/LanguageContext';
 export default function App() {
   const { language } = useLanguage();
   const [path, setPath] = useState(() => publicRoute(window.location.pathname));
-  const [initialAuthMode, setInitialAuthMode] = useState(() => new URLSearchParams(window.location.search).get('auth') === 'signup' ? 'signup' : null);
+  const [authMode, setAuthMode] = useState(() => new URLSearchParams(window.location.search).get('auth') === 'signup' ? 'signup' : null);
 
   useEffect(() => {
     const handleNavigation = () => {
-      setInitialAuthMode(null);
+      setAuthMode(null);
       setPath(publicRoute(window.location.pathname));
     };
     window.addEventListener('popstate', handleNavigation);
@@ -35,29 +35,38 @@ export default function App() {
 
   const leaveDemo = (mode = null) => {
     window.history.pushState(null, '', publicPath('/', language));
-    setInitialAuthMode(mode);
+    setAuthMode(mode);
     setPath('/');
     window.scrollTo(0, 0);
   };
 
+  const openSignUp = () => {
+    if (path !== '/') {
+      window.history.pushState(null, '', publicPath('/', language));
+      setPath('/');
+    } else if (window.location.hash) {
+      window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+    }
+    setAuthMode('signup');
+  };
+
   if (path === '/demo') {
-    return <DemoPage onSignUp={() => leaveDemo('signup')} onBack={() => leaveDemo()} />;
+    return <DemoPage onSignUp={openSignUp} onBack={() => leaveDemo()} />;
   }
 
   if (path !== '/' && SEO_ROUTES.includes(path)) {
     return <><PageHead path={path} />{path === '/privacy' || path === '/terms'
       ? <LegalPage type={path.slice(1)} />
-      : <SeoPage path={path} onSignUp={() => leaveDemo('signup')} />}</>;
+      : <SeoPage path={path} onSignUp={openSignUp} />}</>;
   }
 
-  return <SessionApp onDemo={enterDemo} initialAuthMode={initialAuthMode} />;
+  return <SessionApp onDemo={enterDemo} authMode={authMode} setAuthMode={setAuthMode} onSignUp={openSignUp} />;
 }
 
-function SessionApp({ onDemo, initialAuthMode }) {
+function SessionApp({ onDemo, authMode, setAuthMode, onSignUp }) {
   const [session, setSession] = useState(null);
   const [workspace, setWorkspace] = useState(null);
   const [initializing, setInitializing] = useState(true);
-  const [authMode, setAuthMode] = useState(initialAuthMode);
   const [signupEmail, setSignupEmail] = useState('');
   const [signupSuccess, setSignupSuccess] = useState(false);
 
@@ -158,7 +167,7 @@ function SessionApp({ onDemo, initialAuthMode }) {
         onSignUp={() => {
           setSignupEmail('');
           setSignupSuccess(false);
-          setAuthMode('signup');
+          onSignUp();
         }}
       /></>
     );
