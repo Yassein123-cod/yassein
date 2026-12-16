@@ -24,34 +24,6 @@ const DEFAULT_ACCOUNTS_TEMPLATE = [
   { code: '5104', name_ar: 'تكلفة البضاعة المباعة', account_type: 'expense', parent_code: '5' }
 ];
 
-const DEFAULT_ITEMS_BY_BUSINESS_TYPE = {
-  salon_spa: [
-    { name_ar: 'مساج استرخائي شامل (60 دقيقة)', sale_price: 230, item_type: 'service' },
-    { name_ar: 'حمام مغربي ملكي', sale_price: 287.5, item_type: 'service' },
-    { name_ar: 'تنظيف بشرة عميق', sale_price: 172.5, item_type: 'service' }
-  ],
-  restaurant_cafe: [
-    { name_ar: 'وجبة برجر كلاسيك', sale_price: 34.5, item_type: 'product' },
-    { name_ar: 'بيتزا مارغريتا وسط', sale_price: 46, item_type: 'product' },
-    { name_ar: 'قهوة مختصة V60', sale_price: 18.4, item_type: 'product' }
-  ],
-  retail: [
-    { name_ar: 'سماعة بلوتوث لاسلكية', sale_price: 172.5, item_type: 'product' },
-    { name_ar: 'شاحن جداري سريع 30W', sale_price: 86.25, item_type: 'product' },
-    { name_ar: 'حافظة هاتف حماية', sale_price: 46, item_type: 'product' }
-  ],
-  services: [
-    { name_ar: 'استشارة مالية ومحاسبية', sale_price: 575, item_type: 'service' },
-    { name_ar: 'إعداد دراسة جدوى مبدئية', sale_price: 2300, item_type: 'service' },
-    { name_ar: 'مراجعة إقرار ضريبي ربع سنوي', sale_price: 1150, item_type: 'service' }
-  ],
-  custom: [
-    { name_ar: 'منتج مخصص 1', sale_price: 100, item_type: 'product' },
-    { name_ar: 'خدمة مخصصة 1', sale_price: 150, item_type: 'service' },
-    { name_ar: 'رسوم خدمة', sale_price: 50, item_type: 'service' }
-  ]
-};
-
 export async function createWorkspaceTenant({
   orgName,
   businessType,
@@ -84,21 +56,6 @@ export async function createWorkspaceTenant({
     .single();
 
   if (orgError) throw orgError;
-
-  const defaultItems = DEFAULT_ITEMS_BY_BUSINESS_TYPE[businessType] ||
-    DEFAULT_ITEMS_BY_BUSINESS_TYPE.custom;
-  const { error: itemsError } = await supabase.from('items').insert(
-    defaultItems.map((item) => ({
-      org_id: org.id,
-      name_ar: item.name_ar,
-      sale_price: item.sale_price,
-      tax_rate: Number(region.tax_rate),
-      item_type: item.item_type,
-      is_active: true
-    }))
-  );
-
-  if (itemsError) throw itemsError;
 
   // 2. إنشاء شجرة الحسابات الافتراضية للمنشأة
   const accountIds = new Map(DEFAULT_ACCOUNTS_TEMPLATE.map((account) => [
@@ -159,7 +116,12 @@ export async function createWorkspaceTenant({
 
   if (userError) throw userError;
 
-  return { org, branch, orgUser };
+  try {
+    localStorage.setItem(`namat-industry-welcome:${org.id}`, 'true');
+  } catch (error) {
+    console.warn('Unable to persist industry welcome state:', error);
+  }
+  return { org, branch, orgUser, newlyCreated: true };
 }
 
 /**

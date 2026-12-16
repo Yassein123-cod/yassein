@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Building2, CheckCircle2, Save } from 'lucide-react';
+import { Building2, CheckCircle2, Save, Sparkles } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useLanguage } from '../i18n/LanguageContext';
 import RegionFields from './RegionFields';
@@ -10,7 +10,7 @@ import { organizationRegion, validRegion } from '../config/regions';
 
 const DEFAULT_ORGANIZATION_ADDRESS = 'المملكة العربية السعودية';
 
-export default function OrganizationSettings({ org, userRole, membershipId, branches, onOrganizationUpdated }) {
+export default function OrganizationSettings({ org, userRole, membershipId, branches, onOrganizationUpdated, onOpenIndustryPresets }) {
   const { language, t } = useLanguage();
   const dir = language === 'ar' ? 'rtl' : 'ltr';
   const [name, setName] = useState(org.name || '');
@@ -182,6 +182,17 @@ export default function OrganizationSettings({ org, userRole, membershipId, bran
           </div>
         </form>
       </div>
+      {['owner', 'admin'].includes(userRole) && (
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-5">
+          <div>
+            <h2 className="font-bold text-slate-900">{t('قوالب الأنشطة الجاهزة', 'Industry presets')}</h2>
+            <p className="mt-1 text-sm text-slate-600">{t('أضف حسابات وأصنافاً مقترحة دون حذف بياناتك الحالية.', 'Add suggested accounts and items without removing existing data.')}</p>
+          </div>
+          <button type="button" onClick={onOpenIndustryPresets} className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-800">
+            <Sparkles className="h-4 w-4" />{t('قوالب الأنشطة الجاهزة', 'Industry presets')}
+          </button>
+        </div>
+      )}
       {region.country_code === 'SA' && (['owner', 'admin'].includes(userRole) && membershipId ? (
         <ZatcaOnboardingWizard key={`${org.id}:${membershipId}`} org={org} branches={branches} membershipId={membershipId}
           marketChanged={region.country_code !== (org.country_code ?? 'SA')} />

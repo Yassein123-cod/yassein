@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import {
   BarChart3,
   BookOpen,
@@ -42,6 +42,7 @@ import AccountStatement from './AccountStatement';
 import InvoiceHistory from './InvoiceHistory';
 import ItemsManager from './ItemsManager';
 import OrganizationSettings from './OrganizationSettings';
+import IndustryPresetWizard from './IndustryPresetWizard';
 import NamatAiAssistant from './NamatAiAssistant';
 import DataImporter from './DataImporter';
 import BusinessPartnersManager from './BusinessPartnersManager';
@@ -471,6 +472,9 @@ export default function Dashboard({ workspace, onSignOut }) {
   const [accounts, setAccounts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [accountsError, setAccountsError] = useState('');
+  const [industryWizard, setIndustryWizard] = useState(null);
+  const [industryWelcomeError, setIndustryWelcomeError] = useState('');
+  const industryWelcomeHandled = useRef(false);
   const [purchaseSuccess, setPurchaseSuccess] = useState('');
   const [purchaseDuplicate, setPurchaseDuplicate] = useState(null);
   const [purchaseEdit, setPurchaseEdit] = useState(null);
@@ -494,6 +498,29 @@ export default function Dashboard({ workspace, onSignOut }) {
     if (error) throw error;
     return data || [];
   }, [org.id]);
+
+  useEffect(() => {
+    if (industryWelcomeHandled.current || !['owner', 'admin'].includes(orgUser.role) ||
+      (!workspace.newlyCreated && !readStorageFlag('localStorage', `namat-industry-welcome:${org.id}`))) return undefined;
+    let active = true;
+    const reportError = (error) => {
+      console.error('Unable to check items for industry onboarding:', error);
+      if (active) setIndustryWelcomeError(t('تعذر التحقق من الأصناف. يمكنك فتح قوالب الأنشطة من الإعدادات.', 'Unable to check items. You can open industry presets from settings.'));
+    };
+    supabase.from('items').select('id').eq('org_id', org.id).limit(1).then(({ data, error }) => {
+      if (!active) return;
+      if (error || !Array.isArray(data)) {
+        reportError(error || new Error('Invalid item query result'));
+      } else if (data.length === 0) {
+        setIndustryWizard('welcome');
+      } else {
+        industryWelcomeHandled.current = true;
+        try { localStorage.removeItem(`namat-industry-welcome:${org.id}`); }
+        catch (storageError) { console.warn('Unable to clear industry welcome state:', storageError); }
+      }
+    }).catch(reportError);
+    return () => { active = false; };
+  }, [org.id, orgUser.role, workspace.newlyCreated, t]);
 
   const loadBranches = useCallback(async () => {
     const { data, error } = await supabase
@@ -560,6 +587,12 @@ export default function Dashboard({ workspace, onSignOut }) {
     } finally {
       setLoading(false);
     }
+  };
+
+  const finishIndustryWelcome = () => {
+    industryWelcomeHandled.current = true;
+    try { localStorage.removeItem(`namat-industry-welcome:${org.id}`); }
+    catch (error) { console.warn('Unable to clear industry welcome state:', error); }
   };
 
   const refreshBranches = async () => {
@@ -847,6 +880,12 @@ export default function Dashboard({ workspace, onSignOut }) {
       dir={language === 'ar' ? 'rtl' : 'ltr'}
       className={`dashboard-shell font-sans${sidebarCollapsed ? ' is-sidebar-collapsed' : ''}`}
     >
+      {industryWelcomeError && <div role="alert" className="fixed bottom-4 right-4 z-50 max-w-sm rounded-xl bg-rose-50 p-4 text-sm text-rose-700 shadow-lg">{industryWelcomeError}</div>}
+      {industryWizard && (
+        <IndustryPresetWizard org={org} welcome={industryWizard === 'welcome'}
+          onClose={() => { if (industryWizard === 'welcome') finishIndustryWelcome(); setIndustryWizard(null); }}
+          onApplied={(presetId) => { finishIndustryWelcome(); setOrg((current) => ({ ...current, business_type: presetId })); refreshAccounts(); }} />
+      )}
       <aside className="dashboard-sidebar">
         <div>
           <div className="dashboard-brand">
@@ -1223,7 +1262,7 @@ export default function Dashboard({ workspace, onSignOut }) {
         )}
 
         {activeTab === 'settings' && (
-          <OrganizationSettings org={org} userRole={orgUser.role} membershipId={orgUser.id} branches={branches} onOrganizationUpdated={setOrg} />
+          <OrganizationSettings org={org} userRole={orgUser.role} membershipId={orgUser.id} branches={branches} onOrganizationUpdated={setOrg} onOpenIndustryPresets={() => setIndustryWizard('settings')} />
         )}
         {activeTab === 'bankReconciliation' && (
           <BankReconciliation

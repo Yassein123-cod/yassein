@@ -12,6 +12,12 @@ The public `/demo` route is a separate, read-only preview using fictional in-mem
 
 Apply the complete `supabase/migrations/20261208000004_regional_settings.sql` migration before deploying the regional-settings UI. It updates organizations, snapshots invoice currency and country, protects against changing currency after financial activity, and updates purchase tax posting. Verify the migration on a backup or staging database first.
 
+### Industry presets
+
+New workspaces start with the standard chart and no catalog items. Owners and admins can preview and select industry accounts and items after setup or from Organization Settings; skipping leaves the catalog empty. The welcome prompt is remembered in the current browser until skipped or applied. Presets support Saudi and Egyptian indicative prices. New items use the organization's saved tax rate (normally 15% in Saudi Arabia and 14% in Egypt); review the tax treatment and prices for each item, particularly medical services. Existing records are never overwritten. Matching account or item names are skipped; accounts are added beneath the active revenue and expense root groups.
+
+Applying a preset requires `supabase/migrations/20261216000017_industry_presets.sql` after the preceding migrations. The function runs as the caller with existing table permissions and RLS, checks owner/admin membership, and performs additions and the business-type update in one transaction. Preset applications for the same organization are serialized; simultaneous manual catalog edits still depend on the database's existing uniqueness constraints. Test permissions, RLS and tenant isolation on staging before deployment. As documented below, the connected development database has unsafe tenant-membership permissions; do not deploy migrations there until those permissions and privileged functions have been reviewed and secured. Without the migration, the wizard reports that applying presets is unavailable.
+
 Tax rates are percentages from 0 to 100. New items inherit the organization's default; existing item tax rates remain unchanged. Currency changes are blocked after invoices, purchases, or journal entries exist. Amounts use two decimal places for all currencies, including KWD. Saudi invoices use the existing ZATCA TLV QR format; other invoices use a generic JSON invoice-data QR, not a country-specific regulatory format.
 
 ## Subscriptions and super admin

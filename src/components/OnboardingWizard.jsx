@@ -101,13 +101,14 @@ export default function OnboardingWizard({ authUser, onComplete }) {
               className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-indigo-500 outline-none"
             >
               <option value="salon_spa">{t('مراكز العناية والسبا', 'Salons and spas')}</option>
+              <option value="medical_clinics">{t('العيادات والمراكز الطبية', 'Medical clinics')}</option>
               <option value="restaurant_cafe">{t('المطاعم والكافيهات', 'Restaurants and cafes')}</option>
               <option value="retail">{t('التجارة والتجزئة', 'Retail')}</option>
               <option value="services">{t('الخدمات والمؤسسات', 'Services and organizations')}</option>
               <option value="custom">{t('نشاط مخصص', 'Custom business')}</option>
             </select>
             <p className="mt-1.5 text-[11px] text-slate-500">
-              {t('سنجهّز لك ثلاثة أصناف مبدئية مناسبة لنشاطك، ويمكنك تعديلها لاحقاً.', 'We’ll prepare three starter items for your business that you can edit later.')}
+              {t('بعد إنشاء المنشأة يمكنك اختيار قالب جاهز ومعاينة عناصره أو تخطيه.', 'After creating your business, you can preview a preset or skip it.')}
             </p>
           </div>
 
@@ -145,7 +146,7 @@ export default function OnboardingWizard({ authUser, onComplete }) {
             {loading ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span>{t('جاري تجهيز الحسابات والفرع والأصناف...', 'Setting up accounts, branch, and items...')}</span>
+                <span>{t('جاري تجهيز الحسابات والفرع...', 'Setting up accounts and branch...')}</span>
               </>
             ) : (
               <>
