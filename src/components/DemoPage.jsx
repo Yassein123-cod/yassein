@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, BarChart3, BookOpen, CircleDollarSign, FileText, LayoutDashboard, LockKeyhole, Receipt, ShieldCheck, TrendingUp, Wallet } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { ArrowUpRight, BarChart3, BookOpen, CircleDollarSign, FileText, LayoutDashboard, LockKeyhole, Printer, Receipt, ShieldCheck, TrendingUp, Wallet, X } from 'lucide-react';
 import QRCode from 'qrcode';
 import { useLanguage } from '../i18n/LanguageContext';
 import { MarketSwitcher, useMarket } from '../i18n/MarketContext';
-import { createDemoDashboard } from '../utils/demoDashboard';
-import { formatCurrency, formatDate } from '../utils/formatters';
+import { createDemoDashboard, demoRound } from '../utils/demoDashboard';
+import { formatCurrency, formatDate, formatDateTime } from '../utils/formatters';
 import LanguageToggle from './LanguageToggle';
 import { FloatingWhatsApp } from './PublicSite';
 import { DemoPaymentChart, DemoTrendChart } from './DemoCharts';
@@ -59,10 +60,19 @@ function InvoiceTable({ invoices, onSelect, money, language }) {
   );
 }
 
-function InvoiceQr({ invoice, market }) {
-  const { t } = useLanguage();
+function DemoInvoiceModal({ invoice, market, taxRate, money, onClose }) {
+  const { language, t } = useLanguage();
+  const dialogRef = useRef(null);
+  const taxPercent = demoRound(taxRate * 100);
   const [qr, setQr] = useState('');
   const [error, setError] = useState(false);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+
   useEffect(() => {
     let active = true;
     const content = `DEMO ONLY - NOT A VALID INVOICE | ${invoice.number} | ${market} | ${invoice.total}`;
@@ -74,12 +84,57 @@ function InvoiceQr({ invoice, market }) {
     return () => { active = false; };
   }, [invoice, market]);
 
-  return <div className="demo-qr">
-    {qr && <img src={qr} alt={t('رمز QR تجريبي للفاتورة', 'Sample invoice QR code')} width="150" height="150" />}
-    {error && <span role="alert">{t('تعذر إنشاء الرمز التجريبي.', 'Could not generate the sample code.')}</span>}
-    {!qr && !error && <span>{t('جارٍ إنشاء الرمز...', 'Generating code...')}</span>}
-    <small>{t('رمز توضيحي فقط، لا يمثل فاتورة نظامية.', 'Illustration only; not a valid tax invoice.')}</small>
-  </div>;
+  return createPortal(
+    <dialog className="demo-invoice-dialog" ref={dialogRef} aria-labelledby="demo-invoice-title" dir={language === 'ar' ? 'rtl' : 'ltr'} onCancel={(event) => { event.preventDefault(); onClose(); }} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); onClose(); } }}>
+      <div className="demo-invoice-actions">
+        <button type="button" className="demo-invoice-print" onClick={() => window.print()} disabled={!qr}><Printer size={16} />{t('طباعة الفاتورة', 'Print invoice')}</button>
+        <button type="button" onClick={onClose}><X size={16} />{t('إغلاق', 'Close')}</button>
+      </div>
+      <article className="demo-invoice-paper">
+        <header className="demo-invoice-header">
+          <img src="/logo.png" alt={t('شعار المنشأة التجريبية', 'Demo business logo')} />
+          <h2>{t('مؤسسة آفاق التجارة', 'Afaq Trading Establishment')}</h2>
+          <p>{t(...invoice.branchName)}</p>
+          <p>{market === 'SA' ? t('شارع الأعمال، المملكة العربية السعودية', 'Business Street, Saudi Arabia') : t('شارع الأعمال، جمهورية مصر العربية', 'Business Street, Egypt')}</p>
+          <p>{t('الرقم الضريبي الافتراضي', 'Sample tax number')}: <b dir="ltr">300000000000003</b></p>
+        </header>
+        <div className="demo-invoice-title">
+          <h1 id="demo-invoice-title">{t('فاتورة ضريبية مبسطة / Tax Invoice', 'Tax Invoice / فاتورة ضريبية مبسطة')}</h1>
+          <strong>{t('فاتورة تجريبية توضيحية (DEMO)', 'Illustrative demo invoice (DEMO)')}</strong>
+          <span>{t('نسخة تجريبية - DEMO', 'DEMO - Sample copy')}</span>
+        </div>
+        <div className="demo-invoice-meta">
+          <div><span>{t('رقم الفاتورة', 'Invoice number')}</span><strong dir="ltr">{invoice.number}</strong></div>
+          <div><span>{t('التاريخ والوقت', 'Date and time')}</span><strong>{formatDateTime(invoice.date, language, market === 'EG' ? { timeZone: 'Africa/Cairo' } : {})}</strong></div>
+          <div><span>{t('العميل', 'Customer')}</span><strong>{t('عميل تجريبي', 'Demo customer')}</strong></div>
+          <div><span>{t('طريقة الدفع', 'Payment method')}</span><strong>{t(...invoice.paymentName)}</strong></div>
+        </div>
+        <div className="demo-invoice-table-wrap">
+          <table className="demo-invoice-items">
+            <thead><tr><th>{t('الصنف / الخدمة', 'Item / service')}</th><th>{t('الكمية', 'Qty')}</th><th>{t('سعر الوحدة', 'Unit price')}</th><th>{t('الضريبة', 'VAT')}</th><th>{t('الإجمالي شامل الضريبة', 'Total incl. VAT')}</th></tr></thead>
+            <tbody>{invoice.items.map((item) => {
+              const subtotal = item.quantity * item.price;
+              return <tr key={item.name[1]}><td>{t(...item.name)}</td><td>{item.quantity}</td><td>{money(item.price)}</td><td>{taxPercent}%</td><td>{money(demoRound(subtotal + demoRound(subtotal * taxRate)))}</td></tr>;
+            })}</tbody>
+          </table>
+        </div>
+        <div className="demo-invoice-bottom">
+          <div className="demo-qr">
+            {qr && <img src={qr} alt={t('رمز QR تجريبي للفاتورة', 'Sample invoice QR code')} width="150" height="150" />}
+            {error && <span role="alert">{t('تعذر إنشاء الرمز التجريبي.', 'Could not generate the sample code.')}</span>}
+            {!qr && !error && <span>{t('جارٍ إنشاء الرمز...', 'Generating code...')}</span>}
+            <strong>{t('رمز توضيحي للمعاينة', 'Illustrative preview code')}</strong>
+            <small>{t('لا يمثل فاتورة نظامية.', 'Not a valid tax invoice.')}</small>
+          </div>
+          <dl className="demo-invoice-totals">
+            <div><dt>{t('المجموع الفرعي قبل الضريبة', 'Subtotal before VAT')}</dt><dd>{money(invoice.subtotal)}</dd></div>
+            <div><dt>{t('ضريبة القيمة المضافة', 'VAT')} ({taxPercent}%)</dt><dd>{money(invoice.tax)}</dd></div>
+            <div className="demo-invoice-grand-total"><dt>{t('الإجمالي النهائي', 'Grand total')}</dt><dd>{money(invoice.total)}</dd></div>
+          </dl>
+        </div>
+      </article>
+    </dialog>, document.body
+  );
 }
 
 export default function DemoPage({ onSignUp, onBack }) {
@@ -90,14 +145,7 @@ export default function DemoPage({ onSignUp, onBack }) {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [selectedInvoiceNumber, setSelectedInvoiceNumber] = useState(null);
   const [accountSearch, setAccountSearch] = useState('');
-  const detailRef = useRef(null);
   const selectedInvoice = data.invoices.find((invoice) => invoice.number === selectedInvoiceNumber);
-  useEffect(() => {
-    if (selectedInvoiceNumber && activeTab === 'invoices' && detailRef.current) {
-      detailRef.current.focus({ preventScroll: true });
-      detailRef.current.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    }
-  }, [selectedInvoiceNumber, activeTab]);
   const tab = TABS.find((item) => item.id === activeTab);
   const accounts = ACCOUNTS.filter((account) =>
     `${account.code} ${account.name.join(' ')}`.toLowerCase().includes(accountSearch.trim().toLowerCase())
@@ -115,7 +163,6 @@ export default function DemoPage({ onSignUp, onBack }) {
     setSelectedInvoiceNumber(null);
   };
   const selectInvoice = (invoice) => {
-    setActiveTab('invoices');
     setSelectedInvoiceNumber(invoice.number);
   };
 
@@ -187,17 +234,6 @@ export default function DemoPage({ onSignUp, onBack }) {
           )}
           {activeTab === 'invoices' && (
             <section className="demo-card"><h2>{t('سجل الفواتير', 'Invoice register')}</h2><InvoiceTable invoices={data.invoices} onSelect={selectInvoice} money={money} language={language} />
-              {selectedInvoice && <div className="demo-invoice-detail" aria-live="polite" ref={detailRef} tabIndex="-1">
-                <div><h3>{t('تفاصيل الفاتورة', 'Invoice details')} <span dir="ltr">{selectedInvoice.number}</span></h3>
-                  <p>{t('الفرع', 'Branch')}: <strong>{t(...selectedInvoice.branchName)}</strong></p>
-                  <p>{t('طريقة الدفع', 'Payment')}: <strong>{t(...selectedInvoice.paymentName)}</strong></p>
-                  <p>{t('المبلغ قبل الضريبة', 'Subtotal')}: <strong>{money(selectedInvoice.subtotal)}</strong></p>
-                  <p>{t('ضريبة القيمة المضافة', 'VAT')} {Math.round(data.taxRate * 10000) / 100}%: <strong>{money(selectedInvoice.tax)}</strong></p>
-                  <p>{t('الإجمالي', 'Total')}: <strong>{money(selectedInvoice.total)}</strong></p>
-                  <button type="button" className="demo-text-button" onClick={() => setSelectedInvoiceNumber(null)}>{t('إغلاق التفاصيل', 'Close details')}</button>
-                </div>
-                <InvoiceQr key={`${market}-${selectedInvoice.number}`} invoice={selectedInvoice} market={market} />
-              </div>}
             </section>
           )}
           {activeTab === 'reports' && (
@@ -214,6 +250,7 @@ export default function DemoPage({ onSignUp, onBack }) {
         </main>
       </div>
       <FloatingWhatsApp />
+      {selectedInvoice && <DemoInvoiceModal key={`${market}-${selectedInvoice.number}`} invoice={selectedInvoice} market={market} taxRate={data.taxRate} money={money} onClose={() => setSelectedInvoiceNumber(null)} />}
     </div>
   );
 }

@@ -9,6 +9,14 @@ for (const [market, rate, currency] of [['SA', 0.15, 'SAR'], ['EG', 0.14, 'EGP']
     assert.equal(data.taxRate, rate);
     assert.equal(data.currency, currency);
     assert.equal(data.invoices.length, 6);
+    for (const invoice of data.invoices) {
+      assert.ok(invoice.items.length >= 2 && invoice.items.length <= 3);
+      const subtotal = demoRound(invoice.items.reduce((sum, item) => sum + item.quantity * item.price, 0));
+      const tax = demoRound(invoice.items.reduce((sum, item) => sum + demoRound(item.quantity * item.price * rate), 0));
+      assert.equal(subtotal, invoice.subtotal);
+      assert.equal(tax, invoice.tax);
+      assert.equal(demoRound(subtotal + tax), invoice.total);
+    }
     assert.equal(sum(data.invoices, 'subtotal'), data.current.revenue);
     assert.equal(sum(data.invoices, 'tax'), data.outputTax);
     assert.equal(sum(data.invoices, 'total'), data.sales);

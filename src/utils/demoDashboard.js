@@ -10,12 +10,30 @@ const MONTHLY_DATA = [
 ];
 
 const INVOICE_DATA = [
-  { number: 'INV-1006', branch: 'main', payment: 'cash', service: 'care', subtotal: 24500 },
-  { number: 'INV-1005', branch: 'second', payment: 'cash', service: 'consultation', subtotal: 18500 },
-  { number: 'INV-1004', branch: 'main', payment: 'card', service: 'care', subtotal: 22130 },
-  { number: 'INV-1003', branch: 'main', payment: 'cash', service: 'followup', subtotal: 19000 },
-  { number: 'INV-1002', branch: 'second', payment: 'card', service: 'consultation', subtotal: 21000 },
-  { number: 'INV-1001', branch: 'third', payment: 'transfer', service: 'followup', subtotal: 24000 }
+  { number: 'INV-1006', branch: 'main', payment: 'cash', service: 'care', subtotal: 24500, items: [
+    { name: ['باقة العناية المتكاملة', 'Complete care package'], quantity: 2, price: 10000 },
+    { name: ['جلسة عناية إضافية', 'Additional care session'], quantity: 3, price: 1500 }
+  ] },
+  { number: 'INV-1005', branch: 'second', payment: 'cash', service: 'consultation', subtotal: 18500, items: [
+    { name: ['استشارة متخصصة', 'Specialist consultation'], quantity: 5, price: 2500 },
+    { name: ['تقرير استشاري', 'Consultation report'], quantity: 3, price: 2000 }
+  ] },
+  { number: 'INV-1004', branch: 'main', payment: 'card', service: 'care', subtotal: 22130, items: [
+    { name: ['باقة العناية المتكاملة', 'Complete care package'], quantity: 2, price: 10000 },
+    { name: ['مستلزمات العناية', 'Care supplies'], quantity: 1, price: 2130 }
+  ] },
+  { number: 'INV-1003', branch: 'main', payment: 'cash', service: 'followup', subtotal: 19000, items: [
+    { name: ['باقة المتابعة', 'Follow-up package'], quantity: 2, price: 8000 },
+    { name: ['جلسة متابعة', 'Follow-up session'], quantity: 3, price: 1000 }
+  ] },
+  { number: 'INV-1002', branch: 'second', payment: 'card', service: 'consultation', subtotal: 21000, items: [
+    { name: ['استشارة متخصصة', 'Specialist consultation'], quantity: 6, price: 2500 },
+    { name: ['تقرير استشاري', 'Consultation report'], quantity: 3, price: 2000 }
+  ] },
+  { number: 'INV-1001', branch: 'third', payment: 'transfer', service: 'followup', subtotal: 24000, items: [
+    { name: ['باقة المتابعة', 'Follow-up package'], quantity: 2, price: 10000 },
+    { name: ['جلسة متابعة', 'Follow-up session'], quantity: 4, price: 1000 }
+  ] }
 ];
 
 const SERVICE_NAMES = {
