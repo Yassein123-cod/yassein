@@ -82,7 +82,9 @@ export default function AuthScreen({
       } else if (err.message?.includes('Password should be at least')) {
         setErrorMsg('password-too-short');
       } else {
-        setErrorMsg(err.message || t('تعذر إتمام عملية المصادقة', 'Authentication could not be completed'));
+        setErrorMsg(err.message && !/supabase/i.test(err.message)
+          ? err.message
+          : t('تعذر إتمام عملية المصادقة', 'Authentication could not be completed'));
       }
     } finally {
       setLoading(false);
@@ -234,7 +236,7 @@ export default function AuthScreen({
 
           <div className="mt-6 pt-5 border-t border-slate-100 flex items-center justify-center gap-2 text-xs text-slate-400">
             <ShieldCheck className="w-4 h-4 text-emerald-600" />
-            <span>{t('اتصال سحابي مشفر وآمن عبر Supabase Auth', 'Secure, encrypted cloud connection via Supabase Auth')}</span>
+            <span>{t('جميع بياناتك مشفّرة بالكامل عبر اتصال سحابي آمن', 'All your data is fully encrypted over a secure cloud connection')}</span>
           </div>
           {onBackToHome && (
             <button
