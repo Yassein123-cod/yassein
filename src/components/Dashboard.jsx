@@ -472,6 +472,7 @@ export default function Dashboard({ workspace, onSignOut }) {
   const [loading, setLoading] = useState(true);
   const [accountsError, setAccountsError] = useState('');
   const [purchaseSuccess, setPurchaseSuccess] = useState('');
+  const [purchaseDuplicate, setPurchaseDuplicate] = useState(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() =>
     readStorageFlag('localStorage', 'namat-dashboard-sidebar-collapsed')
   );
@@ -635,6 +636,7 @@ export default function Dashboard({ workspace, onSignOut }) {
       return;
     }
     if (item.tab !== 'branches') setBranchDetailsId(null);
+    if (!item.preservePurchaseDuplicate) setPurchaseDuplicate(null);
     setActiveNavItem(item.id);
     setActiveTab(item.tab);
     if (item.reportTab) setActiveReportTab(item.reportTab);
@@ -743,6 +745,7 @@ export default function Dashboard({ workspace, onSignOut }) {
       const navigation = findNavigationByRoute(window.location.hash);
       if (!navigation) return;
 
+      if (navigation.item.tab !== 'newPurchase') setPurchaseDuplicate(null);
       setActiveTab(navigation.item.tab);
       setActiveReportTab(navigation.item.reportTab || 'summary');
       setActiveNavItem(navigation.item.id);
@@ -1184,12 +1187,15 @@ export default function Dashboard({ workspace, onSignOut }) {
             onOpenSettings={openSettings}
             mode={activeTab === 'newPurchase' ? 'create' : 'list'}
             successMessage={purchaseSuccess}
-            onOpenCreate={() => {
+            duplicateInvoice={purchaseDuplicate}
+            onOpenCreate={(invoice = null) => {
               setPurchaseSuccess('');
-              navigate({ id: 'newPurchase', tab: 'newPurchase', group: 'purchases' });
+              setPurchaseDuplicate(invoice);
+              navigate({ id: 'newPurchase', tab: 'newPurchase', group: 'purchases', preservePurchaseDuplicate: true });
             }}
             onBackToList={(message = '') => {
               setPurchaseSuccess(message);
+              setPurchaseDuplicate(null);
               navigate({ id: 'purchaseInvoices', tab: 'purchases', group: 'purchases' });
             }}
           />

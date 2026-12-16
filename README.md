@@ -47,6 +47,10 @@ The authenticated dashboard's "Consolidated branch P&L" compares posted journal 
 
 The report supports date and multi-branch filters, UTF-8 BOM CSV export and A4 printing. It reads pages of up to 30,000 records per query and reports an error instead of returning partial results if that limit is reached; choose a shorter period in that case.
 
+## Purchase invoice register
+
+The register loads all purchase pages and supports printable previews and register printing. Existing purchases store a single subtotal and description, not itemized lines; previews identify this limitation. Duplicating copies the stored supplier, branch, accounts, amount and description into a new form with a new date and blank invoice number. Duplication is blocked when the current tax rate would change the recorded VAT. Posted purchase editing and deletion are not supported by this interface.
+
 ## Daily WhatsApp summary
 
 Apply `supabase/migrations/20261216000013_daily_whatsapp_summary.sql` after the preceding migrations, testing first on a staging database. Settings are stored separately from the organization row so their phone numbers and delivery log are restricted by RLS to organization owners and admins. The feature is initially disabled. Owners and admins can preview today's data, send manually via WhatsApp, and save up to two Saudi or Egyptian mobile numbers, a message language and a send time.

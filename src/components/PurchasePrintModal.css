@@ -1,0 +1,40 @@
+.purchase-print-overlay { position: fixed; inset: 0; z-index: 200; display: flex; justify-content: center; align-items: flex-start; overflow-y: auto; padding: 20px; background: rgb(15 23 42 / 65%); }
+.purchase-print-dialog { width: min(100%, 900px); margin: auto; }
+.purchase-print-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px; background: white; }
+.purchase-print-actions button { display: inline-flex; gap: 7px; align-items: center; border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px 14px; font-weight: 700; }
+.purchase-print-paper { background: white; color: #172033; padding: 28px; overflow-wrap: anywhere; }
+.purchase-print-header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; border-bottom: 2px solid #15803d; padding-bottom: 16px; }
+.purchase-print-header strong, .purchase-print-header h2 { font-size: 18px; font-weight: 800; }
+.purchase-print-header p { margin: 4px 0; font-size: 12px; }
+.purchase-print-logo { display: block; width: auto; max-width: 90px; max-height: 48px; margin-bottom: 6px; object-fit: contain; }
+.purchase-print-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 20px 0; font-size: 13px; }
+.purchase-print-note { margin: 12px 0; color: #64748b; font-size: 12px; }
+.purchase-print-paper table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.purchase-print-paper th, .purchase-print-paper td { border: 1px solid #cbd5e1; padding: 8px; text-align: start; vertical-align: top; }
+.purchase-print-paper th { background: #f1f5f9; }
+.purchase-print-totals { width: min(100%, 300px); margin: 18px 0 0 auto; font-size: 13px; }
+.purchase-print-totals div { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; }
+.purchase-print-totals div:last-child { border-top: 1px solid #94a3b8; font-weight: 800; }
+.purchase-print-attachment { margin-top: 20px; font-size: 12px; }
+.purchase-print-attachment-link { margin-top: 4px; }
+@media (max-width: 500px) {
+  .purchase-print-overlay { padding: 8px; }
+  .purchase-print-paper { padding: 14px; overflow-x: auto; }
+  .purchase-print-register table { min-width: 600px; }
+}
+@page purchaseInvoice { size: A4 portrait; margin: 10mm; }
+@page purchaseRegister { size: A4 landscape; margin: 10mm; }
+@media print {
+  html:has(.purchase-print-overlay), body:has(.purchase-print-overlay) { width: auto !important; height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; overflow: visible !important; background: white !important; }
+  body:has(.purchase-print-overlay) > :not(.purchase-print-overlay) { display: none !important; }
+  .purchase-print-overlay, .purchase-print-overlay * { visibility: visible !important; }
+  .purchase-print-overlay { position: static !important; display: block !important; height: auto !important; overflow: visible !important; padding: 0 !important; background: transparent !important; }
+  .purchase-print-dialog, .purchase-print-paper { width: 100% !important; max-width: none !important; margin: 0 !important; padding: 0 !important; overflow: visible !important; box-shadow: none !important; }
+  .purchase-print-invoice { page: purchaseInvoice; }
+  .purchase-print-register { page: purchaseRegister; }
+  .purchase-print-actions, .purchase-print-attachment-link { display: none !important; }
+  .purchase-print-paper thead { display: table-header-group; }
+  .purchase-print-paper tr { break-inside: avoid; }
+  .purchase-print-paper th { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .purchase-print-paper th, .purchase-print-paper td { padding: 5px; font-size: 10px; }
+}

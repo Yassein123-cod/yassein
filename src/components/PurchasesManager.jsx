@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowRight, ExternalLink, FilePlus2, Loader2, Paperclip, Plus, Receipt, ShoppingBag, X } from 'lucide-react';
+import { ArrowRight, Copy, ExternalLink, Eye, FilePlus2, Loader2, Paperclip, Plus, Printer, Receipt, ShoppingBag, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useLanguage } from '../i18n/LanguageContext';
 import { formatCurrency as formatLocalizedCurrency, formatDate, formatNumber } from '../utils/formatters';
@@ -7,7 +7,9 @@ import { currencyLabel, organizationRegion } from '../config/regions';
 import InvoiceOcrCapture from './InvoiceOcrCapture';
 import AnomalyWarnings from './AnomalyWarnings';
 import AnomalyAlertsPanel from './AnomalyAlertsPanel';
+import PurchasePrintModal from './PurchasePrintModal';
 import { alertsSignature } from '../services/anomalyDetection';
+import { canDuplicatePurchaseAtRate, loadPurchaseRegister } from '../services/purchaseRegister';
 import { matchSupplier, suggestExpenseAccount, summarizeItems } from '../services/invoiceOcrService';
 import {
   getAttachmentUrl,
@@ -23,25 +25,32 @@ function localDateString() {
 
 function AttachmentLink({ path, label }) {
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const { t } = useLanguage();
   const open = async () => {
     setBusy(true);
+    setFailed(false);
     try {
       window.open(await getAttachmentUrl(path), '_blank', 'noopener,noreferrer');
-    } catch {
-      // The link is optional evidence; a failure here must not interrupt the register.
+    } catch (error) {
+      console.error('Purchase attachment:', error);
+      setFailed(true);
     } finally {
       setBusy(false);
     }
   };
   return (
+    <span>
     <button type="button" onClick={open} disabled={busy} className="inline-flex items-center gap-1 text-xs font-bold text-indigo-700 hover:underline disabled:opacity-50">
       {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ExternalLink className="h-3.5 w-3.5" />}
       {label}
     </button>
+    {failed && <span role="alert" className="block text-xs text-rose-700">{t('تعذر فتح المرفق.', 'Unable to open the attachment.')}</span>}
+    </span>
   );
 }
 
-export default function PurchasesManager({ org, branches = [], activeBranch, isOwner = false, onOpenSettings, mode = 'list', onOpenCreate, onBackToList, successMessage = '' }) {
+export default function PurchasesManager({ org, branches = [], activeBranch, isOwner = false, onOpenSettings, mode = 'list', onOpenCreate, onBackToList, successMessage = '', duplicateInvoice = null }) {
   const isCreateMode = mode === 'create';
   const { language, t } = useLanguage();
   const region = organizationRegion(org);
@@ -50,15 +59,17 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
   const [suppliers, setSuppliers] = useState([]);
   const [accounts, setAccounts] = useState([]);
   const [invoices, setInvoices] = useState([]);
-  const [supplierNames, setSupplierNames] = useState({});
-  const [branchId, setBranchId] = useState(activeBranch?.id || '');
-  const [supplierId, setSupplierId] = useState('');
+  const [invoiceSuppliers, setInvoiceSuppliers] = useState({});
+  const [printSelection, setPrintSelection] = useState(null);
+  const [duplicateNotice, setDuplicateNotice] = useState('');
+  const [branchId, setBranchId] = useState(duplicateInvoice?.branch_id || activeBranch?.id || '');
+  const [supplierId, setSupplierId] = useState(duplicateInvoice?.supplier_id || '');
   const [invoiceNumber, setInvoiceNumber] = useState('');
   const [invoiceDate, setInvoiceDate] = useState(localDateString);
-  const [description, setDescription] = useState('');
-  const [netAmount, setNetAmount] = useState('');
-  const [expenseAccountId, setExpenseAccountId] = useState('');
-  const [paymentAccountId, setPaymentAccountId] = useState('');
+  const [description, setDescription] = useState(duplicateInvoice?.description || '');
+  const [netAmount, setNetAmount] = useState(duplicateInvoice ? String(duplicateInvoice.subtotal) : '');
+  const [expenseAccountId, setExpenseAccountId] = useState(duplicateInvoice?.expense_account_id || '');
+  const [paymentAccountId, setPaymentAccountId] = useState(duplicateInvoice?.payment_account_id || '');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -91,31 +102,7 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
   const totalAmount = Math.round((net + vatAmount) * 100) / 100;
 
   const loadInvoices = useCallback(async () => {
-    const baseColumns = 'id, supplier_id, invoice_number, invoice_date, description, subtotal, vat_amount, total_amount, journal_entry_id';
-    const query = (columns) => supabase
-      .from('purchase_invoices')
-      .select(columns)
-      .eq('org_id', org.id)
-      .order('invoice_date', { ascending: false })
-      .limit(100);
-    // Falls back when the attachment migration has not been applied yet.
-    let result = await query(`${baseColumns}, attachment_url`);
-    if (result.error) result = await query(baseColumns);
-    const { data, error: invoiceError } = result;
-    if (invoiceError) throw invoiceError;
-    const rows = data || [];
-    const supplierIds = [...new Set(rows.map((row) => row.supplier_id))];
-    let names = {};
-    if (supplierIds.length) {
-      const { data: partners, error: partnerError } = await supabase
-        .from('business_partners')
-        .select('id, name')
-        .eq('org_id', org.id)
-        .in('id', supplierIds);
-      if (partnerError) throw partnerError;
-      names = Object.fromEntries((partners || []).map((partner) => [partner.id, partner.name]));
-    }
-    return { rows, supplierNames: names };
+    return loadPurchaseRegister(supabase, org.id);
   }, [org.id]);
 
   const loadFormData = useCallback(async () => {
@@ -168,7 +155,7 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
           }
           if (invoiceData) {
             setInvoices(invoiceData.rows);
-            setSupplierNames(invoiceData.supplierNames);
+            setInvoiceSuppliers(invoiceData.suppliers);
           }
           setError('');
         }
@@ -258,11 +245,11 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
     event.preventDefault();
     const parsedAmount = Number(netAmount);
     if (
-      !branchId ||
-      !supplierId ||
+      !branches.some((branch) => branch.id === branchId) ||
+      !suppliers.some((supplier) => supplier.id === supplierId) ||
       !invoiceNumber.trim() ||
-      !expenseAccountId ||
-      !paymentAccountId ||
+      !expenseAccounts.some((account) => account.id === expenseAccountId) ||
+      !paymentAccounts.some((account) => account.id === paymentAccountId) ||
       !Number.isFinite(parsedAmount) ||
       parsedAmount <= 0 ||
       Math.abs(parsedAmount * 100 - Math.round(parsedAmount * 100)) > 1e-7
@@ -374,6 +361,7 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
 
         {!loading && (
           <div className="mb-5 space-y-3">
+            {duplicateInvoice && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{t('نُسخ المبلغ والبيان المحفوظان فقط؛ لم تُحفظ بنود تفصيلية للفاتورة الأصلية. راجع المورد والفرع والحسابات قبل الترحيل.', 'Only the recorded amount and description were copied; the original invoice has no saved line items. Review the supplier, branch, and accounts before posting.')}</p>}
             <InvoiceOcrCapture org={org} disabled={saving} onResult={applyOcrResult} onOpenSettings={onOpenSettings} />
             {ocrData && (
               <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3.5 text-xs text-slate-700">
@@ -432,6 +420,7 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
               {t('المورد *', 'Supplier *')}
               <select required value={supplierId} onChange={(event) => setSupplierId(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal">
                 <option value="">{t('اختر المورد', 'Select supplier')}</option>
+                {supplierId && !suppliers.some((supplier) => supplier.id === supplierId) && <option value={supplierId} disabled>{t('المورد الأصلي غير متاح — اختر مورداً', 'Original supplier unavailable — choose a supplier')}</option>}
                 {suppliers.map((supplier) => <option value={supplier.id} key={supplier.id}>{supplier.name}</option>)}
               </select>
             </label>
@@ -446,6 +435,8 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
             <label className="text-xs font-bold text-slate-700">
               {t('الفرع *', 'Branch *')}
               <select required value={branchId} onChange={(event) => setBranchId(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal">
+                <option value="">{t('اختر الفرع', 'Select branch')}</option>
+                {branchId && !branches.some((branch) => branch.id === branchId) && <option value={branchId} disabled>{t('الفرع الأصلي غير متاح — اختر فرعاً', 'Original branch unavailable — choose a branch')}</option>}
                 {branches.map((branch) => <option value={branch.id} key={branch.id}>{branch.name}</option>)}
               </select>
             </label>
@@ -453,6 +444,7 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
               {t('حساب المصروف / المشتريات *', 'Expense / purchases account *')}
               <select required value={expenseAccountId} onChange={(event) => setExpenseAccountId(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal">
                 <option value="">{t('اختر الحساب المدين', 'Select debit account')}</option>
+                {expenseAccountId && !expenseAccounts.some((account) => account.id === expenseAccountId) && <option value={expenseAccountId} disabled>{t('الحساب الأصلي غير متاح — اختر حساباً', 'Original account unavailable — choose an account')}</option>}
                 {expenseAccounts.map((account) => <option value={account.id} key={account.id}>{account.code} - {account.name_ar}</option>)}
               </select>
             </label>
@@ -460,6 +452,7 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
               {t('الدفع من / حساب الموردين *', 'Paid from / supplier payable *')}
               <select required value={paymentAccountId} onChange={(event) => setPaymentAccountId(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal">
                 <option value="">{t('اختر حساب الدائن', 'Select credit account')}</option>
+                {paymentAccountId && !paymentAccounts.some((account) => account.id === paymentAccountId) && <option value={paymentAccountId} disabled>{t('الحساب الأصلي غير متاح — اختر حساباً', 'Original account unavailable — choose an account')}</option>}
                 {paymentAccounts.map((account) => <option value={account.id} key={account.id}>{account.code} - {account.name_ar}</option>)}
               </select>
             </label>
@@ -506,14 +499,20 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
             <Receipt className="h-4 w-4 text-emerald-700" />
             <h3 className="font-bold text-slate-900">{t('سجل فواتير المشتريات', 'Purchase invoice register')}</h3>
           </div>
+          <div className="flex flex-wrap gap-2">
+          <button type="button" disabled={loading || Boolean(error) || !invoices.length} onClick={() => setPrintSelection({ type: 'register' })} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-300 px-4 py-2 text-sm font-bold text-slate-700 disabled:opacity-50">
+            <Printer className="h-4 w-4" />{t('طباعة السجل', 'Print register')}
+          </button>
           {onOpenCreate && (
-            <button type="button" onClick={onOpenCreate} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-800">
+            <button type="button" onClick={() => onOpenCreate()} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-800">
               <Plus className="h-4 w-4" />
               {t('فاتورة مشتريات جديدة', 'New purchase invoice')}
             </button>
           )}
+          </div>
         </div>
         {error && <div role="alert" className="m-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</div>}
+        {duplicateNotice && <div role="alert" className="m-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">{duplicateNotice}</div>}
         {successMessage && <div role="status" className="m-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{successMessage}</div>}
         {loading ? (
           <div className="flex items-center justify-center gap-2 p-9 text-sm text-slate-500"><Loader2 className="h-5 w-5 animate-spin" />{t('جاري تحميل فواتير المشتريات...', 'Loading purchase invoices...')}</div>
@@ -531,18 +530,30 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
                   <th className="px-5 py-3">{t('ضريبة المدخلات', 'Input VAT')}</th>
                   <th className="px-5 py-3">{t('الإجمالي', 'Total')}</th>
                   <th className="px-5 py-3">{t('المرفق', 'Attachment')}</th>
+                  <th className="px-5 py-3">{t('الإجراءات', 'Actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {invoices.map((invoice) => (
                   <tr key={invoice.id}>
                     <td className="px-5 py-3.5 font-mono font-semibold">{invoice.invoice_number}</td>
-                    <td className="px-5 py-3.5">{supplierNames[invoice.supplier_id] || '—'}</td>
+                    <td className="px-5 py-3.5">{invoiceSuppliers[invoice.supplier_id]?.name || '—'}</td>
                     <td className="px-5 py-3.5">{formatDate(invoice.invoice_date, language)}</td>
                     <td className="px-5 py-3.5 font-mono">{formatCurrency(invoice.subtotal, language)}</td>
                     <td className="px-5 py-3.5 font-mono">{formatCurrency(invoice.vat_amount, language)}</td>
                     <td className="px-5 py-3.5 font-mono font-bold text-emerald-800">{formatCurrency(invoice.total_amount, language)}</td>
                     <td className="px-5 py-3.5">{invoice.attachment_url ? <AttachmentLink path={invoice.attachment_url} label={t('عرض', 'View')} /> : '—'}</td>
+                    <td className="px-5 py-3.5"><div className="flex gap-2">
+                      <button type="button" title={t('عرض وطباعة', 'View & print')} aria-label={t(`عرض وطباعة ${invoice.invoice_number}`, `View and print ${invoice.invoice_number}`)} onClick={() => setPrintSelection({ type: 'invoice', invoice })} className="rounded-lg border border-slate-200 p-2 text-emerald-700 hover:bg-emerald-50"><Eye className="h-4 w-4" /></button>
+                      {onOpenCreate && <button type="button" title={t('نسخ الفاتورة', 'Duplicate invoice')} aria-label={t(`نسخ ${invoice.invoice_number}`, `Duplicate ${invoice.invoice_number}`)} onClick={() => {
+                        if (!canDuplicatePurchaseAtRate(invoice, region.tax_rate)) {
+                          setDuplicateNotice(t('تختلف ضريبة الفاتورة عن إعداد الضريبة الحالي؛ لا يمكن نسخها تلقائياً.', 'The invoice tax differs from the current tax setting; it cannot be copied automatically.'));
+                        } else {
+                          setDuplicateNotice('');
+                          onOpenCreate(invoice);
+                        }
+                      }} className="rounded-lg border border-slate-200 p-2 text-indigo-700 hover:bg-indigo-50"><Copy className="h-4 w-4" /></button>}
+                    </div></td>
                   </tr>
                 ))}
               </tbody>
@@ -551,6 +562,7 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
         )}
       </section>
       )}
+      {printSelection && <PurchasePrintModal org={org} invoices={invoices} suppliers={invoiceSuppliers} invoice={printSelection.invoice} attachment={printSelection.invoice?.attachment_url ? <AttachmentLink path={printSelection.invoice.attachment_url} label={t('عرض المرفق', 'View attachment')} /> : null} onClose={() => setPrintSelection(null)} />}
     </div>
   );
 }
