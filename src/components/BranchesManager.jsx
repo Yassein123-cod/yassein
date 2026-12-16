@@ -3,7 +3,7 @@ import { Plus, Wallet, MapPin, Loader2, CheckCircle2, Pencil } from 'lucide-reac
 import { supabase } from '../lib/supabase';
 import { useLanguage } from '../i18n/LanguageContext';
 
-export default function BranchesManager({ org, activeBranch, onSelectBranch, onAccountCreated }) {
+export default function BranchesManager({ org, activeBranch, onSelectBranch, onAccountCreated, focusBranchId }) {
   const { language, t } = useLanguage();
   const dir = language === 'ar' ? 'rtl' : 'ltr';
   const [branches, setBranches] = useState([]);
@@ -54,6 +54,15 @@ export default function BranchesManager({ org, activeBranch, onSelectBranch, onA
   useEffect(() => {
     fetchBranches();
   }, [fetchBranches]);
+
+  useEffect(() => {
+    if (loading || !focusBranchId) return;
+    const element = document.getElementById(`branch-detail-${focusBranchId}`);
+    if (element) {
+      element.focus({ preventScroll: true });
+      element.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+  }, [loading, focusBranchId]);
 
   const handleAddBranch = async (e) => {
     e.preventDefault();
@@ -267,8 +276,10 @@ export default function BranchesManager({ org, activeBranch, onSelectBranch, onA
               return (
                 <div
                   key={br.id}
+                  id={`branch-detail-${br.id}`}
+                  tabIndex={focusBranchId === br.id ? -1 : undefined}
                   className={`rounded-xl p-5 border-2 transition flex flex-col justify-between gap-4 ${
-                    isSelected
+                    isSelected || focusBranchId === br.id
                       ? 'border-indigo-600 bg-indigo-50/30'
                       : 'border-slate-200 bg-white hover:border-slate-300'
                   }`}

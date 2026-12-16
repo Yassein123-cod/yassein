@@ -41,6 +41,12 @@ Apply `supabase/migrations/20261208000006_bank_reconciliation.sql` (after the tw
 - "Settle differences & post commissions" calls `post_bank_reconciliation()`, which in one transaction saves the session and items and posts one entry (Dr commission expense / Cr bank). Each journal line and each statement row can be reconciled only once (unique indexes), so re-uploading a statement never double-posts. Reconciled journal lines cannot be edited or deleted afterwards.
 - Writes go through the function only; users can read their own organization's sessions (RLS). Expired subscriptions cannot post.
 
+## Consolidated branch P&L
+
+The authenticated dashboard's "Consolidated branch P&L" compares posted journal movements by entry date and branch. Revenue is credit less debit on revenue accounts; expenses are debit less credit on expense accounts under code 5, grouped by their highest available account below 5. Sales invoices, purchase invoices, and expense vouchers contribute through their posted entries only, avoiding double counting; documents without posted entries are not included. Unassigned or unavailable branches are shown separately when all branches are selected.
+
+The report supports date and multi-branch filters, UTF-8 BOM CSV export and A4 printing. It reads pages of up to 30,000 records per query and reports an error instead of returning partial results if that limit is reached; choose a shorter period in that case.
+
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 
 Currently, two official plugins are available:

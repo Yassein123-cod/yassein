@@ -36,6 +36,7 @@ import BranchesManager from './BranchesManager';
 import PosTerminal from './PosTerminal';
 import JournalEntries from './JournalEntries';
 import FinancialReports from './FinancialReports';
+import BranchProfitLoss from './BranchProfitLoss';
 import ExpensesAndTransfers from './ExpensesAndTransfers';
 import AccountStatement from './AccountStatement';
 import InvoiceHistory from './InvoiceHistory';
@@ -107,6 +108,14 @@ const NAV_GROUPS = [
         tab: 'reports',
         reportTab: 'trial-balance',
         icon: FileSpreadsheet
+      },
+      {
+        id: 'branchProfitLoss',
+        label: 'تقرير الفروع الموحد',
+        labelEn: 'Consolidated branch P&L',
+        tab: 'branchProfitLoss',
+        route: 'branch-profit-loss',
+        icon: GitBranch
       }
     ]
   },
@@ -447,6 +456,7 @@ export default function Dashboard({ workspace, onSignOut }) {
   const [initialNavigation] = useState(getInitialNavigation);
   const [org, setOrg] = useState(workspace.org);
   const [activeBranch, setActiveBranch] = useState(workspace.branch);
+  const [branchDetailsId, setBranchDetailsId] = useState(null);
   const [branches, setBranches] = useState([]);
   const [branchesLoading, setBranchesLoading] = useState(true);
   const [branchesError, setBranchesError] = useState('');
@@ -624,6 +634,7 @@ export default function Dashboard({ workspace, onSignOut }) {
       setQuickMenuOpen(false);
       return;
     }
+    if (item.tab !== 'branches') setBranchDetailsId(null);
     setActiveNavItem(item.id);
     setActiveTab(item.tab);
     if (item.reportTab) setActiveReportTab(item.reportTab);
@@ -1131,6 +1142,12 @@ export default function Dashboard({ workspace, onSignOut }) {
             onReportChange={selectReportTab}
           />
         )}
+        {activeTab === 'branchProfitLoss' && (
+          <BranchProfitLoss org={org} onPrintReport={printReport} onOpenBranch={(branchId) => {
+            setBranchDetailsId(branchId);
+            navigate({ id: 'branches', tab: 'branches', group: 'organization' });
+          }} />
+        )}
 
         {activeTab === 'invoices' && <InvoiceHistory org={org} />}
         {(activeTab === 'items' || activeTab === 'newItem') && (
@@ -1247,6 +1264,7 @@ export default function Dashboard({ workspace, onSignOut }) {
             <BranchesManager
               org={org}
               activeBranch={activeBranch}
+              focusBranchId={branchDetailsId}
               onSelectBranch={(br) => setActiveBranch(br)}
               onAccountCreated={async () => {
                 await Promise.all([refreshAccounts(), refreshBranches()]);
