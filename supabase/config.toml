@@ -1,0 +1,2 @@
+[functions.send-daily-whatsapp-summary]
+verify_jwt = false

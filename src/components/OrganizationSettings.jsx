@@ -4,11 +4,12 @@ import { supabase } from '../lib/supabase';
 import { useLanguage } from '../i18n/LanguageContext';
 import RegionFields from './RegionFields';
 import GeminiKeySettings from './GeminiKeySettings';
+import DailyWhatsAppSummarySettings from './DailyWhatsAppSummarySettings';
 import { organizationRegion, validRegion } from '../config/regions';
 
 const DEFAULT_ORGANIZATION_ADDRESS = 'المملكة العربية السعودية';
 
-export default function OrganizationSettings({ org, onOrganizationUpdated }) {
+export default function OrganizationSettings({ org, userRole, onOrganizationUpdated }) {
   const { language, t } = useLanguage();
   const dir = language === 'ar' ? 'rtl' : 'ltr';
   const [name, setName] = useState(org.name || '');
@@ -181,6 +182,7 @@ export default function OrganizationSettings({ org, onOrganizationUpdated }) {
         </form>
       </div>
       <GeminiKeySettings orgId={org.id} />
+      {['owner', 'admin'].includes(userRole) && <DailyWhatsAppSummarySettings key={org.id} org={org} />}
     </section>
   );
 }

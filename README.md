@@ -47,6 +47,38 @@ The authenticated dashboard's "Consolidated branch P&L" compares posted journal 
 
 The report supports date and multi-branch filters, UTF-8 BOM CSV export and A4 printing. It reads pages of up to 30,000 records per query and reports an error instead of returning partial results if that limit is reached; choose a shorter period in that case.
 
+## Daily WhatsApp summary
+
+Apply `supabase/migrations/20261216000013_daily_whatsapp_summary.sql` after the preceding migrations, testing first on a staging database. Settings are stored separately from the organization row so their phone numbers and delivery log are restricted by RLS to organization owners and admins. The feature is initially disabled. Owners and admins can preview today's data, send manually via WhatsApp, and save up to two Saudi or Egyptian mobile numbers, a message language and a send time.
+
+- Sales are taken from invoices linked to posted entries; payment breakdowns use invoice totals including VAT and distinguish cash, card, transfer, installments, credit and other methods. Revenue and expense totals come from posted ledger lines and profit is revenue minus expenses, **not cash flow**. Manual revenue can therefore make accounting revenue differ from invoice sales. Unbalanced entries and inconsistent invoice totals cause an error rather than a partial summary. Unassigned movements are shown separately.
+- The report groups by **journal entry date**. Current POS code derives that date from UTC; invoices created around local midnight may therefore appear on the neighboring accounting date. Historical records are not rewritten. Riyadh and Cairo time determine today's date and the scheduled minute; at 00:00 the summary covers the previous date, at other times it covers the current date. If Cairo advances past midnight for daylight saving, the 00:00 summary runs at the first local minute of the new day. Other countries are not supported.
+- Manual delivery opens a `wa.me` link with the full multiline message; the user must confirm sending in WhatsApp. This shares the recipient number and financial summary with WhatsApp.
+
+### Automatic delivery setup
+
+Automatic delivery is **not active merely because the switch is enabled**. An administrator must complete the following:
+
+1. Obtain user consent and an approved Meta WhatsApp Cloud API **body-only** template, with exactly one positional text parameter (`{{1}}`), no header, footer or buttons, and approved Arabic and English language variants under the same template name. The parameter contains the complete summary on one line (Meta template parameters cannot contain line breaks); the template supplies any fixed surrounding text. The parameter and complete expanded template must fit Meta's 32,768-character body-only limit. Delivery fails explicitly instead of truncating the summary.
+2. Deploy the function with a recent Supabase CLI using `supabase functions deploy send-daily-whatsapp-summary --use-api --project-ref <project-ref>`. The `--use-api` option is required because the function shares aggregation code from `src/services`. `supabase/config.toml` disables JWT verification for this function only; it authenticates requests using the scheduler secret below instead.
+3. Configure Supabase Edge Function secrets: `WHATSAPP_API_URL` (the HTTPS `graph.facebook.com/<version>/<phone-number-id>/messages` endpoint), `WHATSAPP_API_TOKEN`, `WHATSAPP_TEMPLATE_NAME`, `WHATSAPP_TEMPLATE_LANGUAGE_AR`, `WHATSAPP_TEMPLATE_LANGUAGE_EN`, and a random `DAILY_SUMMARY_CRON_SECRET` of at least 32 characters. Supabase supplies `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`. Never put these secrets in the client or source control. The API endpoint must be the Meta Graph host; redirects are rejected.
+4. Configure a trusted scheduler to POST to the deployed function **every minute**, with the secret in the `x-cron-secret` header. For Supabase Cron, enable `pg_cron`, `pg_net` and Vault, store the function URL and scheduler secret in Vault, then create the job below as a database administrator. Replace neither secret with a literal in the job text.
+
+```sql
+SELECT cron.schedule('daily-whatsapp-summary', '* * * * *', $$
+  SELECT net.http_post(
+    url := (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'daily_summary_function_url'),
+    headers := jsonb_build_object(
+      'Content-Type', 'application/json',
+      'x-cron-secret', (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'daily_summary_cron_secret')
+    ),
+    body := '{}'::jsonb
+  );
+$$);
+```
+
+Monitor the HTTP response and function logs; scheduling the SQL call alone does not establish that delivery succeeded. The function runs only at the configured local minute and ignores expired subscriptions. A unique organization/date/recipient-slot claim prevents repeated scheduler invocations from resending. A network timeout, provider 5xx, or interrupted run has an **unknown** outcome; failed, unknown and stuck `sending` claims are not retried automatically, to avoid duplicates. Check Meta and the restricted delivery log before any operator-initiated retry. Provider acceptance (`sent`) is not proof of delivery or reading. Summary preparation and configuration failures return HTTP 500/503 and require scheduler monitoring. No message content, phone number or token is written to the delivery log.
+
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 
 Currently, two official plugins are available:

@@ -1199,7 +1199,7 @@ export default function Dashboard({ workspace, onSignOut }) {
         )}
 
         {activeTab === 'settings' && (
-          <OrganizationSettings org={org} onOrganizationUpdated={setOrg} />
+          <OrganizationSettings org={org} userRole={orgUser.role} onOrganizationUpdated={setOrg} />
         )}
         {activeTab === 'bankReconciliation' && (
           <BankReconciliation
