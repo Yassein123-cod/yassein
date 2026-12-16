@@ -9,6 +9,7 @@ import { formatCurrency, formatDate, formatDateTime } from '../utils/formatters'
 import LanguageToggle from './LanguageToggle';
 import { FloatingWhatsApp } from './PublicSite';
 import { DemoPaymentChart, DemoTrendChart } from './DemoCharts';
+import DemoReportsHub from './DemoReportsHub';
 import './DemoPage.css';
 
 const ACCOUNTS = [
@@ -237,15 +238,7 @@ export default function DemoPage({ onSignUp, onBack }) {
             </section>
           )}
           {activeTab === 'reports' && (
-            <section className="demo-card"><h2>{t('ملخص قائمة الدخل', 'Income statement summary')}</h2>
-              <p className="demo-muted">{t('فترة افتراضية', 'Sample period')}: {period}</p>
-              <dl className="demo-report">
-                <div><dt>{t('الإيرادات قبل الضريبة', 'Revenue before VAT')}</dt><dd>{money(data.current.revenue)}</dd></div>
-                <div><dt>{t('المصروفات التشغيلية', 'Operating expenses')}</dt><dd>{money(data.current.expenses)}</dd></div>
-                <div><dt>{t('صافي الربح', 'Net profit')}</dt><dd>{money(data.current.profit)}</dd></div>
-                <div><dt>{t('ضريبة القيمة المضافة على المبيعات', 'VAT on sales')}</dt><dd>{money(data.outputTax)}</dd></div>
-              </dl>
-            </section>
+            <DemoReportsHub data={data} market={market} money={money} period={period} />
           )}
         </main>
       </div>

@@ -101,3 +101,105 @@ export function createDemoDashboard(market, now) {
     }
   };
 }
+
+export function createDemoReports(data, market) {
+  const { revenue, expenses, profit } = data.current;
+  const profitMargin = Math.floor(profit / revenue * 1000) / 10;
+  const expenseRows = [
+    { name: ['الرواتب', 'Salaries'], value: 22000 },
+    { name: ['الإيجارات', 'Rent'], value: 9000 },
+    { name: ['التسويق', 'Marketing'], value: 5000 },
+    { name: ['التشغيل', 'Operations'], value: 6800 }
+  ];
+  const cash = 28000;
+  const closingCash = demoRound(data.sales - expenses - data.inputTax);
+  const bank = demoRound(closingCash - cash);
+  const row = (name, value, base, group) => ({ name, value, base, group });
+  const debit = ['مدين', 'Debit'];
+  const credit = ['دائن', 'Credit'];
+  const branch = ['الفروع', 'Branches'];
+  const payment = ['طرق الدفع', 'Payment methods'];
+  const sales = ['المبيعات', 'Sales'];
+  const balances = ['الأرصدة', 'Balances'];
+  return [
+    {
+      id: 'income', title: ['قائمة الدخل (الأرباح والخسائر)', 'Income statement (profit and loss)'],
+      highlights: [
+        { name: ['صافي الربح', 'Net profit'], value: profit },
+        { name: ['هامش الربح (بالاقتطاع)', 'Profit margin (truncated)'], text: `${profitMargin.toFixed(1)}%` }
+      ],
+      note: ['هامش الربح مقتطع إلى منزلة عشرية واحدة.', 'Profit margin is truncated to one decimal place.'],
+      basis: ['النسبة من الإيرادات قبل الضريبة', 'Percentage of revenue before VAT'],
+      rows: [
+        row(['الإيرادات قبل الضريبة', 'Revenue before VAT'], revenue, revenue),
+        row(['المصروفات التشغيلية', 'Operating expenses'], expenses, revenue),
+        { ...row(['صافي الربح', 'Net profit'], profit, revenue), percentage: profitMargin }
+      ]
+    },
+    {
+      id: 'vat', title: ['إقرار ضريبة القيمة المضافة', 'VAT return'],
+      subtitle: market === 'SA' ? 'ZATCA' : 'ETA',
+      highlights: [
+        { name: ['ضريبة المخرجات', 'Output VAT'], value: data.outputTax },
+        { name: ['ضريبة المدخلات', 'Input VAT'], value: data.inputTax },
+        { name: ['صافي الضريبة المستحقة', 'Net VAT due'], value: data.taxDue }
+      ],
+      note: ['حساب توضيحي بافتراض خصم ضريبة المصروفات بالكامل، وليس إقراراً مقدماً للجهة الضريبية.', 'Illustrative calculation assuming all expense VAT is deductible; not a return filed with the tax authority.'],
+      basis: ['النسبة من ضريبة المخرجات', 'Percentage of output VAT'],
+      rows: [
+        row(['ضريبة المخرجات', 'Output VAT'], data.outputTax, data.outputTax),
+        row(['ضريبة المدخلات', 'Input VAT'], data.inputTax, data.outputTax),
+        row(['صافي الضريبة المستحقة', 'Net VAT due'], data.taxDue, data.outputTax)
+      ]
+    },
+    {
+      id: 'trial', title: ['ميزان المراجعة وكشوف الحسابات', 'Trial balance and account statements'],
+      highlights: [
+        { name: ['إجمالي المدين', 'Total debits'], value: data.sales },
+        { name: ['إجمالي الدائن', 'Total credits'], value: data.sales }
+      ],
+      note: ['أرصدة افتراضية للفترة بافتراض تحصيل المبيعات وسداد المصروفات وضريبتها.', 'Illustrative period balances assuming sales are collected and expenses and their VAT are paid.'],
+      basis: ['النسبة من إجمالي كل جانب', 'Percentage of each side total'],
+      rows: [
+        row(['النقدية بالصناديق', 'Cash on hand'], cash, data.sales, debit),
+        row(['البنوك', 'Bank'], bank, data.sales, debit),
+        row(['المصروفات التشغيلية', 'Operating expenses'], expenses, data.sales, debit),
+        row(['ضريبة المدخلات', 'Input VAT'], data.inputTax, data.sales, debit),
+        row(['الإيرادات', 'Revenue'], revenue, data.sales, credit),
+        row(['ضريبة المخرجات', 'Output VAT'], data.outputTax, data.sales, credit)
+      ]
+    },
+    {
+      id: 'branches', title: ['تقرير مبيعات الفروع ونقاط البيع', 'Branch and POS sales report'],
+      highlights: data.branches.map(({ name, revenue: value }) => ({ name, value })),
+      basis: ['النسبة من مبيعات كل مجموعة قبل الضريبة', 'Percentage of each group’s sales before VAT'],
+      rows: [
+        ...data.branches.map(({ name, revenue: value }) => row(name, value, revenue, branch)),
+        ...data.payments.map(({ name, value }) => row(name, value, revenue, payment))
+      ]
+    },
+    {
+      id: 'expenses', title: ['تقرير المصروفات التشغيلية', 'Operating expenses report'],
+      highlights: expenseRows,
+      basis: ['النسبة من المصروفات التشغيلية', 'Percentage of operating expenses'],
+      rows: expenseRows.map(({ name, value }) => row(name, value, expenses))
+    },
+    {
+      id: 'cashflow', title: ['ملخص التدفقات النقدية', 'Cash flow summary'],
+      highlights: [
+        { name: ['النقدية', 'Cash'], value: cash },
+        { name: ['البنوك', 'Bank'], value: bank },
+        { name: ['الرصيد المتاح', 'Available balance'], value: closingCash }
+      ],
+      note: ['رصيد افتتاحي افتراضي صفر؛ المبيعات محصلة والمصروفات وضريبتها مسددة.', 'Illustrative zero opening balance; sales are collected and expenses and their VAT are paid.'],
+      basis: ['النسبة من المبيعات المحصلة شامل الضريبة', 'Percentage of sales collected including VAT'],
+      rows: [
+        row(['المبيعات المحصلة', 'Sales collected'], data.sales, data.sales, sales),
+        row(['المصروفات المسددة شامل الضريبة', 'Expenses paid including VAT'], demoRound(expenses + data.inputTax), data.sales, sales),
+        row(['النقدية بالصناديق', 'Cash on hand'], cash, data.sales, balances),
+        row(['البنوك', 'Bank'], bank, data.sales, balances),
+        row(['الرصيد النقدي والبنكي المتاح', 'Available cash and bank balance'], closingCash, data.sales, balances)
+      ]
+    }
+  ];
+}

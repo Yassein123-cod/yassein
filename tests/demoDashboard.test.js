@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDemoDashboard, demoRound } from '../src/utils/demoDashboard.js';
+import { createDemoDashboard, createDemoReports, demoRound } from '../src/utils/demoDashboard.js';
 
 for (const [market, rate, currency] of [['SA', 0.15, 'SAR'], ['EG', 0.14, 'EGP']]) {
   test(`demo figures remain consistent for ${market}`, () => {
@@ -26,6 +26,19 @@ for (const [market, rate, currency] of [['SA', 0.15, 'SAR'], ['EG', 0.14, 'EGP']
     assert.ok(data.services[0].revenue >= data.services[1].revenue);
     assert.equal(data.current.profit, data.current.revenue - data.current.expenses);
     assert.equal(data.taxDue, demoRound(data.outputTax - data.inputTax));
+    const reports = createDemoReports(data, market);
+    assert.deepEqual(reports.map(({ id }) => id), ['income', 'vat', 'trial', 'branches', 'expenses', 'cashflow']);
+    assert.equal(reports[0].highlights[1].text, '66.8%');
+    assert.equal(reports[0].rows[2].percentage, 66.8);
+    assert.equal(sum(reports[4].rows, 'value'), data.current.expenses);
+    const trial = reports[2].rows;
+    assert.equal(sum(trial.slice(0, 4), 'value'), data.sales);
+    assert.equal(sum(trial.slice(4), 'value'), data.sales);
+    assert.equal(sum(reports[3].rows.slice(0, 3), 'value'), data.current.revenue);
+    assert.equal(sum(reports[3].rows.slice(3), 'value'), data.current.revenue);
+    const cashflow = reports[5].rows;
+    assert.equal(demoRound(cashflow[0].value - cashflow[1].value), cashflow[4].value);
+    assert.equal(demoRound(cashflow[2].value + cashflow[3].value), cashflow[4].value);
     assert.equal(data.growth.revenue.toFixed(1), '18.4');
     assert.deepEqual(data.months.map(({ date }) => [date.getFullYear(), date.getMonth()]), [
       [2025, 7], [2025, 8], [2025, 9], [2025, 10], [2025, 11], [2026, 0]
