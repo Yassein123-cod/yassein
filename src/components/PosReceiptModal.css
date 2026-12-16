@@ -20,6 +20,18 @@
   box-shadow: 0 24px 80px rgb(15 23 42 / 30%);
 }
 
+.pos-receipt-public {
+  position: static;
+  min-height: 100vh;
+  align-items: flex-start;
+  background: #f1f5f9;
+}
+
+.pos-receipt-public .pos-receipt-dialog {
+  max-height: none;
+  overflow: visible;
+}
+
 .pos-receipt-actions {
   display: flex;
   align-items: center;

@@ -10,6 +10,7 @@ import { FloatingWhatsApp, LegalPage } from './components/PublicSite';
 import DemoPage from './components/DemoPage';
 import SeoPage from './components/SeoPage';
 import PageHead from './components/PageHead';
+import PublicInvoiceViewer from './components/PublicInvoiceViewer';
 import { SEO_ROUTES, publicPath, publicRoute } from './seo/metadata';
 import { useLanguage } from './i18n/LanguageContext';
 
@@ -50,6 +51,10 @@ export default function App() {
     setAuthMode('signup');
   };
 
+  const invoiceMatch = path.match(/^\/invoice\/([^/]+)$/);
+  if (invoiceMatch) {
+    return <PublicInvoiceViewer key={invoiceMatch[1]} token={invoiceMatch[1]} />;
+  }
   if (path === '/demo') {
     return <DemoPage onSignUp={openSignUp} onBack={() => leaveDemo()} />;
   }

@@ -16,6 +16,7 @@ import { createPosInvoiceAndEntry } from '../services/posService';
 import { calculatePosTotals } from '../services/posCalculations';
 import { supabase } from '../lib/supabase';
 import PosReceiptModal from './PosReceiptModal';
+import InvoiceWhatsAppButton from './InvoiceWhatsAppButton';
 import { useLanguage } from '../i18n/LanguageContext';
 import { formatCurrency as formatLocalizedCurrency, formatNumber } from '../utils/formatters';
 import { organizationRegion } from '../config/regions';
@@ -407,6 +408,7 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
                 </div>
               </div>
             </div>
+            <div className="flex flex-wrap gap-2">
             <button
               type="button"
               onClick={() => setReceiptModalOpen(true)}
@@ -415,6 +417,8 @@ export default function PosTerminal({ org, activeBranch, onInvoiceCreated }) {
               <Eye className="h-4 w-4" />
               {t('معاينة آخر فاتورة', 'Preview Latest Invoice')}
             </button>
+            <InvoiceWhatsAppButton invoice={lastReceipt.invoice} org={org} />
+            </div>
           </div>
         )}
       </div>

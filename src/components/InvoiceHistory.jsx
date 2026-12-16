@@ -3,53 +3,15 @@ import { Edit3, Eye, Loader2, Receipt, RefreshCw } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import PosReceiptModal from './PosReceiptModal';
 import InvoiceEditModal from './InvoiceEditModal';
+import InvoiceWhatsAppButton from './InvoiceWhatsAppButton';
 import { useLanguage } from '../i18n/LanguageContext';
 import { organizationRegion } from '../config/regions';
-import { createInvoiceQr, createZatcaPayload } from '../utils/invoiceQr';
+import { prepareInvoiceReceipt } from '../services/invoiceReceipt';
 import {
   formatCurrency as formatLocalizedCurrency,
   formatDate,
-  formatDateTime,
-  formatNumber
+  formatDateTime
 } from '../utils/formatters';
-
-const formatAmount = (value) => formatNumber(value, { useGrouping: false });
-
-function readInvoiceItems(value) {
-  if (Array.isArray(value)) return value;
-  if (typeof value !== 'string') return [];
-
-  try {
-    const parsed = JSON.parse(value);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-function readZatcaFields(payload) {
-  if (!payload || payload.startsWith('NamatZATCA|')) return {};
-
-  try {
-    const bytes = Uint8Array.from(atob(payload), (character) => character.charCodeAt(0));
-    const fields = {};
-    let offset = 0;
-    for (let expectedTag = 1; expectedTag <= 5; expectedTag += 1) {
-      if (offset + 2 > bytes.length || bytes[offset] !== expectedTag) return {};
-      const length = bytes[offset + 1];
-      const valueStart = offset + 2;
-      const valueEnd = valueStart + length;
-      if (valueEnd > bytes.length) return {};
-      fields[expectedTag] = new TextDecoder().decode(bytes.subarray(valueStart, valueEnd));
-      offset = valueEnd;
-    }
-    return offset === bytes.length
-      ? { organizationName: fields[1], vatNumber: fields[2], issuedAt: fields[3] }
-      : {};
-  } catch {
-    return {};
-  }
-}
 
 export default function InvoiceHistory({ org }) {
   const { language, t } = useLanguage();
@@ -67,24 +29,29 @@ export default function InvoiceHistory({ org }) {
   const [errorMsg, setErrorMsg] = useState('');
 
   const queryInvoices = useCallback(async () => {
-    const [invoiceResult, branchResult] = await Promise.all([
+    const [invoiceResult, branchResult, customerResult] = await Promise.all([
       supabase
         .from('invoices')
         .select('*')
         .eq('org_id', org.id)
         .order('created_at', { ascending: false }),
-      supabase.from('branches').select('id, name').eq('org_id', org.id)
+      supabase.from('branches').select('id, name').eq('org_id', org.id),
+      supabase.from('business_partners').select('id, phone').eq('org_id', org.id).eq('partner_type', 'customer')
     ]);
 
     if (invoiceResult.error) throw invoiceResult.error;
     if (branchResult.error) throw branchResult.error;
+    if (customerResult.error) throw customerResult.error;
 
     const branches = {};
     (branchResult.data || []).forEach((branch) => {
       branches[branch.id] = branch.name;
     });
 
-    return { branches, invoices: invoiceResult.data || [] };
+    const phones = new Map((customerResult.data || []).map((customer) => [customer.id, customer.phone]));
+    return { branches, invoices: (invoiceResult.data || []).map((invoice) => ({
+      ...invoice, customer_phone: invoice.customer_phone || phones.get(invoice.customer_id) || null
+    })) };
   }, [org.id]);
 
   useEffect(() => {
@@ -123,72 +90,11 @@ export default function InvoiceHistory({ org }) {
   };
 
   const openReceipt = (invoice) => {
-    const branchName = branchesById[invoice.branch_id] || t('الفرع', 'Branch');
-    const savedItems = readInvoiceItems(invoice.items);
-    const savedZatcaFields = readZatcaFields(invoice.zatca_qr);
-    const isSaudi = (invoice.country_code ?? region.country_code) === 'SA';
-    let standardFields = {};
-    if (!isSaudi && invoice.invoice_qr) {
-      try {
-        standardFields = JSON.parse(invoice.invoice_qr);
-      } catch {
-        setErrorMsg(t('بيانات رمز الفاتورة المحفوظ غير صالحة.', 'The saved invoice QR data is invalid.'));
-        return;
-      }
+    try {
+      setSelectedInvoice(prepareInvoiceReceipt(invoice, org, branchesById[invoice.branch_id] || t('الفرع', 'Branch'), t));
+    } catch (error) {
+      setErrorMsg(error.message);
     }
-    const issuedAt = savedZatcaFields.issuedAt || standardFields.issuedAt || invoice.created_at || invoice.invoice_date || '';
-    const hasSavedTlv = Boolean(savedZatcaFields.organizationName && savedZatcaFields.issuedAt);
-    let receiptInvoice = invoice;
-    let qrReconstructed = false;
-
-    if (isSaudi && !hasSavedTlv && issuedAt) {
-      try {
-        receiptInvoice = {
-          ...invoice,
-          zatca_qr: createZatcaPayload([
-            org.name || t('بيانات المنشأة غير متوفرة', 'Organization details unavailable'),
-            org.vat_number || '',
-            issuedAt,
-            formatAmount(invoice.total_amount),
-            formatAmount(invoice.vat_amount)
-          ])
-        };
-        qrReconstructed = true;
-      } catch (error) {
-        setErrorMsg(error.message);
-        return;
-      }
-    }
-    if (!isSaudi && !invoice.invoice_qr && issuedAt) {
-      receiptInvoice = {
-        ...invoice,
-        invoice_qr: createInvoiceQr({
-          invoiceNumber: invoice.invoice_number, organizationName: org.name, issuedAt,
-          total: formatAmount(invoice.total_amount), tax: formatAmount(invoice.vat_amount),
-          currency: invoice.currency_code ?? region.currency_code
-        })
-      };
-      qrReconstructed = true;
-    }
-
-    setSelectedInvoice({
-      invoice: receiptInvoice,
-      receipt: {
-        issuedAt,
-        items: savedItems,
-        organizationName:
-          savedZatcaFields.organizationName || standardFields.organizationName ||
-          org.name ||
-          t('بيانات المنشأة وقت الإصدار غير متوفرة', 'Organization details were unavailable at the time of issue'),
-        branchName,
-        vatNumber: savedZatcaFields.vatNumber || org.vat_number || '',
-        customerName: invoice.customer_name || '',
-        customerPhone: invoice.customer_phone || '',
-        customerTaxNumber: invoice.customer_tax_number || '',
-        paymentMethod: invoice.payment_method,
-        qrReconstructed
-      }
-    });
   };
 
   return (
@@ -299,6 +205,7 @@ export default function InvoiceHistory({ org }) {
                         <Eye className="h-4 w-4" />
                         {t('معاينة / طباعة', 'Preview / Print')}
                       </button>
+                      <InvoiceWhatsAppButton invoice={invoice} org={org} />
                     </div>
                   </td>
                 </tr>

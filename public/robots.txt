@@ -2,5 +2,7 @@ User-agent: *
 Allow: /
 Allow: /en/
 Disallow: /demo
+Disallow: /invoice/
+Disallow: /en/invoice/
 
 Sitemap: https://www.namat.cloud/sitemap.xml

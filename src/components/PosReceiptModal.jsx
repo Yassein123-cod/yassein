@@ -6,9 +6,11 @@ import { useLanguage } from '../i18n/LanguageContext';
 import { formatDateTime, formatNumber } from '../utils/formatters';
 import { currencyLabel } from '../config/regions';
 import { isZatcaPayload } from '../utils/invoiceQr';
+import InvoiceWhatsAppButton from './InvoiceWhatsAppButton';
+import LanguageToggle from './LanguageToggle';
 import './PosReceiptModal.css';
 
-export default function PosReceiptModal({ receipt, invoice, org, onClose }) {
+export default function PosReceiptModal({ receipt, invoice, org, onClose, publicView = false }) {
   const { language, t } = useLanguage();
   const dir = language === 'ar' ? 'rtl' : 'ltr';
   const formatAmount = (value) => formatNumber(value);
@@ -20,7 +22,7 @@ export default function PosReceiptModal({ receipt, invoice, org, onClose }) {
   };
   const [qrImage, setQrImage] = useState('');
   const [qrError, setQrError] = useState('');
-  const [paperSize, setPaperSize] = useState('80mm');
+  const [paperSize, setPaperSize] = useState(publicView ? 'A4' : '80mm');
   const [logoSrc, setLogoSrc] = useState(org.logo_url || '/logo.png');
   const barcodeRef = useRef(null);
   const canRenderBarcode = /^[\x20-\x7e]+$/.test(String(invoice.invoice_number || ''));
@@ -70,7 +72,7 @@ export default function PosReceiptModal({ receipt, invoice, org, onClose }) {
 
   useEffect(() => {
     const handleKeyDown = (event) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape' && onClose) onClose();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
@@ -84,15 +86,16 @@ export default function PosReceiptModal({ receipt, invoice, org, onClose }) {
   const paymentMethod = paymentMethods[receipt.paymentMethod] || receipt.paymentMethod || t('غير محدد', 'Unspecified');
 
   return (
-    <div className="pos-receipt-overlay" role="presentation">
+    <div className={`pos-receipt-overlay${publicView ? ' pos-receipt-public' : ''}`} role="presentation">
       <section
         className="pos-receipt-dialog"
-        role="dialog"
-        aria-modal="true"
+        role={publicView ? undefined : 'dialog'}
+        aria-modal={publicView ? undefined : 'true'}
         aria-labelledby="pos-receipt-title"
         dir={dir}
       >
         <div className="pos-receipt-actions">
+          {publicView && <LanguageToggle />}
           <label className="pos-receipt-paper-selector">
             <span>{t('مقاس الورق', 'Paper Size')}</span>
             <select value={paperSize} onChange={(event) => setPaperSize(event.target.value)}>
@@ -103,12 +106,14 @@ export default function PosReceiptModal({ receipt, invoice, org, onClose }) {
           <button
             type="button"
             onClick={() => window.print()}
-            disabled={!qrImage}
+            disabled={publicView ? Boolean(qrPayloadValid && !qrImage && !qrError) : !qrImage}
             className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-indigo-700 disabled:cursor-wait disabled:opacity-60"
           >
             <Printer className="h-4 w-4" />
-            {t('طباعة الفاتورة', 'Print Invoice')}
+            {publicView ? t('طباعة / حفظ PDF', 'Print / Save PDF') : t('طباعة الفاتورة', 'Print Invoice')}
           </button>
+          {!publicView && <InvoiceWhatsAppButton invoice={invoice} org={org} />}
+          {!publicView && (
           <button
             type="button"
             onClick={onClose}
@@ -117,6 +122,7 @@ export default function PosReceiptModal({ receipt, invoice, org, onClose }) {
             <X className="h-4 w-4" />
             {t('إغلاق', 'Close')}
           </button>
+          )}
         </div>
 
         <article className="pos-receipt-paper" data-paper-size={paperSize}>
@@ -124,6 +130,7 @@ export default function PosReceiptModal({ receipt, invoice, org, onClose }) {
             <img
               className="pos-receipt-logo"
               src={logoSrc}
+              referrerPolicy="no-referrer"
               alt={t('شعار المنشأة', 'Organization Logo')}
               onError={() => {
                 if (logoSrc !== '/logo.png') setLogoSrc('/logo.png');
