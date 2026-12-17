@@ -1,19 +1,21 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Edit3, Eye, Loader2, Plus, Receipt, RefreshCw } from 'lucide-react';
+import { Edit3, Eye, Loader2, Plus, Receipt, RefreshCw, Trash2 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import PosReceiptModal from './PosReceiptModal';
 import InvoiceEditModal from './InvoiceEditModal';
 import InvoiceWhatsAppButton from './InvoiceWhatsAppButton';
+import DeleteInvoiceDialog from './DeleteInvoiceDialog';
 import { useLanguage } from '../i18n/LanguageContext';
 import { organizationRegion } from '../config/regions';
 import { prepareInvoiceReceipt } from '../services/invoiceReceipt';
+import { deleteSalesInvoice } from '../services/salesInvoiceDeletion';
 import {
   formatCurrency as formatLocalizedCurrency,
   formatDate,
   formatDateTime
 } from '../utils/formatters';
 
-export default function InvoiceHistory({ org, onOpenCreate }) {
+export default function InvoiceHistory({ org, onOpenCreate, canDeleteInvoice = false }) {
   const { language, t } = useLanguage();
   const dir = language === 'ar' ? 'rtl' : 'ltr';
   const region = organizationRegion(org);
@@ -25,6 +27,10 @@ export default function InvoiceHistory({ org, onOpenCreate }) {
   const [branchesById, setBranchesById] = useState({});
   const [selectedInvoice, setSelectedInvoice] = useState(null);
   const [editingInvoice, setEditingInvoice] = useState(null);
+  const [deletingInvoice, setDeletingInvoice] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+  const [successMsg, setSuccessMsg] = useState('');
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -36,7 +42,7 @@ export default function InvoiceHistory({ org, onOpenCreate }) {
         .eq('org_id', org.id)
         .order('created_at', { ascending: false }),
       supabase.from('branches').select('id, name').eq('org_id', org.id),
-      supabase.from('business_partners').select('id, phone').eq('org_id', org.id).eq('partner_type', 'customer')
+      supabase.from('business_partners').select('id, name, phone').eq('org_id', org.id).eq('partner_type', 'customer')
     ]);
 
     if (invoiceResult.error) throw invoiceResult.error;
@@ -48,9 +54,11 @@ export default function InvoiceHistory({ org, onOpenCreate }) {
       branches[branch.id] = branch.name;
     });
 
-    const phones = new Map((customerResult.data || []).map((customer) => [customer.id, customer.phone]));
+    const customers = new Map((customerResult.data || []).map((customer) => [customer.id, customer]));
     return { branches, invoices: (invoiceResult.data || []).map((invoice) => ({
-      ...invoice, customer_phone: invoice.customer_phone || phones.get(invoice.customer_id) || null
+      ...invoice,
+      customer_phone: invoice.customer_phone || customers.get(invoice.customer_id)?.phone || null,
+      customer_display_name: invoice.customer_name || customers.get(invoice.customer_id)?.name || null
     })) };
   }, [org.id]);
 
@@ -97,6 +105,32 @@ export default function InvoiceHistory({ org, onOpenCreate }) {
     }
   };
 
+  const confirmDelete = async () => {
+    if (!canDeleteInvoice || deleting || !deletingInvoice) return;
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      await deleteSalesInvoice(supabase, org.id, deletingInvoice);
+      setInvoices((current) => current.filter((invoice) => invoice.id !== deletingInvoice.id));
+      setDeletingInvoice(null);
+      setErrorMsg('');
+      setSuccessMsg(t('حُذفت الفاتورة وقيدها المحاسبي.', 'The invoice and its journal entry were deleted.'));
+    } catch (error) {
+      const message = String(error?.message || '');
+      setDeleteError(
+        /SALES_CHANGED/.test(message) ? t('تغيرت الفاتورة؛ أعد تحميل السجل ثم حاول مجدداً.', 'The invoice changed; refresh the history and try again.') :
+        /SALES_RECONCILED/.test(message) ? t('لا يمكن حذف فاتورة مرتبطة بتسوية بنكية.', 'A bank-reconciled invoice cannot be deleted.') :
+        /SALES_ENTRY_INVALID/.test(message) ? t('القيد المرتبط غير مطابق للفاتورة؛ راجع المسؤول.', 'The linked journal entry does not match the invoice; contact an administrator.') :
+        /SALES_PERMISSION_DENIED/.test(message) ? t('لا تملك صلاحية حذف الفاتورة.', 'You do not have permission to delete this invoice.') :
+        /SALES_NOT_FOUND/.test(message) ? t('الفاتورة غير موجودة؛ أعد تحميل السجل.', 'The invoice was not found; refresh the history.') :
+        error?.code === 'PGRST202' ? t('الحذف غير متاح؛ يلزم تطبيق ترحيل قاعدة البيانات.', 'Deletion is unavailable; the database migration must be applied.') :
+        message || t('تعذر حذف الفاتورة.', 'Unable to delete the invoice.')
+      );
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   return (
     <section className="invoice-history-screen print-report-area overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" dir={dir}>
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 p-6">
@@ -128,6 +162,7 @@ export default function InvoiceHistory({ org, onOpenCreate }) {
           {errorMsg}
         </div>
       )}
+      {successMsg && <div role="status" className="m-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">{successMsg}</div>}
 
       {loading ? (
         <div className="flex items-center justify-center gap-2 p-12 text-sm text-slate-500">
@@ -209,6 +244,11 @@ export default function InvoiceHistory({ org, onOpenCreate }) {
                         {t('معاينة / طباعة', 'Preview / Print')}
                       </button>
                       <InvoiceWhatsAppButton invoice={invoice} org={org} />
+                      {canDeleteInvoice && <button type="button" title={t('حذف الفاتورة', 'Delete Invoice')} aria-label={t(`حذف الفاتورة ${invoice.invoice_number}`, `Delete Invoice ${invoice.invoice_number}`)} onClick={() => {
+                        setDeleteError('');
+                        setSuccessMsg('');
+                        setDeletingInvoice(invoice);
+                      }} className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-rose-200 p-2 text-rose-700 hover:bg-rose-50"><Trash2 className="h-4 w-4" /></button>}
                     </div>
                   </td>
                 </tr>
@@ -236,6 +276,7 @@ export default function InvoiceHistory({ org, onOpenCreate }) {
           onSaved={fetchInvoices}
         />
       )}
+      {deletingInvoice && <DeleteInvoiceDialog invoice={deletingInvoice} partyName={deletingInvoice.customer_display_name} partyLabel={t('العميل', 'Customer')} total={formatCurrency(deletingInvoice.total_amount, deletingInvoice)} busy={deleting} error={deleteError} onCancel={() => setDeletingInvoice(null)} onConfirm={confirmDelete} />}
     </section>
   );
 }

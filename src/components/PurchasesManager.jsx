@@ -8,6 +8,7 @@ import InvoiceOcrCapture from './InvoiceOcrCapture';
 import AnomalyWarnings from './AnomalyWarnings';
 import AnomalyAlertsPanel from './AnomalyAlertsPanel';
 import PurchasePrintModal from './PurchasePrintModal';
+import DeleteInvoiceDialog from './DeleteInvoiceDialog';
 import { alertsSignature } from '../services/anomalyDetection';
 import { canDuplicatePurchaseAtRate, loadPurchaseRegister, mutatePurchaseInvoice } from '../services/purchaseRegister';
 import { matchSupplier, suggestExpenseAccount, summarizeItems } from '../services/invoiceOcrService';
@@ -63,6 +64,7 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
   const [invoices, setInvoices] = useState([]);
   const [invoiceSuppliers, setInvoiceSuppliers] = useState({});
   const [printSelection, setPrintSelection] = useState(null);
+  const [deletingInvoice, setDeletingInvoice] = useState(null);
   const [duplicateNotice, setDuplicateNotice] = useState('');
   const [actionError, setActionError] = useState('');
   const [branchId, setBranchId] = useState(sourceInvoice?.branch_id || activeBranch?.id || '');
@@ -372,13 +374,14 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
     }
   };
 
-  const deleteInvoice = async (invoice) => {
-    if (!canManagePurchase || saving || !window.confirm(t(`حذف الفاتورة ${invoice.invoice_number} وقيدها؟ لا يمكن التراجع عن الحذف.`, `Delete invoice ${invoice.invoice_number} and its journal entry? This cannot be undone.`))) return;
+  const deleteInvoice = async () => {
+    if (!canManagePurchase || saving || !deletingInvoice) return;
     setSaving(true);
     setActionError('');
     try {
-      await mutatePurchaseInvoice(supabase, org.id, invoice);
-      setInvoices((current) => current.filter((item) => item.id !== invoice.id));
+      await mutatePurchaseInvoice(supabase, org.id, deletingInvoice);
+      setInvoices((current) => current.filter((item) => item.id !== deletingInvoice.id));
+      setDeletingInvoice(null);
       setAlertsRefresh((current) => current + 1);
       setSuccess(t('حُذفت الفاتورة وقيدها.', 'The invoice and its journal entry were deleted.'));
     } catch (failure) {
@@ -573,7 +576,7 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
         </div>
         {error && <div role="alert" className="m-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</div>}
         {duplicateNotice && <div role="alert" className="m-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">{duplicateNotice}</div>}
-        {actionError && <div role="alert" className="m-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{actionError}</div>}
+        {actionError && !deletingInvoice && <div role="alert" className="m-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{actionError}</div>}
         {success && <div role="status" className="m-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{success}</div>}
         {successMessage && <div role="status" className="m-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{successMessage}</div>}
         {loading ? (
@@ -616,7 +619,7 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
                           onOpenCreate(invoice);
                         }
                       }} className="rounded-lg border border-slate-200 p-2 text-indigo-700 hover:bg-indigo-50"><Copy className="h-4 w-4" /></button>}
-                      {canManagePurchase && <button type="button" disabled={saving} title={t('حذف', 'Delete')} aria-label={t(`حذف ${invoice.invoice_number}`, `Delete ${invoice.invoice_number}`)} onClick={() => deleteInvoice(invoice)} className="rounded-lg border border-slate-200 p-2 text-rose-700 hover:bg-rose-50 disabled:opacity-50"><Trash2 className="h-4 w-4" /></button>}
+                      {canManagePurchase && <button type="button" disabled={saving} title={t('حذف الفاتورة', 'Delete Invoice')} aria-label={t(`حذف الفاتورة ${invoice.invoice_number}`, `Delete Invoice ${invoice.invoice_number}`)} onClick={() => { setActionError(''); setSuccess(''); setDeletingInvoice(invoice); }} className="min-h-10 min-w-10 rounded-lg border border-slate-200 p-2 text-rose-700 hover:bg-rose-50 disabled:opacity-50"><Trash2 className="h-4 w-4" /></button>}
                     </div></td>
                   </tr>
                 ))}
@@ -627,6 +630,7 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
       </section>
       )}
       {printSelection && <PurchasePrintModal org={org} invoices={invoices} suppliers={invoiceSuppliers} invoice={printSelection.invoice} attachment={printSelection.invoice?.attachment_url ? <AttachmentLink path={printSelection.invoice.attachment_url} label={t('عرض المرفق', 'View attachment')} /> : null} onClose={() => setPrintSelection(null)} />}
+      {deletingInvoice && <DeleteInvoiceDialog invoice={deletingInvoice} partyName={invoiceSuppliers[deletingInvoice.supplier_id]?.name} partyLabel={t('المورد', 'Supplier')} total={formatCurrency(deletingInvoice.total_amount)} busy={saving} error={actionError} onCancel={() => { setDeletingInvoice(null); setActionError(''); }} onConfirm={deleteInvoice} />}
     </div>
   );
 }

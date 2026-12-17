@@ -1198,7 +1198,7 @@ export default function Dashboard({ workspace, onSignOut }) {
           }} />
         )}
 
-        {activeTab === 'invoices' && <InvoiceHistory org={org} onOpenCreate={() => navigate({ id: 'pos', tab: 'pos', group: 'sales' })} />}
+        {activeTab === 'invoices' && <InvoiceHistory org={org} canDeleteInvoice={['owner', 'admin'].includes(orgUser.role)} onOpenCreate={() => navigate({ id: 'pos', tab: 'pos', group: 'sales' })} />}
         {(activeTab === 'items' || activeTab === 'newItem') && (
           <ItemsManager
             key={activeTab}

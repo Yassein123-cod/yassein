@@ -59,6 +59,12 @@ The register loads all purchase pages and supports printable previews and regist
 
 Owners and admins can edit or delete a posted purchase through `20261216000016_purchase_invoice_mutations.sql`. The database function updates the linked journal entry atomically, rejects changed or bank-reconciled records, and retains an audit snapshot. It preserves the recorded tax and attachment unless explicitly changed. The migration deliberately refuses to run while API roles can modify organization memberships; membership policies, privileged functions, and subscription protections must be reviewed and secured first. Until the migration is applied, the interface reports that purchase mutations are unavailable. Do not apply it to a database with development-wide access policies.
 
+## Sales invoice deletion
+
+Owners and admins can delete sales invoices and their matching posted journal entries after applying `supabase/migrations/20261217000018_sales_invoice_deletion.sql` in sequence. The transaction keeps an owner/admin-only audit snapshot, rejects stale, inconsistent, missing, duplicate, or bank-reconciled entries, and respects subscription write guards. Purchase deletion uses the existing purchase mutation transaction. Direct API deletion from both invoice tables is revoked; integrations must use the respective functions. Reports reload when opened; deleting a sales invoice also invalidates its public sharing link. Purchase attachments remain in private storage.
+
+Test on staging first. The sales migration refuses to install while API roles can directly modify organization memberships; this check does not replace a review of membership policies, privileged functions, existing table permissions, subscription protections, and tenant isolation. Do not deploy on the documented unsafe development database before that review. Deletion is intended for test or unposted documents; consult applicable tax rules and prefer a credit note for submitted or linked invoices.
+
 ## Daily WhatsApp summary
 
 Apply `supabase/migrations/20261216000013_daily_whatsapp_summary.sql` after the preceding migrations, testing first on a staging database. Settings are stored separately from the organization row so their phone numbers and delivery log are restricted by RLS to organization owners and admins. The feature is initially disabled. Owners and admins can preview today's data, send manually via WhatsApp, and save up to two Saudi or Egyptian mobile numbers, a message language and a send time.
