@@ -1366,6 +1366,7 @@ export default function Dashboard({ workspace, onSignOut }) {
             key={activeTab}
             org={org}
             onPrintReport={printReport}
+            canDeleteEntry={['owner', 'admin'].includes(orgUser.role)}
             mode={activeTab === 'newJournal' ? 'create' : 'list'}
             onOpenCreate={() => navigate({ id: 'newJournal', tab: 'newJournal', route: 'new-journal', group: 'accounting' })}
             onBackToList={() => navigate({ id: 'journal', tab: 'journal', group: 'accounting' })}

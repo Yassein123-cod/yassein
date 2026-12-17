@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import {
   FileText,
   Loader2,
@@ -7,7 +7,8 @@ import {
   Plus,
   Printer,
   Pencil,
-  Copy
+  Copy,
+  Trash2
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useLanguage } from '../i18n/LanguageContext';
@@ -15,10 +16,46 @@ import ManualJournalEntryModal from './ManualJournalEntryModal';
 import JournalPrintModal from './JournalPrintModal';
 import ReportPrintHeader from './ReportPrintHeader';
 import { createManualEntryNumber } from '../services/journalService';
+import { checkJournalDeletion, deleteManualJournalEntry } from '../services/journalEntryDeletion';
 import { formatDate, formatNumber } from '../utils/formatters';
 import { currencyLabel } from '../config/regions';
 
-export default function JournalEntries({ org, onPrintReport, mode = 'list', onOpenCreate, onBackToList }) {
+function DeleteJournalDialog({ entry, language, currency, busy, error, onCancel, onConfirm, t }) {
+  const dialogRef = useRef(null);
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+  const debit = entry.lines.reduce((sum, line) => sum + Number(line.debit || 0), 0);
+  const credit = entry.lines.reduce((sum, line) => sum + Number(line.credit || 0), 0);
+  return (
+    <dialog ref={dialogRef} dir={language === 'ar' ? 'rtl' : 'ltr'} aria-labelledby="delete-journal-title"
+      onCancel={(event) => { event.preventDefault(); if (!busy) onCancel(); }}
+      className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-2xl p-0 text-slate-900 shadow-xl backdrop:bg-slate-900/60">
+      <div className="space-y-4 p-5 sm:p-6">
+        <h2 id="delete-journal-title" className="text-lg font-bold">{t('حذف القيد اليومي', 'Delete Journal Entry')}</h2>
+        <p className="text-sm">{t('سيُحذف القيد وبنوده نهائياً. لا يمكن التراجع عن هذا الإجراء.', 'The entry and its lines will be permanently deleted. This cannot be undone.')}</p>
+        <dl className="space-y-2 rounded-xl bg-slate-50 p-4 text-sm">
+          <div className="flex justify-between gap-4"><dt>{t('رقم القيد', 'Entry number')}</dt><dd className="break-all font-bold">{entry.entry_number}</dd></div>
+          <div className="flex justify-between gap-4"><dt>{t('التاريخ', 'Date')}</dt><dd>{formatDate(entry.entry_date, language)}</dd></div>
+          <div className="flex justify-between gap-4"><dt>{t('الوصف', 'Description')}</dt><dd className="break-words text-end">{entry.description || '—'}</dd></div>
+          <div className="flex justify-between gap-4"><dt>{t('إجمالي المدين', 'Total debit')}</dt><dd>{formatNumber(debit)} {currency}</dd></div>
+          <div className="flex justify-between gap-4"><dt>{t('إجمالي الدائن', 'Total credit')}</dt><dd>{formatNumber(credit)} {currency}</dd></div>
+        </dl>
+        {error && <div role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{error}</div>}
+        <div className="flex flex-wrap justify-end gap-2">
+          <button type="button" autoFocus disabled={busy} onClick={onCancel} className="min-h-11 rounded-xl border border-slate-300 px-4 py-2 text-sm font-bold disabled:opacity-50">{t('إلغاء', 'Cancel')}</button>
+          <button type="button" disabled={busy} onClick={onConfirm} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-rose-700 px-4 py-2 text-sm font-bold text-white hover:bg-rose-800 disabled:opacity-50">
+            {busy && <Loader2 className="h-4 w-4 animate-spin" />}{t('تأكيد الحذف', 'Confirm deletion')}
+          </button>
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
+export default function JournalEntries({ org, onPrintReport, mode = 'list', onOpenCreate, onBackToList, canDeleteEntry = false }) {
   const { language, t } = useLanguage();
   const currency = currencyLabel(org, language);
   const isCreateMode = mode === 'create';
@@ -28,6 +65,10 @@ export default function JournalEntries({ org, onPrintReport, mode = 'list', onOp
   const [showManualEntry, setShowManualEntry] = useState(false);
   const [entryDraft, setEntryDraft] = useState(null);
   const [printEntry, setPrintEntry] = useState(null);
+  const [deleteEntry, setDeleteEntry] = useState(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [actionError, setActionError] = useState('');
+  const [success, setSuccess] = useState('');
 
   const fetchEntries = useCallback(async () => {
     setLoading(true);
@@ -146,6 +187,49 @@ export default function JournalEntries({ org, onPrintReport, mode = 'list', onOp
     setShowManualEntry(true);
   };
 
+  const deletionError = (error) => {
+    const message = String(error?.message || '');
+    if (/JOURNAL_INVOICE_LINKED/.test(message)) return t('هذا القيد مرتبط بفاتورة؛ يُرجى حذف الفاتورة نفسها أو إصدار إشعار دائن للحفاظ على تطابق التقارير.', 'This entry is linked to an invoice; delete the invoice itself or issue a credit note to keep reports consistent.');
+    if (/JOURNAL_RECONCILED/.test(message)) return t('لا يمكن حذف قيد مرتبط بتسوية بنكية.', 'A bank-reconciled entry cannot be deleted.');
+    if (/JOURNAL_NOT_MANUAL/.test(message)) return t('يمكن حذف القيود اليدوية غير المرتبطة فقط من هنا.', 'Only unlinked manual entries can be deleted here.');
+    if (/JOURNAL_CHANGED|JOURNAL_NOT_FOUND/.test(message)) return t('تغير القيد أو لم يعد موجوداً؛ حدّث السجل وحاول مجدداً.', 'The entry changed or no longer exists; refresh the register and try again.');
+    if (/JOURNAL_PERMISSION_DENIED/.test(message)) return t('لا تملك صلاحية حذف القيد.', 'You do not have permission to delete this entry.');
+    if (/JOURNAL_NO_LINES/.test(message)) return t('لا يمكن حذف قيد بلا بنود؛ راجع المسؤول.', 'An entry without lines cannot be deleted; contact an administrator.');
+    if (error?.code === 'PGRST202') return t('الحذف غير متاح؛ يلزم تطبيق ترحيل قاعدة البيانات.', 'Deletion is unavailable; the database migration must be applied.');
+    return message || t('تعذر حذف القيد.', 'Unable to delete the entry.');
+  };
+
+  const requestDelete = async (entry) => {
+    if (!canDeleteEntry || deleteBusy) return;
+    setActionError('');
+    setSuccess('');
+    setDeleteBusy(true);
+    try {
+      await checkJournalDeletion(supabase, org.id, entry);
+      setDeleteEntry(entry);
+    } catch (error) {
+      setActionError(deletionError(error));
+    } finally {
+      setDeleteBusy(false);
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!canDeleteEntry || deleteBusy || !deleteEntry) return;
+    setDeleteBusy(true);
+    setActionError('');
+    try {
+      await deleteManualJournalEntry(supabase, org.id, deleteEntry);
+      setEntries((current) => current.filter((entry) => entry.id !== deleteEntry.id));
+      setDeleteEntry(null);
+      setSuccess(t('حُذف القيد وبنوده بنجاح.', 'The entry and its lines were deleted.'));
+    } catch (error) {
+      setActionError(deletionError(error));
+    } finally {
+      setDeleteBusy(false);
+    }
+  };
+
   if (isCreateMode) {
     return (
       <ManualJournalEntryModal
@@ -204,6 +288,8 @@ export default function JournalEntries({ org, onPrintReport, mode = 'list', onOp
           {errorMsg}
         </div>
       )}
+      {actionError && !deleteEntry && <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">{actionError}</div>}
+      {success && <div role="status" className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">{success}</div>}
 
       <div className="journal-entries-report print-report-area space-y-4">
         <ReportPrintHeader
@@ -283,6 +369,16 @@ export default function JournalEntries({ org, onPrintReport, mode = 'list', onOp
                         <Printer className="h-4 w-4" />
                         <span>{t('طباعة القيد', 'Print entry')}</span>
                       </button>
+                      <button
+                        type="button"
+                        aria-label={t(`حذف القيد ${entry.entry_number}`, `Delete entry ${entry.entry_number}`)}
+                        title={canDeleteEntry ? t('حذف القيد', 'Delete entry') : t('الحذف متاح للمالك أو المدير فقط', 'Only owners and admins can delete entries')}
+                        disabled={!canDeleteEntry || deleteBusy}
+                        onClick={() => requestDelete(entry)}
+                        className="journal-entry-delete"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -353,6 +449,7 @@ export default function JournalEntries({ org, onPrintReport, mode = 'list', onOp
           onClose={() => setPrintEntry(null)}
         />
       )}
+      {deleteEntry && <DeleteJournalDialog entry={deleteEntry} language={language} currency={currency} busy={deleteBusy} error={actionError} onCancel={() => { setDeleteEntry(null); setActionError(''); }} onConfirm={confirmDelete} t={t} />}
     </div>
   );
 }

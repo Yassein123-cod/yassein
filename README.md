@@ -53,6 +53,12 @@ The authenticated dashboard's "Consolidated branch P&L" compares posted journal 
 
 The report supports date and multi-branch filters, UTF-8 BOM CSV export and A4 printing. It reads pages of up to 30,000 records per query and reports an error instead of returning partial results if that limit is reached; choose a shorter period in that case.
 
+## Manual journal deletion
+
+After applying `supabase/migrations/20261217000019_manual_journal_deletion.sql`, owners and admins can delete unlinked posted manual journal entries. The database checks the displayed snapshot and bank reconciliation again, stores the entry and lines in an owner/admin-only audit table, and deletes both atomically. Invoice-linked and other automatic entries cannot be deleted here. Reports reload when opened. Existing direct journal-table grants and other privileged functions are not changed by this migration and must also be reviewed to prevent bypassing these controls.
+
+Test the migration and permissions on staging after the preceding migrations. It refuses to install when API users can directly modify organization memberships; that check does not replace a full review of membership policies, privileged functions, tenant isolation and subscription protections. Do not apply it to the documented unsafe development database without that review.
+
 ## Purchase invoice register
 
 The register loads all purchase pages and supports printable previews and register printing. Existing purchases store a single subtotal and description, not itemized lines; previews identify this limitation. Duplicating copies the stored supplier, branch, accounts, amount and description into a new form with a new date and blank invoice number. Duplication is blocked when the current tax rate would change the recorded VAT.

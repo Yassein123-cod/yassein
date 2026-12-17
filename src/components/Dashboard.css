@@ -472,6 +472,18 @@
   opacity: 0.45;
 }
 
+.journal-entry-action-buttons button.journal-entry-delete {
+  min-width: 40px;
+  min-height: 40px;
+  color: #be123c;
+}
+
+.journal-entry-action-buttons button.journal-entry-delete:hover:not(:disabled) {
+  border-color: #fecdd3;
+  background: #fff1f2;
+  color: #9f1239;
+}
+
 .trial-subscription-banner {
   display: flex;
   align-items: center;
