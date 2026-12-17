@@ -8,7 +8,8 @@ import {
   Printer,
   Pencil,
   Copy,
-  Trash2
+  Trash2,
+  X
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useLanguage } from '../i18n/LanguageContext';
@@ -62,6 +63,7 @@ export default function JournalEntries({ org, onPrintReport, mode = 'list', onOp
   const [entries, setEntries] = useState([]);
   const [loading, setLoading] = useState(!isCreateMode);
   const [errorMsg, setErrorMsg] = useState('');
+  const [loadErrorDismissed, setLoadErrorDismissed] = useState(false);
   const [showManualEntry, setShowManualEntry] = useState(false);
   const [entryDraft, setEntryDraft] = useState(null);
   const [printEntry, setPrintEntry] = useState(null);
@@ -126,6 +128,7 @@ export default function JournalEntries({ org, onPrintReport, mode = 'list', onOp
       setEntries(hydrated);
     } catch (error) {
       setEntries([]);
+      setLoadErrorDismissed(false);
       setErrorMsg(error.message || t('تعذر تحميل دفتر القيود اليومية.', 'Unable to load journal entries.'));
     } finally {
       setLoading(false);
@@ -284,11 +287,26 @@ export default function JournalEntries({ org, onPrintReport, mode = 'list', onOp
       </div>
 
       {errorMsg && (
-        <div role="alert" className="journal-entries-error rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
+        <div className="journal-entries-error rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
           {errorMsg}
         </div>
       )}
-      {actionError && !deleteEntry && <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">{actionError}</div>}
+      {((errorMsg && !loadErrorDismissed) || (actionError && !deleteEntry)) && (
+        <div className="fixed bottom-6 left-4 right-4 z-[200] flex max-h-[calc(100vh-3rem)] flex-col gap-2 overflow-y-auto sm:left-auto sm:w-96 print:hidden">
+          {errorMsg && !loadErrorDismissed && (
+            <div role="alert" className="flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 shadow-xl">
+              <span className="min-w-0 flex-1 break-words">{errorMsg}</span>
+              <button type="button" onClick={() => setLoadErrorDismissed(true)} aria-label={t('إغلاق التنبيه', 'Dismiss alert')} className="inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-lg hover:bg-rose-100"><X className="h-5 w-5" /></button>
+            </div>
+          )}
+          {actionError && !deleteEntry && (
+            <div role="alert" className="flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 shadow-xl">
+              <span className="min-w-0 flex-1 break-words">{actionError}</span>
+              <button type="button" onClick={() => setActionError('')} aria-label={t('إغلاق التنبيه', 'Dismiss alert')} className="inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-lg hover:bg-rose-100"><X className="h-5 w-5" /></button>
+            </div>
+          )}
+        </div>
+      )}
       {success && <div role="status" className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">{success}</div>}
 
       <div className="journal-entries-report print-report-area space-y-4">
