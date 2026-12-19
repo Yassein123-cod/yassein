@@ -1,8 +1,12 @@
 export const SITE_URL = 'https://www.namat.cloud';
 export const MARKET_PRICES = {
   SA: { currency: 'SAR', basic: 49, standard: 99, comprehensive: 149 },
-  EG: { currency: 'EGP', individual: 499, business: 1499 }
+  EG: { currency: 'EGP', individual: 499, professional: 999, business: 1499 }
 };
+
+export function annualPrice(monthlyPrice) {
+  return Math.round(monthlyPrice * 12 * 0.9);
+}
 
 export function publicPath(path, language) {
   return language === 'en' ? `/en${path === '/' ? '/' : path}` : path;
@@ -58,11 +62,12 @@ export function softwareSchema(market) {
     offers: [
       { '@type': 'Offer', name: '15-day free trial', price: 0, priceCurrency: prices.currency, description: 'Full-featured free trial for 15 days, no credit card required.' },
       ...(market === 'SA'
-        ? [['Basic', prices.basic], ['Standard', prices.standard], ['Comprehensive', prices.comprehensive]]
-        : [['Individual', prices.individual], ['Business', prices.business]]).map(([name, price]) => ({
-        '@type': 'Offer', name, price, priceCurrency: prices.currency,
-        priceSpecification: { '@type': 'UnitPriceSpecification', price, priceCurrency: prices.currency, unitCode: 'MON' }
-      }))
+        ? [['Individual', prices.basic], ['Professional', prices.standard], ['Business', prices.comprehensive]]
+        : [['Individual', prices.individual], ['Professional', prices.professional], ['Business', prices.business]]).flatMap(([name, monthlyPrice]) =>
+        [[name, monthlyPrice, 'MON'], [`${name} - annual`, annualPrice(monthlyPrice), 'ANN']].map(([offerName, price, unitCode]) => ({
+          '@type': 'Offer', name: offerName, price, priceCurrency: prices.currency,
+          priceSpecification: { '@type': 'UnitPriceSpecification', price, priceCurrency: prices.currency, unitCode }
+        })))
     ]
   };
 }

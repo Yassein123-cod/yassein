@@ -1,18 +1,19 @@
-import { MARKET_PRICES } from '../seo/metadata.js';
+import { annualPrice, MARKET_PRICES } from '../seo/metadata.js';
 
 export const DEFAULT_LANGUAGE = 'ar';
 export const LANGUAGE_STORAGE_KEY = 'namat-language';
 
 export function pricingFaqAnswer(language, market) {
   const prices = MARKET_PRICES[market];
+  const yearly = (price) => annualPrice(price).toLocaleString('en-US');
   if (market === 'EG') {
     return language === 'en'
-      ? `Paid plans start at ${prices.individual} and ${prices.business} EGP per month, with a 15-day free trial.`
-      : `تبدأ أسعار الباقات المدفوعة من ${prices.individual} و${prices.business} جنيه شهرياً، مع تجربة مجانية لمدة 15 يوماً.`;
+      ? `Individual starts at ${prices.individual} EGP/month or ${yearly(prices.individual)} EGP/year; Professional at ${prices.professional} EGP/month or ${yearly(prices.professional)} EGP/year; and Business at ${prices.business.toLocaleString('en-US')} EGP/month or ${yearly(prices.business)} EGP/year. Annual prices include the 10% discount, rounded to whole pounds. Each includes a 15-day free trial.`
+      : `تبدأ الفردية من ${prices.individual} جنيه شهرياً أو ${yearly(prices.individual)} جنيه سنوياً، والاحترافية من ${prices.professional} جنيه شهرياً أو ${yearly(prices.professional)} جنيه سنوياً، والأعمال من ${prices.business.toLocaleString('en-US')} جنيه شهرياً أو ${yearly(prices.business)} جنيه سنوياً. تشمل الأسعار السنوية خصم 10% مع التقريب لأقرب جنيه، وتشمل كل باقة تجربة مجانية لمدة 15 يوماً.`;
   }
   return language === 'en'
-    ? `Basic is ${prices.basic} SAR, Standard is ${prices.standard} SAR, and Comprehensive is ${prices.comprehensive} SAR per month. Each includes a 15-day free trial.`
-    : `الباقة الأساسية ${prices.basic} ريال، والمتوسطة ${prices.standard} ريال، والشاملة ${prices.comprehensive} ريال شهرياً. تشمل كل باقة تجربة مجانية لمدة 15 يوماً.`;
+    ? `Individual is ${prices.basic} SAR/month or ${yearly(prices.basic)} SAR/year; Professional is ${prices.standard} SAR/month or ${yearly(prices.standard)} SAR/year; and Business is ${prices.comprehensive} SAR/month or ${yearly(prices.comprehensive)} SAR/year. Annual prices include the 10% discount, rounded to whole riyals. Each includes a 15-day free trial.`
+    : `الفردية ${prices.basic} ريال شهرياً أو ${yearly(prices.basic)} ريال سنوياً، والاحترافية ${prices.standard} ريال شهرياً أو ${yearly(prices.standard)} ريال سنوياً، والأعمال ${prices.comprehensive} ريال شهرياً أو ${yearly(prices.comprehensive)} ريال سنوياً. تشمل الأسعار السنوية خصم 10% مع التقريب لأقرب ريال، وتشمل كل باقة تجربة مجانية لمدة 15 يوماً.`;
 }
 
 export const FAQ_TRANSLATIONS = {

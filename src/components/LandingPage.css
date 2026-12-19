@@ -897,6 +897,22 @@ html {
   font-weight: 900;
 }
 
+.landing-plan-annual {
+  margin-top: 12px;
+  color: #166534;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.landing-plan-annual strong {
+  display: block;
+}
+
+.landing-plan-annual del {
+  color: #64748b;
+  font-size: 11px;
+}
+
 .landing-plan-description {
   min-height: 42px;
   margin: 8px 0 16px;

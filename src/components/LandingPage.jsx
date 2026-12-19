@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext';
 import { MarketSwitcher, useMarket } from '../i18n/MarketContext';
-import { MARKET_PRICES, publicPath } from '../seo/metadata';
+import { annualPrice, MARKET_PRICES, publicPath } from '../seo/metadata';
 import FaqAccordion from './FaqAccordion';
 import InteractiveGuide from './InteractiveGuide';
 import { AnnouncementMarquee, WhyNamat } from './MarketingSections';
@@ -83,6 +83,8 @@ const SCENARIOS = [
   }
 ];
 
+const EGYPT_PAID_FEATURES = [['نقطة بيع وفواتير', 'POS and invoices'], ['قيود ومصروفات', 'Journal entries and expenses'], ['تقارير مالية', 'Financial reports']];
+
 const EGYPT_PLANS = [
   {
     id: 'trial',
@@ -101,7 +103,16 @@ const EGYPT_PLANS = [
     nameEn: 'Individual',
     description: 'باقة للأعمال الفردية.',
     descriptionEn: 'A plan for individual businesses.',
-    features: [['نقطة بيع وفواتير', 'POS and invoices'], ['قيود ومصروفات', 'Journal entries and expenses'], ['تقارير مالية', 'Financial reports']],
+    features: EGYPT_PAID_FEATURES,
+    featured: false
+  },
+  {
+    id: 'professional',
+    name: 'الاحترافية',
+    nameEn: 'Professional',
+    description: 'باقة للأعمال المتنامية.',
+    descriptionEn: 'A plan for growing businesses.',
+    features: EGYPT_PAID_FEATURES,
     featured: false
   },
   {
@@ -110,24 +121,24 @@ const EGYPT_PLANS = [
     nameEn: 'Business',
     description: 'أدوات عملية لتنظيم حسابات منشأتك ومبيعاتها.',
     descriptionEn: 'Practical tools to organize your business accounts and sales.',
-    features: [['نقطة بيع وفواتير', 'POS and invoices'], ['قيود ومصروفات', 'Journal entries and expenses'], ['تقارير مالية', 'Financial reports']],
+    features: EGYPT_PAID_FEATURES,
     featured: true
   }
 ];
 
 const SAUDI_PLANS = [
   {
-    id: 'basic', name: 'الأساسية', nameEn: 'Basic',
+    id: 'basic', name: 'الفردية', nameEn: 'Individual',
     description: 'باقة للأعمال الناشئة.', descriptionEn: 'A plan for starting businesses.',
     features: [['1 نقطة بيع فقط', '1 POS terminal only'], ['الفوترة الإلكترونية: المرحلة الأولى (QR)', 'E-invoicing: Phase 1 (QR)'], ['تقارير المبيعات', 'Sales reports']]
   },
   {
-    id: 'standard', name: 'المتوسطة', nameEn: 'Standard',
+    id: 'standard', name: 'الاحترافية', nameEn: 'Professional',
     description: 'أدوات إضافية لتنمية أعمالك.', descriptionEn: 'More tools to grow your business.',
     features: [['حتى 5 نقاط بيع', 'Up to 5 POS terminals'], ['تقارير المبيعات', 'Sales reports'], ['قوائم الأسعار والعروض', 'Price lists and promotions']]
   },
   {
-    id: 'comprehensive', name: 'الشاملة', nameEn: 'Comprehensive', featured: true,
+    id: 'comprehensive', name: 'الأعمال', nameEn: 'Business', featured: true,
     description: 'أدوات متكاملة للأعمال المتنامية.', descriptionEn: 'Comprehensive tools for growing businesses.',
     features: [['حتى 15 نقطة بيع (قابلة للزيادة)', 'Up to 15 POS terminals (expandable)'], ['تقارير المبيعات', 'Sales reports'], ['قوائم الأسعار والعروض', 'Price lists and promotions']]
   }
@@ -139,6 +150,7 @@ const USAGE_LIMITS = {
   standard: ['—', '—', '—', '—'],
   comprehensive: ['—', '—', '—', '—'],
   individual: ['—', '—', '—', '—'],
+  professional: ['—', '—', '—', '—'],
   business: ['—', '—', '—', '—']
 };
 const USAGE_LABELS = [['الفواتير', 'Invoices'], ['المنتجات', 'Products'], ['المستخدمون', 'Users'], ['الفروع', 'Branches']];
@@ -205,6 +217,19 @@ export function PricingSection({ onSignUp }) {
               : market === 'EG'
                 ? t(`يبدأ من ${MARKET_PRICES.EG[plan.id]} جنيه / شهرياً`, `From EGP ${MARKET_PRICES.EG[plan.id]} / month`)
                 : t(`${MARKET_PRICES.SA[plan.id]} ريال / شهرياً`, `${MARKET_PRICES.SA[plan.id]} SAR / month`)}</div>
+            {plan.id !== 'trial' && <div className="landing-plan-annual">
+              <strong>{t('وفّر 10% مع الدفع السنوي', 'Save 10% with annual billing')}</strong>
+              <div>
+                <bdi>{t(
+                  `${market === 'EG' ? 'يبدأ من ' : ''}${annualPrice(MARKET_PRICES[market][plan.id]).toLocaleString('en-US')} ${market === 'EG' ? 'جنيه' : 'ريال'} / سنوياً`,
+                  `${market === 'EG' ? 'From ' : ''}${annualPrice(MARKET_PRICES[market][plan.id]).toLocaleString('en-US')} ${MARKET_PRICES[market].currency} / year`
+                )}</bdi>{' '}
+                <del aria-label={t(
+                  `السعر السنوي قبل الخصم: ${(MARKET_PRICES[market][plan.id] * 12).toLocaleString('en-US')} ${market === 'EG' ? 'جنيه' : 'ريال'}`,
+                  `Original annual price: ${(MARKET_PRICES[market][plan.id] * 12).toLocaleString('en-US')} ${MARKET_PRICES[market].currency}`
+                )}><bdi>{(MARKET_PRICES[market][plan.id] * 12).toLocaleString('en-US')} {t(market === 'EG' ? 'جنيه' : 'ريال', MARKET_PRICES[market].currency)}</bdi></del>
+              </div>
+            </div>}
             <p className="landing-plan-description">{t(plan.description, plan.descriptionEn)}</p>
             <ul>{plan.features.map(([feature, featureEn], index) => <li key={feature}>
               <Check size={16} /><span>{t(feature, featureEn)}
