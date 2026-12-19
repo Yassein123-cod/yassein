@@ -17,7 +17,7 @@ import ManualJournalEntryModal from './ManualJournalEntryModal';
 import JournalPrintModal from './JournalPrintModal';
 import ReportPrintHeader from './ReportPrintHeader';
 import { createManualEntryNumber } from '../services/journalService';
-import { checkJournalDeletion, deleteManualJournalEntry } from '../services/journalEntryDeletion';
+import { checkJournalDeletion, deleteManualJournalEntry, journalDeletionRestriction } from '../services/journalEntryDeletion';
 import { formatDate, formatNumber } from '../utils/formatters';
 import { currencyLabel } from '../config/regions';
 
@@ -203,9 +203,15 @@ export default function JournalEntries({ org, onPrintReport, mode = 'list', onOp
   };
 
   const requestDelete = async (entry) => {
-    if (!canDeleteEntry || deleteBusy) return;
+    if (deleteBusy) return;
     setActionError('');
     setSuccess('');
+    const restriction = journalDeletionRestriction(entry);
+    if (restriction) {
+      setActionError(deletionRestrictionMessage(restriction));
+      return;
+    }
+    if (!canDeleteEntry) return;
     setDeleteBusy(true);
     try {
       await checkJournalDeletion(supabase, org.id, entry);
@@ -215,6 +221,13 @@ export default function JournalEntries({ org, onPrintReport, mode = 'list', onOp
     } finally {
       setDeleteBusy(false);
     }
+  };
+
+  const deletionRestrictionMessage = (restriction) => {
+    if (restriction === 'sales') return t('هذا القيد مرتبط بفاتورة مبيعات؛ احذف القيد من فاتورة المبيعات نفسها.', 'This entry is linked to a sales invoice; delete it from the sales invoice itself.');
+    if (restriction === 'purchase') return t('هذا القيد مرتبط بفاتورة مشتريات؛ احذف القيد من فاتورة المشتريات نفسها.', 'This entry is linked to a purchase invoice; delete it from the purchase invoice itself.');
+    if (restriction === 'payment_voucher') return t('هذا القيد مرتبط بسند صرف؛ احذف القيد من سند الصرف نفسه.', 'This entry is linked to a payment voucher; delete it from the payment voucher itself.');
+    return t('يمكن حذف القيود اليدوية غير المرتبطة فقط من هنا.', 'Only unlinked manual entries can be deleted here.');
   };
 
   const confirmDelete = async () => {
@@ -328,6 +341,7 @@ export default function JournalEntries({ org, onPrintReport, mode = 'list', onOp
         ) : entries.map((entry) => {
             const totalDebit = entry.lines.reduce((s, l) => s + Number(l.debit || 0), 0);
             const totalCredit = entry.lines.reduce((s, l) => s + Number(l.credit || 0), 0);
+            const deletionRestriction = journalDeletionRestriction(entry);
 
             return (
               <div
@@ -390,10 +404,10 @@ export default function JournalEntries({ org, onPrintReport, mode = 'list', onOp
                       <button
                         type="button"
                         aria-label={t(`حذف القيد ${entry.entry_number}`, `Delete entry ${entry.entry_number}`)}
-                        title={canDeleteEntry ? t('حذف القيد', 'Delete entry') : t('الحذف متاح للمالك أو المدير فقط', 'Only owners and admins can delete entries')}
-                        disabled={!canDeleteEntry || deleteBusy}
+                        title={deletionRestriction ? deletionRestrictionMessage(deletionRestriction) : canDeleteEntry ? t('حذف القيد', 'Delete entry') : t('الحذف متاح للمالك أو المدير فقط', 'Only owners and admins can delete entries')}
+                        disabled={deleteBusy || (!canDeleteEntry && !deletionRestriction)}
                         onClick={() => requestDelete(entry)}
-                        className="journal-entry-delete"
+                        className={`journal-entry-delete${deletionRestriction ? ' journal-entry-delete-restricted' : ''}`}
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkJournalDeletion, deleteManualJournalEntry, journalDeletionSnapshot } from '../src/services/journalEntryDeletion.js';
+import { checkJournalDeletion, deleteManualJournalEntry, journalDeletionRestriction, journalDeletionSnapshot } from '../src/services/journalEntryDeletion.js';
 
 const entry = {
   id: 'entry', entry_number: 'MJE-1', entry_date: '2026-12-17', branch_id: 'branch',
@@ -26,6 +26,15 @@ function reconciliationClient(result) {
     }
   };
 }
+
+test('identifies the linked document or other restriction for the delete action', () => {
+  assert.equal(journalDeletionRestriction(entry), null);
+  assert.equal(journalDeletionRestriction({ ...entry, reference_type: 'invoice' }), 'sales');
+  assert.equal(journalDeletionRestriction({ ...entry, reference_type: 'purchase_invoice' }), 'purchase');
+  assert.equal(journalDeletionRestriction({ ...entry, reference_type: 'payment_voucher' }), 'payment_voucher');
+  assert.equal(journalDeletionRestriction({ ...entry, reference_type: 'cash_transfer' }), 'other');
+  assert.equal(journalDeletionRestriction({ ...entry, reference_id: 'linked' }), 'other');
+});
 
 test('preflight rejects invoice and non-manual entries without database writes', async () => {
   const client = reconciliationClient({ data: [], error: null });

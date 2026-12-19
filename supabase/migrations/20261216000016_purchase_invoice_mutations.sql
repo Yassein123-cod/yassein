@@ -12,7 +12,7 @@ BEGIN
 END;
 $$;
 
-CREATE TABLE public.purchase_invoice_mutation_audit (
+CREATE TABLE IF NOT EXISTS public.purchase_invoice_mutation_audit (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   org_id UUID NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
   invoice_id UUID NOT NULL,
@@ -27,13 +27,14 @@ CREATE TABLE public.purchase_invoice_mutation_audit (
 ALTER TABLE public.purchase_invoice_mutation_audit ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.purchase_invoice_mutation_audit FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON public.purchase_invoice_mutation_audit TO authenticated;
+DROP POLICY IF EXISTS purchase_mutation_audit_read ON public.purchase_invoice_mutation_audit;
 CREATE POLICY purchase_mutation_audit_read ON public.purchase_invoice_mutation_audit
   FOR SELECT TO authenticated USING (
     EXISTS (SELECT 1 FROM public.org_users u WHERE u.org_id = purchase_invoice_mutation_audit.org_id
       AND u.auth_user_id = auth.uid() AND u.role IN ('owner', 'admin'))
   );
 
-CREATE FUNCTION public.mutate_purchase_invoice(
+CREATE OR REPLACE FUNCTION public.mutate_purchase_invoice(
   p_org_id UUID,
   p_invoice_id UUID,
   p_expected JSONB,
@@ -74,7 +75,7 @@ BEGIN
     'description', v_invoice.description, 'expense_account_id', v_invoice.expense_account_id,
     'payment_account_id', v_invoice.payment_account_id, 'subtotal', v_invoice.subtotal,
     'vat_amount', v_invoice.vat_amount, 'total_amount', v_invoice.total_amount,
-    'journal_entry_id', v_invoice.journal_entry_id, 'attachment_url', v_invoice.attachment_url
+    'journal_entry_id', v_invoice.journal_entry_id, 'attachment_url', to_jsonb(v_invoice)->'attachment_url'
   );
   IF p_expected IS DISTINCT FROM v_expected THEN RAISE EXCEPTION 'PURCHASE_CHANGED'; END IF;
   SELECT * INTO v_entry FROM public.journal_entries
@@ -113,6 +114,9 @@ BEGIN
       split_part(p_attachment_url, '/', 1) <> p_org_id::text OR
       length(p_attachment_url) > 300 OR position('..' IN p_attachment_url) > 0
     ) THEN RAISE EXCEPTION 'INVALID_PURCHASE_ATTACHMENT'; END IF;
+    IF p_attachment_url IS NOT NULL AND NOT (to_jsonb(v_invoice) ? 'attachment_url') THEN
+      RAISE EXCEPTION 'PURCHASE_ATTACHMENT_UNAVAILABLE';
+    END IF;
     SELECT name INTO v_branch_name FROM public.branches WHERE id = p_branch_id AND org_id = p_org_id;
     IF NOT FOUND THEN RAISE EXCEPTION 'INVALID_PURCHASE_BRANCH'; END IF;
     SELECT name INTO v_supplier_name FROM public.business_partners
@@ -143,9 +147,13 @@ BEGIN
       invoice_number = btrim(p_invoice_number), invoice_date = p_invoice_date,
       description = COALESCE(NULLIF(btrim(p_description), ''), 'Purchase from ' || v_supplier_name),
       expense_account_id = p_expense_account_id, payment_account_id = p_payment_account_id,
-      subtotal = p_subtotal, vat_amount = p_vat, total_amount = p_subtotal + p_vat,
-      attachment_url = p_attachment_url
+      subtotal = p_subtotal, vat_amount = p_vat, total_amount = p_subtotal + p_vat
       WHERE id = p_invoice_id AND org_id = p_org_id RETURNING * INTO v_invoice;
+    IF to_jsonb(v_invoice) ? 'attachment_url'
+      AND (to_jsonb(v_invoice)->>'attachment_url') IS DISTINCT FROM p_attachment_url THEN
+      EXECUTE 'UPDATE public.purchase_invoices SET attachment_url = $1 WHERE id = $2 AND org_id = $3 RETURNING *'
+        INTO v_invoice USING p_attachment_url, p_invoice_id, p_org_id;
+    END IF;
     UPDATE public.journal_entries SET branch_id = p_branch_id, entry_date = p_invoice_date,
       description = 'Purchase invoice ' || btrim(p_invoice_number) || ' - ' || v_branch_name
       WHERE id = v_entry.id AND org_id = p_org_id;

@@ -1,3 +1,11 @@
+export function journalDeletionRestriction(entry) {
+  if (entry.reference_type === 'invoice') return 'sales';
+  if (entry.reference_type === 'purchase_invoice') return 'purchase';
+  if (entry.reference_type === 'payment_voucher') return 'payment_voucher';
+  if (entry.reference_type !== 'manual' || entry.reference_id) return 'other';
+  return null;
+}
+
 export function journalDeletionSnapshot(entry) {
   return {
     entry_number: entry.entry_number,
@@ -15,8 +23,9 @@ export function journalDeletionSnapshot(entry) {
 }
 
 export async function checkJournalDeletion(client, orgId, entry) {
-  if (['invoice', 'purchase_invoice'].includes(entry.reference_type)) throw new Error('JOURNAL_INVOICE_LINKED');
-  if (entry.reference_type !== 'manual' || entry.reference_id) throw new Error('JOURNAL_NOT_MANUAL');
+  const restriction = journalDeletionRestriction(entry);
+  if (restriction === 'sales' || restriction === 'purchase') throw new Error('JOURNAL_INVOICE_LINKED');
+  if (restriction) throw new Error('JOURNAL_NOT_MANUAL');
   if (!entry.lines.length) throw new Error('JOURNAL_NO_LINES');
   const { data, error } = await client.from('bank_reconciliation_items')
     .select('id')

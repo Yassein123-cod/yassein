@@ -484,6 +484,13 @@
   color: #9f1239;
 }
 
+.journal-entry-action-buttons button.journal-entry-delete-restricted,
+.journal-entry-action-buttons button.journal-entry-delete-restricted:hover:not(:disabled) {
+  border-color: #dbe3eb;
+  background: #f8fafc;
+  color: #94a3b8;
+}
+
 .trial-subscription-banner {
   display: flex;
   align-items: center;

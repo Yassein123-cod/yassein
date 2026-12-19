@@ -214,6 +214,7 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
     if (/PURCHASE_ENTRY_INVALID/.test(message)) return t('القيد المرتبط غير مطابق للفاتورة؛ راجع المسؤول قبل المتابعة.', 'The linked journal entry does not match the invoice; contact an administrator.');
     if (/PURCHASE_PERMISSION_DENIED/.test(message)) return t('لا تملك صلاحية تعديل أو حذف الفاتورة.', 'You do not have permission to change or delete this invoice.');
     if (/PURCHASE_NOT_FOUND/.test(message)) return t('الفاتورة غير موجودة؛ أعد تحميل السجل.', 'The invoice was not found; reload the register.');
+    if (/PURCHASE_ATTACHMENT_UNAVAILABLE/.test(message)) return t('إرفاق الملفات غير متاح في قاعدة البيانات الحالية؛ راجع المسؤول.', 'Attachments are unavailable in the current database; contact an administrator.');
     if (/PURCHASE_VAT_ACCOUNT_MISSING|INVALID_PURCHASE_ACCOUNT/.test(message)) return t('تحقق من حسابات المصروف والدفع وضريبة المدخلات النشطة.', 'Check the active expense, payment, and input VAT accounts.');
     if (failure?.code === 'PGRST202' || /mutate_purchase_invoice/.test(message)) return t('تحديث المشتريات غير متاح؛ يلزم تطبيق ترحيل قاعدة البيانات بعد تأمين الصلاحيات.', 'Purchase changes are unavailable; the database migration must be applied after securing permissions.');
     return '';
