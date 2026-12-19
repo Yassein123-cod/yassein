@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase';
 import { useLanguage } from '../i18n/LanguageContext';
 import RecordDetailsModal from './RecordDetailsModal';
 
-export default function BranchesManager({ org, activeBranch, onSelectBranch, onAccountCreated, focusBranchId }) {
+export default function BranchesManager({ org, activeBranch, restrictedBranchId, onSelectBranch, onAccountCreated, focusBranchId }) {
   const { language, t } = useLanguage();
   const dir = language === 'ar' ? 'rtl' : 'ltr';
   const [branches, setBranches] = useState([]);
@@ -21,12 +21,13 @@ export default function BranchesManager({ org, activeBranch, onSelectBranch, onA
 
   const fetchBranches = useCallback(async () => {
     setLoading(true);
-    const [branchesRes, accountsRes] = await Promise.all([
-      supabase
+    let branchesQuery = supabase
         .from('branches')
         .select('*')
-        .eq('org_id', org.id)
-        .order('created_at', { ascending: true }),
+        .eq('org_id', org.id);
+    if (restrictedBranchId) branchesQuery = branchesQuery.eq('id', restrictedBranchId);
+    const [branchesRes, accountsRes] = await Promise.all([
+      branchesQuery.order('created_at', { ascending: true }),
       supabase
         .from('accounts')
         .select('id, code, name_ar')
@@ -51,7 +52,7 @@ export default function BranchesManager({ org, activeBranch, onSelectBranch, onA
     }
 
     setLoading(false);
-  }, [org.id, t]);
+  }, [org.id, restrictedBranchId, t]);
 
   useEffect(() => {
     fetchBranches();

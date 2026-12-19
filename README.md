@@ -53,6 +53,15 @@ The authenticated dashboard's "Consolidated branch P&L" compares posted journal 
 
 The report supports date and multi-branch filters, UTF-8 BOM CSV export and A4 printing. It reads pages of up to 30,000 records per query and reports an error instead of returning partial results if that limit is reached; choose a shorter period in that case.
 
+## Branch access and financial reports
+
+After securing membership permissions and applying the preceding migrations, test `supabase/migrations/20261219000020_branch_isolation.sql` on staging before deployment. It restricts direct invoice, purchase, journal and reconciliation access to permitted branches, including relevant definer-function writes and reconciliation reads. Anonymous direct access to those tables is revoked; service-role operations and public invoice links continue to use their existing privileged paths. Review other tables, RPCs and Storage policies separately: this migration does not establish branch isolation for every feature or attachment.
+
+Owners and admins can assign existing members to a branch under Organization Settings → Users and branch permissions. A null assignment permits all branches; owners and admins have access to all branches regardless of assignment. Deleting a branch with assigned members is blocked until they are reassigned. Database permissions change immediately; affected users should refresh their session to update the branch picker.
+Unlinked legacy memberships are no longer automatically claimed on login; they require a trusted administrator to link them securely. The existing onboarding flow also requires a separately secured membership-provisioning mechanism when direct membership writes are revoked.
+
+The financial summary, income statement and trial balance can be filtered by branch, with revenue, expense, output VAT and net profit recalculated from posted journal lines. The VAT return retains its own branch and quarter filters. A restricted user's reports and branch picker show only the assigned branch.
+
 ## Manual journal deletion
 
 After applying `supabase/migrations/20261217000019_manual_journal_deletion.sql`, owners and admins can delete unlinked posted manual journal entries. The database checks the displayed snapshot and bank reconciliation again, stores the entry and lines in an owner/admin-only audit table, and deletes both atomically. Invoice-linked and other automatic entries cannot be deleted here. Reports reload when opened. Existing direct journal-table grants and other privileged functions are not changed by this migration and must also be reviewed to prevent bypassing these controls.

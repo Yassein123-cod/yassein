@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import {
   BarChart3,
   Wallet,
@@ -16,6 +16,9 @@ import { useLanguage } from '../i18n/LanguageContext';
 import ReportPrintHeader from './ReportPrintHeader';
 import { formatDate, formatNumber } from '../utils/formatters';
 import { currencyLabel } from '../config/regions';
+import { calculateFinancialReport, fetchFinancialReportPages } from '../services/financialReport';
+
+const EMPTY_BRANCHES = [];
 
 function SafeDonutChart({ title, items, currency }) {
   const safeItems = (Array.isArray(items) ? items : [])
@@ -268,156 +271,68 @@ export default function FinancialReports({
   org,
   onPrintReport,
   activeReport = 'summary',
-  onReportChange
+  onReportChange,
+  branches = EMPTY_BRANCHES,
+  restrictedBranchId = null
 }) {
   const { language, t } = useLanguage();
   const currency = currencyLabel(org, language);
-  const [trialBalance, setTrialBalance] = useState([]);
-  const [cashAccounts, setCashAccounts] = useState([]);
-  const [summary, setSummary] = useState({
-    totalRevenue: 0,
-    totalVat: 0,
-    totalExpenses: 0,
-    netProfit: 0,
-    totalDebit: 0,
-    totalCredit: 0
-  });
+  const [reportSource, setReportSource] = useState({ accounts: [], entries: [], lines: [] });
+  const [reportBranchId, setReportBranchId] = useState(restrictedBranchId || '');
+  const { trialBalance, cashAccounts, summary, latestMovements, entryDates } = useMemo(
+    () => calculateFinancialReport(reportSource.accounts, reportSource.entries, reportSource.lines, reportBranchId),
+    [reportSource, reportBranchId]
+  );
+  const reportPeriod = entryDates.length
+    ? `${formatDate(entryDates[0], language)} — ${formatDate(entryDates[entryDates.length - 1], language)}`
+    : t('لا توجد حركات مسجلة', 'No transactions recorded');
+  const reportBranchName = reportBranchId
+    ? branches.find((branch) => branch.id === reportBranchId)?.name || t('فرع غير متاح', 'Unavailable branch')
+    : t('جميع الفروع', 'All branches');
   const [loading, setLoading] = useState(true);
-  const [reportPeriod, setReportPeriod] = useState('');
-  const [latestMovements, setLatestMovements] = useState([]);
   const [loadError, setLoadError] = useState('');
 
   const currentQuarter = Math.floor(new Date().getMonth() / 3) + 1;
   const [vatYear, setVatYear] = useState(new Date().getFullYear());
   const [vatQuarter, setVatQuarter] = useState(currentQuarter);
-  const [vatBranchId, setVatBranchId] = useState('');
-  const [vatBranches, setVatBranches] = useState([]);
+  const [vatBranchId, setVatBranchId] = useState(restrictedBranchId || '');
   const [vatReturn, setVatReturn] = useState(null);
   const [vatLoading, setVatLoading] = useState(false);
   const [vatError, setVatError] = useState('');
 
   const loadReports = useCallback(async () => {
     try {
-      const [accountsRes, entriesRes, linesRes] = await Promise.all([
-        supabase
+      const [accounts, entries, lines] = await Promise.all([
+        fetchFinancialReportPages(() => supabase
           .from('accounts')
           .select('*')
           .eq('org_id', org.id)
-          .order('code', { ascending: true }),
-        supabase
-          .from('journal_entries')
-          .select('id, entry_date, entry_number, description')
-          .eq('org_id', org.id)
-          .eq('status', 'posted'),
-        supabase.from('journal_lines').select('entry_id, account_id, debit, credit')
+          .order('code', { ascending: true })
+          .order('id')),
+        fetchFinancialReportPages(() => {
+          let query = supabase.from('journal_entries')
+            .select('id, branch_id, entry_date, entry_number, description')
+            .eq('org_id', org.id).eq('status', 'posted');
+          if (restrictedBranchId) query = query.eq('branch_id', restrictedBranchId);
+          return query.order('id');
+        }),
+        fetchFinancialReportPages(() => {
+          let query = supabase.from('journal_lines')
+            .select('entry_id, account_id, debit, credit, journal_entries!inner(org_id, branch_id, status)')
+            .eq('journal_entries.org_id', org.id).eq('journal_entries.status', 'posted');
+          if (restrictedBranchId) query = query.eq('journal_entries.branch_id', restrictedBranchId);
+          return query.order('id');
+        })
       ]);
 
-      if (accountsRes.error) throw accountsRes.error;
-      if (entriesRes.error) throw entriesRes.error;
-      if (linesRes.error) throw linesRes.error;
       setLoadError('');
-
-      const accounts = accountsRes.data || [];
-      const postedEntries = entriesRes.data || [];
-      const validEntryIds = new Set(postedEntries.map((e) => e.id));
-      const validLines = (linesRes.data || []).filter((l) => validEntryIds.has(l.entry_id));
-      const entryDates = postedEntries
-        .map((entry) => entry.entry_date)
-        .filter(Boolean)
-        .sort();
-      setReportPeriod(
-        entryDates.length
-          ? `${formatDate(entryDates[0], language)} — ${formatDate(entryDates[entryDates.length - 1], language)}`
-          : t('لا توجد حركات مسجلة', 'No transactions recorded')
-      );
-
-      // تجميع الحركات المدينة والدائنة لكل حساب
-      const totalsByAccount = {};
-      const totalsByEntry = {};
-      validLines.forEach((line) => {
-        if (!totalsByAccount[line.account_id]) {
-          totalsByAccount[line.account_id] = { debit: 0, credit: 0 };
-        }
-        const debit = Number(line.debit || 0);
-        const credit = Number(line.credit || 0);
-        totalsByAccount[line.account_id].debit += debit;
-        totalsByAccount[line.account_id].credit += credit;
-        if (!totalsByEntry[line.entry_id]) {
-          totalsByEntry[line.entry_id] = { debit: 0, credit: 0 };
-        }
-        totalsByEntry[line.entry_id].debit += debit;
-        totalsByEntry[line.entry_id].credit += credit;
-      });
-
-      let grandDebit = 0;
-      let grandCredit = 0;
-      let totalRevenue = 0;
-      let totalExpenses = 0;
-      let totalVat = 0;
-
-      const tbRows = accounts
-        .filter((acc) => typeof acc.code === 'string' && acc.code.length > 1) // الحسابات الفرعية التشغيلية
-        .map((acc) => {
-          const mov = totalsByAccount[acc.id] || { debit: 0, credit: 0 };
-          grandDebit += mov.debit;
-          grandCredit += mov.credit;
-
-          // الطبيعة المحاسبية للحساب
-          const isDebitNature = acc.account_type === 'asset' || acc.account_type === 'expense';
-          const netBalance = isDebitNature ? mov.debit - mov.credit : mov.credit - mov.debit;
-
-          if (acc.account_type === 'revenue') {
-            totalRevenue += netBalance;
-          } else if (acc.account_type === 'expense') {
-            totalExpenses += netBalance;
-          } else if (acc.code === '2101') {
-            totalVat += netBalance;
-          }
-
-          return {
-            ...acc,
-            debit: mov.debit,
-            credit: mov.credit,
-            netBalance,
-            isDebitNature
-          };
-        });
-
-      // استخراج حسابات النقدية والبنوك والتقسيط (1101xx, 1102, 1103)
-      const cashList = tbRows.filter(
-        (r) =>
-          (typeof r.code === 'string' && r.code.startsWith('1101') && r.code.length >= 6) ||
-          r.code === '1102' ||
-          r.code === '1103'
-      );
-
-      setLatestMovements(
-        postedEntries
-          .slice()
-          .sort((a, b) => String(b.entry_date || '').localeCompare(String(a.entry_date || '')))
-          .slice(0, 5)
-          .map((entry) => ({
-            ...entry,
-            debit: totalsByEntry[entry.id]?.debit || 0,
-            credit: totalsByEntry[entry.id]?.credit || 0
-          }))
-      );
-      setTrialBalance(tbRows);
-      setCashAccounts(cashList);
-      setSummary({
-        totalRevenue,
-        totalVat,
-        totalExpenses,
-        netProfit: totalRevenue - totalExpenses,
-        totalDebit: grandDebit,
-        totalCredit: grandCredit
-      });
+      setReportSource({ accounts, entries, lines });
     } catch (error) {
       setLoadError(error.message || t('تعذر تحميل بيانات التقارير.', 'Unable to load report data.'));
     } finally {
       setLoading(false);
     }
-  }, [org.id, t, language]);
+  }, [org.id, restrictedBranchId, t]);
 
   // Returns the inclusive ISO start/end dates for a given calendar quarter (Q1-Q4).
   const quarterBounds = (year, quarter) => {
@@ -436,13 +351,8 @@ export default function FinancialReports({
     setVatError('');
     try {
       const { start, end } = quarterBounds(vatYear, vatQuarter);
-      const [accountsRes, branchesRes] = await Promise.all([
-        supabase.from('accounts').select('id, code').eq('org_id', org.id).in('code', ['2101', '1201']),
-        supabase.from('branches').select('id, name').eq('org_id', org.id).order('name', { ascending: true })
-      ]);
+      const accountsRes = await supabase.from('accounts').select('id, code').eq('org_id', org.id).in('code', ['2101', '1201']);
       if (accountsRes.error) throw accountsRes.error;
-      if (branchesRes.error) throw branchesRes.error;
-      setVatBranches(branchesRes.data || []);
 
       const outputVatAccountId = (accountsRes.data || []).find((account) => account.code === '2101')?.id || null;
       const inputVatPurchaseAccountId = (accountsRes.data || []).find((account) => account.code === '1201')?.id || null;
@@ -510,7 +420,7 @@ export default function FinancialReports({
         netVat: round2(outputVat - totalInputVat),
         byBranch: [...byBranch.entries()].map(([branchId, totals]) => ({
           branchId,
-          branchName: (branchesRes.data || []).find((branch) => branch.id === branchId)?.name
+          branchName: branches.find((branch) => branch.id === branchId)?.name
             || t('بدون فرع محدد', 'No branch assigned'),
           outputVat: round2(totals.outputVat),
           inputVat: round2(totals.inputVat),
@@ -523,7 +433,7 @@ export default function FinancialReports({
     } finally {
       setVatLoading(false);
     }
-  }, [org.id, vatYear, vatQuarter, vatBranchId, t]);
+  }, [org.id, vatYear, vatQuarter, vatBranchId, branches, t]);
 
   useEffect(() => {
     if (activeReport === 'vat-return') loadVatReturn();
@@ -586,6 +496,15 @@ export default function FinancialReports({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {activeReport !== 'vat-return' && (
+            <label className="text-sm font-semibold text-slate-700">
+              {t('الفرع', 'Branch')}
+              <select value={reportBranchId} onChange={(event) => setReportBranchId(event.target.value)} className="mx-2 rounded-xl border border-slate-300 px-3 py-2">
+                {!restrictedBranchId && <option value="">{t('كل الفروع (موحّد)', 'All branches (consolidated)')}</option>}
+                {branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
+              </select>
+            </label>
+          )}
           {activeReport === 'summary' && (
             <button
               type="button"
@@ -658,7 +577,7 @@ export default function FinancialReports({
                 org={org}
                 title={t('ملخص المؤشرات والسيولة', 'KPI and liquidity summary')}
                 period={reportPeriod}
-                branch={t('جميع الفروع', 'All branches')}
+                branch={reportBranchName}
               />
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h3 className="font-bold text-slate-800">{t('ملخص المؤشرات والسيولة', 'KPI and liquidity summary')}</h3>
@@ -780,7 +699,7 @@ export default function FinancialReports({
                 org={org}
                 title={t('قائمة الدخل', 'Income statement')}
                 period={reportPeriod}
-                branch={t('جميع الفروع', 'All branches')}
+                branch={reportBranchName}
               />
               <table className="w-full text-right text-sm">
                 <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200 text-xs">
@@ -853,7 +772,7 @@ export default function FinancialReports({
                 org={org}
                 title={t('ميزان المراجعة', 'Trial balance')}
                 period={reportPeriod}
-                branch={t('جميع الفروع', 'All branches')}
+                branch={reportBranchName}
               />
             </div>
 
@@ -975,8 +894,8 @@ export default function FinancialReports({
                   onChange={(event) => setVatBranchId(event.target.value)}
                   className="mt-1.5 block min-h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal outline-none focus:border-[#15803D]"
                 >
-                  <option value="">{t('كل الفروع (مستوى المنشأة)', 'All branches (organization level)')}</option>
-                  {vatBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
+                  {!restrictedBranchId && <option value="">{t('كل الفروع (مستوى المنشأة)', 'All branches (organization level)')}</option>}
+                  {branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
                 </select>
               </label>
             </div>
@@ -986,7 +905,7 @@ export default function FinancialReports({
                 org={org}
                 title={t('إقرار ضريبة القيمة المضافة', 'VAT return')}
                 period={vatReturn ? `${formatDate(vatReturn.start, language)} — ${formatDate(vatReturn.end, language)}` : ''}
-                branch={vatBranchId ? (vatBranches.find((branch) => branch.id === vatBranchId)?.name || '') : t('جميع الفروع', 'All branches')}
+                branch={vatBranchId ? (branches.find((branch) => branch.id === vatBranchId)?.name || '') : t('جميع الفروع', 'All branches')}
               />
             </div>
 

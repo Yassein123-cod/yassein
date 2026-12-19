@@ -14,17 +14,24 @@ async function fetchPages(query) {
   throw new Error('TOO_MANY_ROWS');
 }
 
-export async function loadBranchProfitLoss(orgId, from, to) {
+export async function loadBranchProfitLoss(orgId, from, to, restrictedBranchId = null) {
   const [branches, accounts, lines] = await Promise.all([
-    fetchPages(() => supabase.from('branches').select('id, name').eq('org_id', orgId).order('id')),
+    fetchPages(() => {
+      let query = supabase.from('branches').select('id, name').eq('org_id', orgId);
+      if (restrictedBranchId) query = query.eq('id', restrictedBranchId);
+      return query.order('id');
+    }),
     fetchPages(() => supabase.from('accounts').select('id, code, name_ar, name_en, account_type, parent_id').eq('org_id', orgId).order('id')),
-    fetchPages(() => supabase.from('journal_lines')
-      .select('id, account_id, debit, credit, journal_entries!inner(id, org_id, branch_id, entry_date, status)')
-      .eq('journal_entries.org_id', orgId)
-      .eq('journal_entries.status', 'posted')
-      .gte('journal_entries.entry_date', from)
-      .lte('journal_entries.entry_date', to)
-      .order('id'))
+    fetchPages(() => {
+      let query = supabase.from('journal_lines')
+        .select('id, account_id, debit, credit, journal_entries!inner(id, org_id, branch_id, entry_date, status)')
+        .eq('journal_entries.org_id', orgId)
+        .eq('journal_entries.status', 'posted')
+        .gte('journal_entries.entry_date', from)
+        .lte('journal_entries.entry_date', to);
+      if (restrictedBranchId) query = query.eq('journal_entries.branch_id', restrictedBranchId);
+      return query.order('id');
+    })
   ]);
   return { branches, accounts, lines };
 }

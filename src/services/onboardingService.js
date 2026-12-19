@@ -136,44 +136,15 @@ export async function loadUserWorkspace(authUser) {
     .limit(1)
     .maybeSingle();
 
-  let orgUser = existingLink;
-
-  // في حال كان المستخدم يمتلك منشأة من الجلسة التجريبية السابقة غير مربوطة بعد، نربطها بحسابه تلقائياً
-  if (!orgUser) {
-    const { data: unlinkedUser } = await supabase
-      .from('org_users')
-      .select('*')
-      .is('auth_user_id', null)
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    if (unlinkedUser) {
-      const { data: updatedUser } = await supabase
-        .from('org_users')
-        .update({
-          auth_user_id: authUser.id,
-          email: authUser.email
-        })
-        .eq('id', unlinkedUser.id)
-        .select()
-        .single();
-
-      orgUser = updatedUser || unlinkedUser;
-    }
-  }
-
+  const orgUser = existingLink;
   if (!orgUser) return null;
 
+  const restrictedBranchId = !['owner', 'admin'].includes(orgUser.role) ? orgUser.branch_id : null;
+  let branchQuery = supabase.from('branches').select('*').eq('org_id', orgUser.org_id);
+  if (restrictedBranchId) branchQuery = branchQuery.eq('id', restrictedBranchId);
   const [orgRes, branchRes] = await Promise.all([
     supabase.from('organizations').select('*').eq('id', orgUser.org_id).single(),
-    supabase
-      .from('branches')
-      .select('*')
-      .eq('org_id', orgUser.org_id)
-      .order('created_at', { ascending: true })
-      .limit(1)
-      .single()
+    branchQuery.order('created_at', { ascending: true }).limit(1).single()
   ]);
 
   if (!orgRes.data || !branchRes.data) return null;

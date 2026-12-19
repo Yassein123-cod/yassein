@@ -454,6 +454,7 @@ function SubscriptionPlans({ org, expired, wasPaid = false, onClose, onSignOut, 
 export default function Dashboard({ workspace, onSignOut }) {
   const { language, t } = useLanguage();
   const { orgUser } = workspace;
+  const restrictedBranchId = !['owner', 'admin'].includes(orgUser.role) ? orgUser.branch_id : null;
   const [initialNavigation] = useState(getInitialNavigation);
   const [org, setOrg] = useState(workspace.org);
   const [activeBranch, setActiveBranch] = useState(workspace.branch);
@@ -523,15 +524,16 @@ export default function Dashboard({ workspace, onSignOut }) {
   }, [org.id, orgUser.role, workspace.newlyCreated, t]);
 
   const loadBranches = useCallback(async () => {
-    const { data, error } = await supabase
+    let query = supabase
       .from('branches')
       .select('*')
-      .eq('org_id', org.id)
-      .order('created_at', { ascending: true });
+      .eq('org_id', org.id);
+    if (restrictedBranchId) query = query.eq('id', restrictedBranchId);
+    const { data, error } = await query.order('created_at', { ascending: true });
 
     if (error) throw error;
     return data || [];
-  }, [org.id]);
+  }, [org.id, restrictedBranchId]);
 
   useEffect(() => {
     let active = true;
@@ -1185,14 +1187,17 @@ export default function Dashboard({ workspace, onSignOut }) {
         {/* تبويب التقارير والأرصدة */}
         {activeTab === 'reports' && (
           <FinancialReports
+            key={`${org.id}:${restrictedBranchId || 'all'}`}
             org={org}
+            branches={branches}
+            restrictedBranchId={restrictedBranchId}
             onPrintReport={printReport}
             activeReport={activeReportTab}
             onReportChange={selectReportTab}
           />
         )}
         {activeTab === 'branchProfitLoss' && (
-          <BranchProfitLoss org={org} onPrintReport={printReport} onOpenBranch={(branchId) => {
+          <BranchProfitLoss org={org} restrictedBranchId={restrictedBranchId} onPrintReport={printReport} onOpenBranch={(branchId) => {
             setBranchDetailsId(branchId);
             navigate({ id: 'branches', tab: 'branches', group: 'organization' });
           }} />
@@ -1327,6 +1332,7 @@ export default function Dashboard({ workspace, onSignOut }) {
             <BranchesManager
               org={org}
               activeBranch={activeBranch}
+              restrictedBranchId={restrictedBranchId}
               focusBranchId={branchDetailsId}
               onSelectBranch={(br) => setActiveBranch(br)}
               onAccountCreated={async () => {

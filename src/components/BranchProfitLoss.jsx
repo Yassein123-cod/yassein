@@ -15,7 +15,7 @@ const PRESETS = [
   { id: 'year', label: ['السنة الحالية', 'This year'] }
 ];
 
-export default function BranchProfitLoss({ org, onPrintReport, onOpenBranch }) {
+export default function BranchProfitLoss({ org, restrictedBranchId, onPrintReport, onOpenBranch }) {
   const { language, t } = useLanguage();
   const [period, setPeriod] = useState(() => periodBounds('month'));
   const [preset, setPreset] = useState('month');
@@ -37,7 +37,7 @@ export default function BranchProfitLoss({ org, onPrintReport, onOpenBranch }) {
       return () => { active = false; };
     }
     setLoading(true);
-    loadBranchProfitLoss(org.id, period.from, period.to)
+    loadBranchProfitLoss(org.id, period.from, period.to, restrictedBranchId)
       .then((result) => { if (active) setSource({ ...result, orgId: org.id, from: period.from, to: period.to }); })
       .catch((cause) => {
         console.error('Branch P&L loading failed:', cause);
@@ -47,7 +47,7 @@ export default function BranchProfitLoss({ org, onPrintReport, onOpenBranch }) {
       })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [org.id, period.from, period.to, validPeriod, revision, t]);
+  }, [org.id, restrictedBranchId, period.from, period.to, validPeriod, revision, t]);
 
   const calculation = useMemo(() => {
     if (!source || !validPeriod || missingBranchSelection || source.orgId !== org.id || source.from !== period.from || source.to !== period.to) return { report: null, error: false };
@@ -112,7 +112,7 @@ export default function BranchProfitLoss({ org, onPrintReport, onOpenBranch }) {
           <label>{t('من تاريخ', 'From date')}<input type="date" value={period.from} onChange={(event) => { setPeriod({ ...period, from: event.target.value }); setPreset(''); }} /></label>
           <label>{t('إلى تاريخ', 'To date')}<input type="date" value={period.to} onChange={(event) => { setPeriod({ ...period, to: event.target.value }); setPreset(''); }} /></label>
           <fieldset><legend>{t('الفروع', 'Branches')}</legend>
-            <button type="button" className={selectedIds.length === 0 ? 'is-active' : ''} onClick={() => setSelectedIds([])} aria-pressed={selectedIds.length === 0}>{t('جميع الفروع (تقرير موحد)', 'All branches (consolidated)')}</button>
+            <button type="button" className={selectedIds.length === 0 ? 'is-active' : ''} onClick={() => setSelectedIds([])} aria-pressed={selectedIds.length === 0}>{restrictedBranchId ? t('الفروع المتاحة', 'Available branches') : t('جميع الفروع (تقرير موحد)', 'All branches (consolidated)')}</button>
             {source?.branches.map((branch) => <label key={branch.id}><input type="checkbox" checked={selectedIds.includes(branch.id)} onChange={(event) => setSelectedIds((ids) => event.target.checked ? [...ids, branch.id] : ids.filter((id) => id !== branch.id))} />{branch.name}</label>)}
           </fieldset>
         </div>
@@ -123,7 +123,7 @@ export default function BranchProfitLoss({ org, onPrintReport, onOpenBranch }) {
       {error && <p className="branch-pl-error" role="alert">{error}</p>}
       {calculation.error && <p className="branch-pl-error" role="alert">{t('تعذر احتساب التقرير بسبب بيانات قيد أو حساب غير صالحة.', 'Unable to calculate the report due to invalid journal or account data.')}</p>}
       {report && <div className="branch-pl-report print-report-area">
-        <ReportPrintHeader org={org} title={t('تقرير الفروع الموحد', 'Consolidated branch P&L')} period={periodLabel} branch={selectedIds.length ? report.columns.map(branchName).join('، ') : t('جميع الفروع', 'All branches')} />
+        <ReportPrintHeader org={org} title={t('تقرير الفروع الموحد', 'Consolidated branch P&L')} period={periodLabel} branch={selectedIds.length || restrictedBranchId ? report.columns.map(branchName).join('، ') : t('جميع الفروع', 'All branches')} />
         <p className="branch-pl-note">{t('يعتمد التقرير على القيود المرحلة فقط؛ تُحتسب الفواتير والمصروفات من قيودها دون تكرار. القيود غير المنسوبة لفرع تظهر في عمود مستقل عند عرض جميع الفروع.', 'Based on posted journal entries only; invoices and expenses are counted through their entries without duplication. Unassigned entries appear in a separate column when all branches are selected.')}</p>
         {source.branches.length === 0 && <p className="branch-pl-empty">{t('لا توجد فروع مسجلة.', 'No branches are registered.')}</p>}
         {report.includedLines === 0 && <p className="branch-pl-empty">{t('لا توجد حركات إيرادات أو مصروفات مرحلة للفترة والفروع المختارة.', 'No posted revenue or expense movements for the selected period and branches.')}</p>}
