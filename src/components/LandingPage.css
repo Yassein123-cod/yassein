@@ -841,7 +841,7 @@ html {
 
 .landing-plan-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
   align-items: stretch;
   gap: 16px;
 }
@@ -931,6 +931,77 @@ html {
   width: 100%;
   min-height: 43px;
   margin-top: auto;
+}
+
+.landing-plan-limits {
+  margin: 0 0 18px;
+  color: #64748b;
+  font-size: 11px;
+  line-height: 1.8;
+}
+
+.landing-plan-trial-note {
+  margin: 9px 0 0;
+  color: #64748b;
+  font-size: 11px;
+  text-align: center;
+}
+
+.landing-comparison {
+  margin-top: 48px;
+}
+
+.landing-comparison h3 {
+  margin-bottom: 16px;
+  color: var(--landing-navy);
+  font-size: 20px;
+}
+
+.landing-comparison-scroll {
+  overflow-x: auto;
+  border: 1px solid #e3eaf0;
+  border-radius: 14px;
+}
+
+.landing-comparison table {
+  width: 100%;
+  min-width: 700px;
+  border-collapse: collapse;
+  background: #fff;
+  font-size: 13px;
+}
+
+.landing-comparison th,
+.landing-comparison td {
+  width: 25%;
+  border-bottom: 1px solid #e3eaf0;
+  padding: 14px;
+  text-align: start;
+  vertical-align: middle;
+}
+
+.landing-comparison thead {
+  background: #f1f8f3;
+  color: var(--landing-navy);
+}
+
+.landing-comparison tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.landing-planned {
+  display: block;
+  margin-top: 4px;
+  color: #92400e;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.landing-comparison-note {
+  margin-top: 12px;
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.7;
 }
 
 .landing-plan-secondary {
@@ -1095,7 +1166,7 @@ html {
 
 .public-whatsapp-float {
   position: fixed;
-  z-index: 100;
+  z-index: 40;
   right: max(20px, env(safe-area-inset-right));
   bottom: max(20px, env(safe-area-inset-bottom));
   display: flex;
@@ -1108,6 +1179,23 @@ html {
   background: #16803d;
   color: #fff;
   box-shadow: 0 6px 20px rgb(11 37 69 / 25%);
+}
+
+@media (max-width: 767px) {
+  .public-whatsapp-float {
+    right: auto;
+    left: max(12px, env(safe-area-inset-left));
+    bottom: max(12px, env(safe-area-inset-bottom));
+    width: 44px;
+    height: 44px;
+  }
+
+  .landing-page > main,
+  .landing-footer,
+  .public-auth-screen.public-auth-screen {
+    padding-left: 72px;
+    padding-bottom: max(72px, env(safe-area-inset-bottom));
+  }
 }
 
 .public-whatsapp-float:hover {

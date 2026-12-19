@@ -11,17 +11,17 @@ import DemoPage from './components/DemoPage';
 import SeoPage from './components/SeoPage';
 import PageHead from './components/PageHead';
 import PublicInvoiceViewer from './components/PublicInvoiceViewer';
-import { SEO_ROUTES, publicPath, publicRoute } from './seo/metadata';
+import { SEO_ROUTES, publicAuthMode, publicPath, publicRoute } from './seo/metadata';
 import { useLanguage } from './i18n/LanguageContext';
 
 export default function App() {
   const { language } = useLanguage();
   const [path, setPath] = useState(() => publicRoute(window.location.pathname));
-  const [authMode, setAuthMode] = useState(() => new URLSearchParams(window.location.search).get('auth') === 'signup' ? 'signup' : null);
+  const [authMode, setAuthMode] = useState(() => publicAuthMode(window.location.pathname, window.location.search));
 
   useEffect(() => {
     const handleNavigation = () => {
-      setAuthMode(null);
+      setAuthMode(publicAuthMode(window.location.pathname, window.location.search));
       setPath(publicRoute(window.location.pathname));
     };
     window.addEventListener('popstate', handleNavigation);
@@ -51,6 +51,20 @@ export default function App() {
     setAuthMode('signup');
   };
 
+  const openLogin = () => {
+    window.history.pushState(null, '', publicPath('/login', language));
+    setPath('/login');
+    setAuthMode('login');
+    window.scrollTo(0, 0);
+  };
+
+  const openHome = () => {
+    window.history.pushState(null, '', publicPath('/', language));
+    setPath('/');
+    setAuthMode(null);
+    window.scrollTo(0, 0);
+  };
+
   const invoiceMatch = path.match(/^\/invoice\/([^/]+)$/);
   if (invoiceMatch) {
     return <PublicInvoiceViewer key={invoiceMatch[1]} token={invoiceMatch[1]} />;
@@ -65,10 +79,10 @@ export default function App() {
       : <SeoPage path={path} onSignUp={openSignUp} />}</>;
   }
 
-  return <SessionApp onDemo={enterDemo} authMode={authMode} setAuthMode={setAuthMode} onSignUp={openSignUp} />;
+  return <SessionApp onDemo={enterDemo} authMode={authMode} setAuthMode={setAuthMode} onSignUp={openSignUp} onLogin={openLogin} onHome={openHome} path={path} />;
 }
 
-function SessionApp({ onDemo, authMode, setAuthMode, onSignUp }) {
+function SessionApp({ onDemo, authMode, setAuthMode, onSignUp, onLogin, onHome, path }) {
   const [session, setSession] = useState(null);
   const [workspace, setWorkspace] = useState(null);
   const [initializing, setInitializing] = useState(true);
@@ -120,10 +134,37 @@ function SessionApp({ onDemo, authMode, setAuthMode, onSignUp }) {
     await supabase.auth.signOut();
     setWorkspace(null);
     setSession(null);
-    setAuthMode(null);
+    setAuthMode(path === '/login' ? 'login' : null);
     setSignupEmail('');
     setSignupSuccess(false);
   };
+
+  if (path === '/login' || (!initializing && !session && authMode)) {
+    return (
+        <>
+        <AuthScreen
+          key={path === '/login' ? 'login' : authMode}
+          initialMode={path === '/login' ? 'login' : authMode}
+          initialEmail={signupEmail}
+          signupSuccess={signupSuccess}
+          onClearSignupNotice={() => setSignupSuccess(false)}
+          onDemo={onDemo}
+          onSignUpSuccess={(registeredEmail) => {
+            setSignupEmail(registeredEmail);
+            setSignupSuccess(true);
+            onLogin();
+          }}
+          onLoginSuccess={onHome}
+          onBackToHome={() => {
+            setSignupEmail('');
+            setSignupSuccess(false);
+            onHome();
+          }}
+        />
+        <FloatingWhatsApp />
+        </>
+    );
+  }
 
   if (initializing) {
     return (
@@ -135,39 +176,13 @@ function SessionApp({ onDemo, authMode, setAuthMode, onSignUp }) {
   }
 
   if (!session) {
-    if (authMode) {
-      return (
-        <>
-        <AuthScreen
-          key={authMode}
-          initialMode={authMode}
-          initialEmail={signupEmail}
-          signupSuccess={signupSuccess}
-          onClearSignupNotice={() => setSignupSuccess(false)}
-          onDemo={onDemo}
-          onSignUpSuccess={(registeredEmail) => {
-            setSignupEmail(registeredEmail);
-            setSignupSuccess(true);
-            setAuthMode('login');
-          }}
-          onBackToHome={() => {
-            setSignupEmail('');
-            setSignupSuccess(false);
-            setAuthMode(null);
-          }}
-        />
-        <FloatingWhatsApp />
-        </>
-      );
-    }
-
     return (
       <><PageHead path="/" /><LandingPage
         onDemo={onDemo}
         onLogin={() => {
           setSignupEmail('');
           setSignupSuccess(false);
-          setAuthMode('login');
+          onLogin();
         }}
         onSignUp={() => {
           setSignupEmail('');

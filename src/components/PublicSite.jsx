@@ -38,6 +38,7 @@ export function PublicFooter() {
             <span className="landing-brand-mark"><img src="/logo.png" alt="" /></span>
             <span className="landing-brand-copy"><strong>{t('نظام نمط السحابي', 'Namat Cloud ERP')}</strong><small>{t('نمط ERP', 'Namat ERP')}</small></span>
           </a>
+          <p>{t('اسم المنشأة: [الاسم القانوني] - سجل تجاري: [رقم السجل]', 'Legal name: [name] - CR: [number]')}</p>
           <p>{t('حلول محاسبية سحابية تساعد منشأتك على النمو.', 'Cloud accounting solutions to help your business grow.')}</p>
         </div>
         <div className="landing-footer-column">

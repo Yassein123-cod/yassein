@@ -83,7 +83,7 @@ const SCENARIOS = [
   }
 ];
 
-const PLANS = [
+const EGYPT_PLANS = [
   {
     id: 'trial',
     name: 'التجريبية',
@@ -113,6 +113,44 @@ const PLANS = [
     features: [['نقطة بيع وفواتير', 'POS and invoices'], ['قيود ومصروفات', 'Journal entries and expenses'], ['تقارير مالية', 'Financial reports']],
     featured: true
   }
+];
+
+const SAUDI_PLANS = [
+  {
+    id: 'basic', name: 'الأساسية', nameEn: 'Basic',
+    description: 'باقة للأعمال الناشئة.', descriptionEn: 'A plan for starting businesses.',
+    features: [['1 نقطة بيع فقط', '1 POS terminal only'], ['الفوترة الإلكترونية: المرحلة الأولى (QR)', 'E-invoicing: Phase 1 (QR)'], ['تقارير المبيعات', 'Sales reports']]
+  },
+  {
+    id: 'standard', name: 'المتوسطة', nameEn: 'Standard',
+    description: 'أدوات إضافية لتنمية أعمالك.', descriptionEn: 'More tools to grow your business.',
+    features: [['حتى 5 نقاط بيع', 'Up to 5 POS terminals'], ['تقارير المبيعات', 'Sales reports'], ['قوائم الأسعار والعروض', 'Price lists and promotions']]
+  },
+  {
+    id: 'comprehensive', name: 'الشاملة', nameEn: 'Comprehensive', featured: true,
+    description: 'أدوات متكاملة للأعمال المتنامية.', descriptionEn: 'Comprehensive tools for growing businesses.',
+    features: [['حتى 15 نقطة بيع (قابلة للزيادة)', 'Up to 15 POS terminals (expandable)'], ['تقارير المبيعات', 'Sales reports'], ['قوائم الأسعار والعروض', 'Price lists and promotions']]
+  }
+];
+
+// Replace these placeholders with the published limits for each paid plan.
+const USAGE_LIMITS = {
+  basic: ['—', '—', '—', '—'],
+  standard: ['—', '—', '—', '—'],
+  comprehensive: ['—', '—', '—', '—'],
+  individual: ['—', '—', '—', '—'],
+  business: ['—', '—', '—', '—']
+};
+const USAGE_LABELS = [['الفواتير', 'Invoices'], ['المنتجات', 'Products'], ['المستخدمون', 'Users'], ['الفروع', 'Branches']];
+
+const COMPARISON_ROWS = [
+  { label: ['نقاط البيع السحابية', 'Cloud POS'], limitsPlanned: true, values: [['1 نقطة بيع فقط', '1 terminal'], ['حتى 5 نقاط بيع', 'Up to 5 terminals'], ['حتى 15 نقطة بيع (قابلة للزيادة)', 'Up to 15 terminals, expandable']] },
+  { label: ['الفوترة الإلكترونية', 'E-invoicing (ZATCA)'], values: [['المرحلة الأولى (QR)', 'Phase 1 (QR)'], ['المرحلة الأولى والثانية (الربط مخطط له)', 'Phase 1 & 2 (integration planned)'], ['المرحلة الأولى والثانية (الربط مخطط له)', 'Phase 1 & 2 (integration planned)']] },
+  { label: ['تقارير المبيعات', 'Sales Reports'], values: [true, true, true] },
+  { label: ['المدفوعات عبر الإنترنت', 'Online Payments'], planned: true, values: [true, true, true] },
+  { label: ['خدمات الدفع من تابي وتمارا', 'Tabby & Tamara'], planned: true, values: [false, true, true] },
+  { label: ['العروض على المبيعات', 'Sales Promotions'], planned: true, values: [false, true, true] },
+  { label: ['قوائم الأسعار', 'Price Lists'], planned: true, values: [false, true, true] }
 ];
 
 export function FeatureSection() {
@@ -149,6 +187,7 @@ export function PricingSection({ onSignUp }) {
   const { language, t } = useLanguage();
   const { market } = useMarket();
   const DirectionArrow = language === 'ar' ? ArrowLeft : ArrowRight;
+  const plans = market === 'SA' ? [EGYPT_PLANS[0], ...SAUDI_PLANS] : EGYPT_PLANS;
   return (
     <section id="pricing" className="landing-section landing-pricing-section">
       <div className="landing-section-heading">
@@ -157,21 +196,58 @@ export function PricingSection({ onSignUp }) {
         <p>{t('تجربة مجانية كاملة المميزات لمدة 15 يوماً بدون بطاقة ائتمان. بعد انتهاء اليوم الـ 15 تظل بياناتك محفوظة بالكامل، ويمكنك الترقية لأي باقة مدفوعة للاستمرار في إصدار الفواتير والقيود.', 'Enjoy a full-featured 15-day free trial with no credit card. After day 15, your data remains saved and you can upgrade to any paid plan to continue issuing invoices and journal entries.')}</p>
       </div>
       <div className="landing-plan-grid">
-        {PLANS.map((plan) => (
+        {plans.map((plan) => (
           <article className={`landing-plan-card${plan.featured ? ' is-featured' : ''}`} key={plan.name}>
-            {plan.featured && <span className="landing-plan-badge">{t('للأعمال', 'Popular')}</span>}
+            {plan.featured && <span className="landing-plan-badge">{market === 'SA' ? t('الأكثر مبيعاً', 'Most Popular') : t('للأعمال', 'Popular')}</span>}
             <h3>{t(`باقة ${plan.name}`, `${plan.nameEn} plan`)}</h3>
             <div className="landing-plan-price">{plan.id === 'trial'
               ? t(plan.price, plan.priceEn)
-              : t(`يبدأ من ${MARKET_PRICES[market][plan.id]} ${market === 'EG' ? 'جنيه' : 'ريال'} / شهرياً`, `From ${MARKET_PRICES[market].currency} ${MARKET_PRICES[market][plan.id]} / month`)}</div>
+              : market === 'EG'
+                ? t(`يبدأ من ${MARKET_PRICES.EG[plan.id]} جنيه / شهرياً`, `From EGP ${MARKET_PRICES.EG[plan.id]} / month`)
+                : t(`${MARKET_PRICES.SA[plan.id]} ريال / شهرياً`, `${MARKET_PRICES.SA[plan.id]} SAR / month`)}</div>
             <p className="landing-plan-description">{t(plan.description, plan.descriptionEn)}</p>
-            <ul>{plan.features.map(([feature, featureEn]) => <li key={feature}><Check size={16} />{t(feature, featureEn)}</li>)}</ul>
+            <ul>{plan.features.map(([feature, featureEn], index) => <li key={feature}>
+              <Check size={16} /><span>{t(feature, featureEn)}
+                {market === 'SA' && plan.id !== 'trial' && index === 0 && <small className="landing-planned">{t('حد مخطط؛ غير مطبّق حالياً', 'Planned limit; not enforced yet')}</small>}
+                {market === 'SA' && (plan.id === 'standard' || plan.id === 'comprehensive') && index === 2 && <small className="landing-planned">{t('مخطط لها', 'Planned')}</small>}
+              </span>
+            </li>)}</ul>
+            {plan.id !== 'trial' && <p className="landing-plan-limits">
+              <strong>{t('حدود الاستخدام (تُحدد لاحقاً):', 'Usage limits (to be confirmed):')}</strong>{' '}
+              {USAGE_LABELS.map(([ar, en], index) => `${t(ar, en)}: ${USAGE_LIMITS[plan.id][index]}`).join(' · ')}
+            </p>}
             <button type="button" className={plan.featured ? 'landing-primary-button' : 'landing-plan-secondary'} onClick={onSignUp}>
-              {t('ابدأ تجربتك المجانية', 'Start your free trial')}<DirectionArrow size={16} />
+              {plan.id === 'trial' ? t('ابدأ تجربتك المجانية', 'Start your free trial') : t('اشترك الآن', 'Subscribe now')}<DirectionArrow size={16} />
             </button>
+            {plan.id !== 'trial' && <p className="landing-plan-trial-note">{t('تشمل 15 يوم تجربة مجانية', 'Includes a 15-day free trial')}</p>}
           </article>
         ))}
       </div>
+      {market === 'SA' && <div className="landing-comparison">
+        <h3>{t('مقارنة الباقات', 'Compare plans')}</h3>
+        <div className="landing-comparison-scroll" role="region" aria-label={t('جدول مقارنة الباقات، قابل للتمرير أفقياً', 'Plan comparison table, scroll horizontally')} tabIndex={0}>
+          <table>
+            <thead><tr>
+              <th scope="col">{t('الميزة', 'Feature')}</th>
+              {SAUDI_PLANS.map((plan) => <th scope="col" key={plan.id}>{t(plan.name, plan.nameEn)}<br />{MARKET_PRICES.SA[plan.id]} {t('ريال / شهر', 'SAR / month')}</th>)}
+            </tr></thead>
+            <tbody>{COMPARISON_ROWS.map((row) => <tr key={row.label[0]}>
+              <th scope="row">{t(...row.label)}</th>
+              {row.values.map((value, index) => <td key={SAUDI_PLANS[index].id}>
+                {typeof value === 'boolean'
+                  ? <span role="img" aria-label={value ? t('مشمول', 'Included') : t('غير مشمول', 'Excluded')}>{value ? '✓' : '×'}</span>
+                  : t(...value)}
+                {row.planned && value === true && <small className="landing-planned">{t('مخطط لها', 'Planned')}</small>}
+                {row.limitsPlanned && <small className="landing-planned">{t('حد مخطط؛ غير مطبّق حالياً', 'Planned limit; not enforced yet')}</small>}
+              </td>)}
+            </tr>)}</tbody>
+          </table>
+        </div>
+        <p className="landing-comparison-note">{t(
+          'يسجّل نمط تابي وتمارا كطريقة دفع؛ الربط المباشر معهما والمدفوعات عبر الإنترنت غير متاحين حالياً.',
+          'Namat records Tabby and Tamara as a payment method; direct integrations and online payments are not currently available.'
+        )}</p>
+      </div>}
     </section>
   );
 }

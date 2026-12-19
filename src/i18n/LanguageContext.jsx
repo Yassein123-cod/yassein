@@ -13,7 +13,7 @@ export function LanguageProvider({ children, initialLanguage }) {
   const [language, setLanguage] = useState(() => {
     if (initialLanguage) return initialLanguage;
     if (window.location.pathname === '/en' || window.location.pathname.startsWith('/en/')) return 'en';
-    if (SEO_ROUTES.includes(publicRoute(window.location.pathname))) return 'ar';
+    if (publicRoute(window.location.pathname) === '/login' || SEO_ROUTES.includes(publicRoute(window.location.pathname))) return 'ar';
     const savedLanguage = window.localStorage.getItem(LANGUAGE_STORAGE_KEY);
     return savedLanguage === 'en' ? 'en' : DEFAULT_LANGUAGE;
   });

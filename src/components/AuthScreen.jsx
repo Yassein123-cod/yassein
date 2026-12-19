@@ -11,6 +11,7 @@ export default function AuthScreen({
   initialEmail = '',
   signupSuccess = false,
   onSignUpSuccess,
+  onLoginSuccess,
   onClearSignupNotice,
   onBackToHome,
   onDemo
@@ -73,6 +74,7 @@ export default function AuthScreen({
           password
         });
         if (error) throw error;
+        onLoginSuccess?.();
       }
     } catch (err) {
       if (err.message?.includes('Invalid login credentials')) {
@@ -98,7 +100,7 @@ export default function AuthScreen({
   }[errorMsg] || errorMsg;
 
   return (
-    <div dir={language === 'ar' ? 'rtl' : 'ltr'} className="relative min-h-screen bg-slate-950 flex flex-col items-center justify-start gap-7 p-6 pt-0 font-sans">
+    <div dir={language === 'ar' ? 'rtl' : 'ltr'} className="public-auth-screen relative min-h-screen bg-slate-950 flex flex-col items-center justify-start gap-7 p-6 pt-0 font-sans">
       <AnnouncementMarquee className="auth-announcement" />
       <div className="auth-language-row">
         <LanguageToggle className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 shadow-sm" />

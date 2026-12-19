@@ -1,5 +1,19 @@
+import { MARKET_PRICES } from '../seo/metadata.js';
+
 export const DEFAULT_LANGUAGE = 'ar';
 export const LANGUAGE_STORAGE_KEY = 'namat-language';
+
+export function pricingFaqAnswer(language, market) {
+  const prices = MARKET_PRICES[market];
+  if (market === 'EG') {
+    return language === 'en'
+      ? `Paid plans start at ${prices.individual} and ${prices.business} EGP per month, with a 15-day free trial.`
+      : `تبدأ أسعار الباقات المدفوعة من ${prices.individual} و${prices.business} جنيه شهرياً، مع تجربة مجانية لمدة 15 يوماً.`;
+  }
+  return language === 'en'
+    ? `Basic is ${prices.basic} SAR, Standard is ${prices.standard} SAR, and Comprehensive is ${prices.comprehensive} SAR per month. Each includes a 15-day free trial.`
+    : `الباقة الأساسية ${prices.basic} ريال، والمتوسطة ${prices.standard} ريال، والشاملة ${prices.comprehensive} ريال شهرياً. تشمل كل باقة تجربة مجانية لمدة 15 يوماً.`;
+}
 
 export const FAQ_TRANSLATIONS = {
   ar: {
@@ -28,7 +42,7 @@ export const FAQ_TRANSLATIONS = {
       },
       {
         question: 'كم تكلفة الاشتراك في نمط؟',
-        answer: 'تجربة مجانية كاملة المميزات لمدة 15 يوماً بدون بطاقة ائتمان. بعد انتهاء اليوم الـ 15 تظل بياناتك محفوظة بالكامل، ويمكنك الترقية لأي باقة مدفوعة للاستمرار في إصدار الفواتير والقيود.'
+        answer: pricingFaqAnswer('ar', 'SA')
       }
     ]
   },
@@ -58,7 +72,7 @@ export const FAQ_TRANSLATIONS = {
       },
       {
         question: 'How much does a Namat subscription cost?',
-        answer: 'Enjoy a full-featured 15-day free trial with no credit card. After day 15, your data remains saved and you can upgrade to any paid plan to continue issuing invoices and journal entries.'
+        answer: pricingFaqAnswer('en', 'SA')
       }
     ]
   }

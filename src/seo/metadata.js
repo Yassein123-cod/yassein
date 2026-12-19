@@ -1,6 +1,6 @@
 export const SITE_URL = 'https://www.namat.cloud';
 export const MARKET_PRICES = {
-  SA: { currency: 'SAR', individual: 49, business: 149 },
+  SA: { currency: 'SAR', basic: 49, standard: 99, comprehensive: 149 },
   EG: { currency: 'EGP', individual: 499, business: 1499 }
 };
 
@@ -13,6 +13,11 @@ export function publicRoute(pathname) {
   return path.length > 1 ? path.replace(/\/$/, '') : path;
 }
 
+export function publicAuthMode(pathname, search = '') {
+  if (publicRoute(pathname) === '/login') return 'login';
+  return new URLSearchParams(search).get('auth') === 'signup' ? 'signup' : null;
+}
+
 const PAGES = {
   '/': ['نظام نمط السحابي | محاسبة ونقاط بيع', 'Namat Cloud ERP | Accounting and POS', 'نظام نمط السحابي لإدارة الحسابات والمبيعات والفواتير والفروع.', 'Namat Cloud ERP for accounting, sales, invoices and branches.'],
   '/features': ['مميزات نظام نمط', 'Namat features', 'اكتشف مميزات نمط للمحاسبة ونقاط البيع والفواتير وإدارة الفروع.', 'Explore Namat accounting, POS, invoicing and branch management features.'],
@@ -21,9 +26,9 @@ const PAGES = {
   '/blog': ['مدونة نمط المحاسبية', 'Namat accounting blog', 'مقالات عملية عن برامج المحاسبة والفوترة الإلكترونية وإدارة الفروع.', 'Practical articles on accounting software, e-invoicing and branch management.'],
   '/privacy': ['سياسة الخصوصية | نمط', 'Namat privacy policy', 'تعرف على معالجة البيانات الشخصية وحقوق المستخدم في نمط.', 'Learn how Namat processes personal data and about your rights.'],
   '/terms': ['شروط الاستخدام | نمط', 'Namat terms of use', 'شروط الاشتراك وملكية البيانات والدعم الفني في نمط.', 'Namat subscription terms, customer data ownership and support.'],
-  '/blog/restaurant-accounting-pos': ['دليل اختيار برنامج محاسبة للمطاعم والكافيهات | نمط', '', 'دليل عملي لمقارنة المحاسبة ونقاط البيع والمخزون والتقارير للمطاعم.', ''],
-  '/blog/zatca-small-business': ['متطلبات الفوترة الإلكترونية للمنشآت الصغيرة | نمط', '', 'شرح مبسط للفوترة الإلكترونية السعودية وخطوات الاستعداد.', ''],
-  '/blog/chart-of-accounts-branches': ['شجرة الحسابات وتقارير الفروع اليومية | نمط', '', 'خطوات تنظيم شجرة الحسابات ومطابقة تقارير الفروع اليومية.', '']
+  '/blog/restaurant-accounting-pos': ['دليل اختيار برنامج محاسبة للمطاعم والكافيهات | نمط', 'Restaurant accounting and POS guide | Namat', 'دليل عملي لمقارنة المحاسبة ونقاط البيع والمخزون والتقارير للمطاعم.', 'Compare accounting, point-of-sale, inventory and reporting for restaurants.'],
+  '/blog/zatca-small-business': ['متطلبات الفوترة الإلكترونية للمنشآت الصغيرة | نمط', 'ZATCA e-invoicing for small businesses | Namat', 'شرح مبسط للفوترة الإلكترونية السعودية وخطوات الاستعداد.', 'An introduction to Saudi e-invoicing requirements and preparation.'],
+  '/blog/chart-of-accounts-branches': ['شجرة الحسابات وتقارير الفروع اليومية | نمط', 'Chart of accounts and branch reports | Namat', 'خطوات تنظيم شجرة الحسابات ومطابقة تقارير الفروع اليومية.', 'Organize your chart of accounts and reconcile daily branch reports.']
 };
 
 export const SEO_ROUTES = Object.keys(PAGES);
@@ -52,7 +57,9 @@ export function softwareSchema(market) {
     url: SITE_URL,
     offers: [
       { '@type': 'Offer', name: '15-day free trial', price: 0, priceCurrency: prices.currency, description: 'Full-featured free trial for 15 days, no credit card required.' },
-      ...[['Individual', prices.individual], ['Business', prices.business]].map(([name, price]) => ({
+      ...(market === 'SA'
+        ? [['Basic', prices.basic], ['Standard', prices.standard], ['Comprehensive', prices.comprehensive]]
+        : [['Individual', prices.individual], ['Business', prices.business]]).map(([name, price]) => ({
         '@type': 'Offer', name, price, priceCurrency: prices.currency,
         priceSpecification: { '@type': 'UnitPriceSpecification', price, priceCurrency: prices.currency, unitCode: 'MON' }
       }))

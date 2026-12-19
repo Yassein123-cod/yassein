@@ -6,7 +6,7 @@ The landing page and the public `/privacy` and `/terms` pages share their contac
 
 The public `/demo` route is a separate, read-only preview using fictional in-memory data. It does not create a workspace or access the database; it is not the authenticated dashboard. Landing-page industry scenarios are illustrative and must not be presented as customer testimonials without verified permission.
 
-`npm run build` prerenders the public SEO routes in Arabic and English (`/en/`); the three blog articles are Arabic-only. Keep `src/seo/metadata.js`, the article routes and `public/sitemap.xml` in sync. The market switcher stores its selection locally; Egyptian invoices support configurable VAT but do not integrate with the Egyptian e-invoicing platform.
+`npm run build` prerenders the public SEO routes and blog articles in Arabic and English (`/en/`). Keep `src/seo/metadata.js`, the article routes and `public/sitemap.xml` in sync. The market switcher stores its selection locally; Egyptian invoices support configurable VAT but do not integrate with the Egyptian e-invoicing platform.
 
 ## Regional settings
 
