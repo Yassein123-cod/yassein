@@ -1,9 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Printer, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { X } from 'lucide-react';
 import { amountInWords } from '../lib/arabicAmountWords';
 import { useLanguage } from '../i18n/LanguageContext';
 import { formatDate as formatLocalizedDate, formatNumber } from '../utils/formatters';
 import { currencyLabel } from '../config/regions';
+import { printReport } from './printReport';
+import PrintButton from './PrintButton';
+import ReportPrintHeader from './ReportPrintHeader';
+import { useModalPrintTarget } from './useModalPrintTarget';
 import './JournalPrintModal.css';
 
 function formatAmount(value) {
@@ -11,6 +16,7 @@ function formatAmount(value) {
 }
 
 export default function JournalPrintModal({ entry, org, onClose }) {
+  useModalPrintTarget('journal-document');
   const { language, t } = useLanguage();
   const currency = currencyLabel(org, language);
   const [logoSrc, setLogoSrc] = useState(org.logo_url || '/logo.png');
@@ -33,7 +39,7 @@ export default function JournalPrintModal({ entry, org, onClose }) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onClose]);
 
-  return (
+  return createPortal(
     <div className="journal-print-overlay" role="presentation">
       <section
         className="journal-print-dialog"
@@ -43,10 +49,7 @@ export default function JournalPrintModal({ entry, org, onClose }) {
         dir={language === 'ar' ? 'rtl' : 'ltr'}
       >
         <div className="journal-print-actions">
-          <button type="button" onClick={() => window.print()} className="journal-print-primary">
-            <Printer className="h-4 w-4" />
-            {t('طباعة القيد', 'Print journal entry')}
-          </button>
+          <PrintButton onClick={() => printReport('journal-document')} label={t('طباعة القيد', 'Print journal entry')} />
           <button type="button" onClick={onClose} className="journal-print-secondary">
             <X className="h-4 w-4" />
             {t('إغلاق', 'Close')}
@@ -54,6 +57,9 @@ export default function JournalPrintModal({ entry, org, onClose }) {
         </div>
 
         <article className="journal-print-paper" dir={language === 'ar' ? 'rtl' : 'ltr'}>
+          <ReportPrintHeader org={{ ...org, logo_url: logoSrc }} title={t('سند قيد يومية', 'Journal entry voucher')}
+            period={formatLocalizedDate(entry.entry_date, language, { dateStyle: 'long' })} branch={entry.branchName || t('الفرع الرئيسي', 'Main branch')}
+            detail={`${t('رقم القيد:', 'Entry number:')} ${entry.entry_number}`} />
           <header className="journal-print-header">
             <div className="journal-print-organization">
               <img
@@ -120,6 +126,6 @@ export default function JournalPrintModal({ entry, org, onClose }) {
           </footer>
         </article>
       </section>
-    </div>
+    </div>, document.body
   );
 }

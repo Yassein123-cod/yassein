@@ -5,6 +5,8 @@ import PosReceiptModal from './PosReceiptModal';
 import InvoiceEditModal from './InvoiceEditModal';
 import InvoiceWhatsAppButton from './InvoiceWhatsAppButton';
 import DeleteInvoiceDialog from './DeleteInvoiceDialog';
+import PrintButton from './PrintButton';
+import ReportPrintHeader from './ReportPrintHeader';
 import { useLanguage } from '../i18n/LanguageContext';
 import { organizationRegion } from '../config/regions';
 import { prepareInvoiceReceipt } from '../services/invoiceReceipt';
@@ -15,7 +17,7 @@ import {
   formatDateTime
 } from '../utils/formatters';
 
-export default function InvoiceHistory({ org, onOpenCreate, canDeleteInvoice = false }) {
+export default function InvoiceHistory({ org, onOpenCreate, onPrintReport, branches, restrictedBranchId, canDeleteInvoice = false }) {
   const { language, t } = useLanguage();
   const dir = language === 'ar' ? 'rtl' : 'ltr';
   const region = organizationRegion(org);
@@ -33,6 +35,9 @@ export default function InvoiceHistory({ org, onOpenCreate, canDeleteInvoice = f
   const [successMsg, setSuccessMsg] = useState('');
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
+  const invoiceDates = invoices.map((invoice) => invoice.invoice_date || invoice.created_at?.slice(0, 10)).filter(Boolean).sort();
+  const period = invoiceDates.length ? `${formatDate(invoiceDates[0], language)} — ${formatDate(invoiceDates[invoiceDates.length - 1], language)}` : t('لا توجد فواتير', 'No invoices');
+  const branch = restrictedBranchId ? branches.find((item) => item.id === restrictedBranchId)?.name || t('فرع غير متاح', 'Unavailable branch') : t('جميع الفروع', 'All branches');
 
   const queryInvoices = useCallback(async () => {
     const [invoiceResult, branchResult, customerResult] = await Promise.all([
@@ -133,7 +138,8 @@ export default function InvoiceHistory({ org, onOpenCreate, canDeleteInvoice = f
 
   return (
     <section className="invoice-history-screen print-report-area overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" dir={dir}>
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 p-6">
+      <ReportPrintHeader org={org} title={t('سجل الفواتير الصادرة', 'Issued invoices')} period={period} branch={branch} />
+      <div className="invoice-history-controls flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 p-6">
         <div>
           <div className="flex items-center gap-2">
             <Receipt className="h-5 w-5 text-[#15803D]" />
@@ -144,6 +150,7 @@ export default function InvoiceHistory({ org, onOpenCreate, canDeleteInvoice = f
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+        <PrintButton onClick={() => onPrintReport('invoice-history')} disabled={loading || Boolean(errorMsg)} />
         {onOpenCreate && <button type="button" onClick={onOpenCreate} className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-xs font-bold text-white"><Plus className="h-4 w-4" />{t('فاتورة مبيعات جديدة', 'New sales invoice')}</button>}
         <button
           type="button"

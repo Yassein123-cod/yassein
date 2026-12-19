@@ -10,5 +10,10 @@ export function printReport(target) {
   };
 
   window.addEventListener('afterprint', cleanup, { once: true });
-  window.print();
+  try {
+    window.print();
+  } catch (error) {
+    cleanup();
+    throw error;
+  }
 }

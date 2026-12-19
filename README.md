@@ -62,6 +62,8 @@ Unlinked legacy memberships are no longer automatically claimed on login; they r
 
 The financial summary, income statement and trial balance can be filtered by branch, with revenue, expense, output VAT and net profit recalculated from posted journal lines. The VAT return retains its own branch and quarter filters. A restricted user's reports and branch picker show only the assigned branch.
 
+Finance has separate Account statement and General ledger screens. The statement selects one ledger account and shows its opening, running and closing balances for the selected dates and branch; it is not a customer or supplier subledger. The ledger can show one account or all accounts, with a separate running balance for each. Both use posted journal entries, respect branch access, load all result pages and can be exported as CSV or printed. Report and document printing uses an isolated print layout; sales receipts retain their 80 mm option and vouchers retain A5 as an alternative to A4.
+
 ## Manual journal deletion
 
 After applying `supabase/migrations/20261217000019_manual_journal_deletion.sql`, owners and admins can delete unlinked posted manual journal entries. The database checks the displayed snapshot and bank reconciliation again, stores the entry and lines in an owner/admin-only audit table, and deletes both atomically. Invoice-linked and other automatic entries cannot be deleted here. Reports reload when opened. Existing direct journal-table grants and other privileged functions are not changed by this migration and must also be reviewed to prevent bypassing these controls.

@@ -20,6 +20,8 @@ import {
   listOrganizationVouchers
 } from '../services/voucherService';
 import VoucherPrintModal from './VoucherPrintModal';
+import PrintButton from './PrintButton';
+import ReportPrintHeader from './ReportPrintHeader';
 import InvoiceOcrCapture from './InvoiceOcrCapture';
 import AnomalyWarnings from './AnomalyWarnings';
 import AnomalyAlertsPanel from './AnomalyAlertsPanel';
@@ -32,7 +34,7 @@ import {
   formatDate as formatLocalizedDate
 } from '../utils/formatters';
 
-export default function ExpensesAndTransfers({ org, activeBranch, isOwner = false, onOpenSettings, pageMode = 'list', onOpenCreate, onBackToList }) {
+export default function ExpensesAndTransfers({ org, activeBranch, isOwner = false, onOpenSettings, pageMode = 'list', onOpenCreate, onBackToList, onPrintReport, branches, restrictedBranchId }) {
   const { language, t } = useLanguage();
   const dir = language === 'ar' ? 'rtl' : 'ltr';
   const isCreateMode = pageMode === 'create';
@@ -344,7 +346,7 @@ export default function ExpensesAndTransfers({ org, activeBranch, isOwner = fals
   const previewVat = hasVat ? numericAmount - previewNet : 0;
 
   return (
-    <div className="space-y-6" dir={dir}>
+    <div className="voucher-screen space-y-6" dir={dir}>
       {!isCreateMode && <AnomalyAlertsPanel org={org} isOwner={isOwner} refreshKey={alertsRefresh} />}
       {isCreateMode && (
       <>
@@ -706,12 +708,16 @@ export default function ExpensesAndTransfers({ org, activeBranch, isOwner = fals
       )}
 
       {!isCreateMode && (
-      <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-5">
+      <section className="voucher-register-print print-report-area overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+        <ReportPrintHeader org={org} title={t('سجل السندات الصادرة', 'Issued vouchers')} period={t('جميع الفترات', 'All periods')}
+          branch={restrictedBranchId ? branches.find((branch) => branch.id === restrictedBranchId)?.name || t('فرع غير متاح', 'Unavailable branch') : t('جميع الفروع', 'All branches')} />
+        <div className="voucher-register-controls flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-5">
           <div>
             <h3 className="text-base font-bold text-slate-800">{t('سجل السندات الصادرة', 'Issued Vouchers')}</h3>
             <p className="mt-1 text-xs text-slate-500">{t('سندات الصرف والتحويل المسجلة لهذه المنشأة', 'Expense and transfer vouchers recorded for this organization.')}</p>
           </div>
+          <div className="flex flex-wrap gap-2">
+          <PrintButton onClick={() => onPrintReport('voucher-register')} disabled={loadingVouchers || Boolean(voucherError)} />
           {onOpenCreate && (
             <button
               type="button"
@@ -722,6 +728,7 @@ export default function ExpensesAndTransfers({ org, activeBranch, isOwner = fals
               {t('سند جديد', 'New voucher')}
             </button>
           )}
+          </div>
         </div>
         {voucherError && (
           <div role="alert" className="border-b border-rose-100 bg-rose-50 p-4 text-sm text-rose-700">

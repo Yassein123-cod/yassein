@@ -1,9 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { Printer, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { X } from 'lucide-react';
 import { amountInWords } from '../lib/arabicAmountWords';
 import { useLanguage } from '../i18n/LanguageContext';
 import { formatDate as formatLocalizedDate, formatNumber } from '../utils/formatters';
 import { currencyLabel } from '../config/regions';
+import { printReport } from './printReport';
+import PrintButton from './PrintButton';
+import ReportPrintHeader from './ReportPrintHeader';
+import { useModalPrintTarget } from './useModalPrintTarget';
 import './VoucherPrintModal.css';
 
 function formatAmount(value) {
@@ -11,6 +16,7 @@ function formatAmount(value) {
 }
 
 export default function VoucherPrintModal({ voucher, org, onClose }) {
+  useModalPrintTarget('voucher-document');
   const { language, t } = useLanguage();
   const currency = currencyLabel(org, language);
   const [paperSize, setPaperSize] = useState('A4');
@@ -25,7 +31,7 @@ export default function VoucherPrintModal({ voucher, org, onClose }) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onClose]);
 
-  return (
+  return createPortal(
     <div className="voucher-print-overlay" role="presentation">
       <section
         className="voucher-print-dialog"
@@ -42,10 +48,7 @@ export default function VoucherPrintModal({ voucher, org, onClose }) {
               <option value="A5">A5</option>
             </select>
           </label>
-          <button type="button" onClick={() => window.print()} className="voucher-action-primary">
-            <Printer className="h-4 w-4" />
-            {t('طباعة السند', 'Print voucher')}
-          </button>
+          <PrintButton onClick={() => printReport('voucher-document')} label={t('طباعة السند', 'Print voucher')} />
           <button type="button" onClick={onClose} className="voucher-action-secondary">
             <X className="h-4 w-4" />
             {t('إغلاق', 'Close')}
@@ -53,6 +56,9 @@ export default function VoucherPrintModal({ voucher, org, onClose }) {
         </div>
 
         <article className="voucher-print-paper" data-paper-size={paperSize} dir={language === 'ar' ? 'rtl' : 'ltr'}>
+          <ReportPrintHeader org={{ ...org, logo_url: logoSrc }} title={isTransfer ? t('إشعار تحويل نقدي', 'Cash transfer notice') : t('سند صرف نقدي / بنكي', 'Cash / bank payment voucher')}
+            period={formatLocalizedDate(voucher.entryDate, language, { dateStyle: 'long' })} branch={voucher.branchName || t('الفرع الرئيسي', 'Main branch')}
+            detail={`${t('رقم السند / القيد:', 'Voucher / entry number:')} ${voucher.voucherNumber}`} />
           <header className="voucher-print-header">
             <div className="voucher-organization">
               <img
@@ -118,6 +124,6 @@ export default function VoucherPrintModal({ voucher, org, onClose }) {
           </footer>
         </article>
       </section>
-    </div>
+    </div>, document.body
   );
 }

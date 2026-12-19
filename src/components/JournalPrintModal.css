@@ -228,9 +228,7 @@
 }
 
 @media print {
-  html,
-  body,
-  #root {
+  body[data-print-target='journal-document'] {
     width: auto !important;
     min-width: 0 !important;
     height: auto !important;
@@ -241,17 +239,21 @@
     background: white !important;
   }
 
-  body * {
+  html body[data-print-target='journal-document'] #root {
+    display: none !important;
+  }
+
+  body[data-print-target='journal-document'] * {
     visibility: hidden !important;
   }
 
-  .journal-print-overlay,
-  .journal-print-overlay * {
+  body[data-print-target='journal-document'] .journal-print-overlay,
+  body[data-print-target='journal-document'] .journal-print-overlay * {
     visibility: visible !important;
   }
 
   .journal-print-overlay {
-    position: absolute !important;
+    position: static !important;
     inset: 0 !important;
     display: block !important;
     overflow: visible !important;
@@ -273,6 +275,10 @@
   }
 
   .journal-print-actions {
+    display: none !important;
+  }
+
+  .journal-print-header, .journal-print-title {
     display: none !important;
   }
 

@@ -254,9 +254,7 @@
 }
 
 @media print {
-  html,
-  body,
-  #root {
+  body[data-print-target='voucher-document'] {
     width: auto !important;
     min-width: 0 !important;
     margin: 0 !important;
@@ -264,17 +262,21 @@
     background: white !important;
   }
 
-  body * {
+  html body[data-print-target='voucher-document'] #root {
+    display: none !important;
+  }
+
+  body[data-print-target='voucher-document'] * {
     visibility: hidden !important;
   }
 
-  .voucher-print-overlay,
-  .voucher-print-overlay * {
+  body[data-print-target='voucher-document'] .voucher-print-overlay,
+  body[data-print-target='voucher-document'] .voucher-print-overlay * {
     visibility: visible !important;
   }
 
   .voucher-print-overlay {
-    position: absolute !important;
+    position: static !important;
     inset: 0 !important;
     display: block !important;
     overflow: visible !important;
@@ -296,6 +298,10 @@
   }
 
   .voucher-print-actions {
+    display: none !important;
+  }
+
+  .voucher-print-header, .voucher-print-title {
     display: none !important;
   }
 

@@ -1,12 +1,17 @@
 import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Printer, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext';
 import { formatCurrency, formatDate } from '../utils/formatters';
 import { organizationRegion } from '../config/regions';
+import { printReport } from './printReport';
+import PrintButton from './PrintButton';
+import ReportPrintHeader from './ReportPrintHeader';
+import { useModalPrintTarget } from './useModalPrintTarget';
 import './PurchasePrintModal.css';
 
-export default function PurchasePrintModal({ org, invoices, suppliers, invoice, attachment, onClose }) {
+export default function PurchasePrintModal({ org, branches = [], restrictedBranchId = null, invoices, suppliers, invoice, attachment, onClose }) {
+  useModalPrintTarget('purchase-document');
   const { language, t } = useLanguage();
   const region = organizationRegion(org);
   const money = (value) => formatCurrency(value, language, { currency: region.currency_code, currencySymbol: region.currency_symbol });
@@ -26,10 +31,14 @@ export default function PurchasePrintModal({ org, invoices, suppliers, invoice, 
     <div className="purchase-print-overlay">
       <section className="purchase-print-dialog" role="dialog" aria-modal="true" aria-labelledby="purchase-print-title" dir={language === 'ar' ? 'rtl' : 'ltr'}>
         <div className="purchase-print-actions">
-          <button type="button" onClick={() => window.print()}><Printer size={16} />{t('طباعة', 'Print')}</button>
+          <PrintButton onClick={() => printReport('purchase-document')} />
           <button type="button" onClick={onClose}><X size={16} />{t('إغلاق', 'Close')}</button>
         </div>
         <article className={`purchase-print-paper ${invoice ? 'purchase-print-invoice' : 'purchase-print-register'}`}>
+          <ReportPrintHeader org={org} title={invoice ? t('فاتورة مشتريات', 'Purchase invoice') : t('سجل فواتير المشتريات', 'Purchase invoice register')}
+            period={invoice ? formatDate(invoice.invoice_date, language) : t('جميع الفترات', 'All periods')}
+            branch={invoice || restrictedBranchId ? branches.find((branch) => branch.id === (invoice?.branch_id || restrictedBranchId))?.name || t('فرع غير متاح', 'Unavailable branch') : t('جميع الفروع', 'All branches')}
+            brandDetail={org.address} />
           <header className="purchase-print-header">
             <div>
               {org.logo_url && <img className="purchase-print-logo" src={org.logo_url} alt={t('شعار المنشأة', 'Organization logo')} />}

@@ -1,9 +1,8 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import ReportPrintHeader from './ReportPrintHeader';
 import {
   FileSpreadsheet,
   Search,
-  Printer,
   Download,
   Loader2,
   ArrowUpRight,
@@ -13,206 +12,99 @@ import { supabase } from '../lib/supabase';
 import { useLanguage } from '../i18n/LanguageContext';
 import { formatDate, formatNumber } from '../utils/formatters';
 import { currencyLabel } from '../config/regions';
+import { fetchFinancialReportPages } from '../services/financialReport';
+import { ALL_ACCOUNTS, calculateAccountLedger } from '../services/accountLedger';
+import PrintButton from './PrintButton';
 
-const ALL_ACCOUNTS = 'ALL';
-const toCents = (value) => Math.round(Number(value || 0) * 100);
-const fromCents = (value) => value / 100;
-
-export default function AccountStatement({ org, onPrintReport }) {
+export default function AccountStatement({ org, onPrintReport, mode = 'statement', branches = [], restrictedBranchId = null }) {
   const { language, t } = useLanguage();
+  const isLedger = mode === 'ledger';
+  const reportTitle = isLedger ? t('دفتر الأستاذ العام', 'General ledger') : t('كشف حساب', 'Account statement');
+  const printTarget = isLedger ? 'general-ledger' : 'account-statement';
   const currency = currencyLabel(org, language);
   const [accounts, setAccounts] = useState([]);
   const [selectedAccountId, setSelectedAccountId] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  const [branchId, setBranchId] = useState(restrictedBranchId || '');
   const [transactions, setTransactions] = useState(null);
   const [loadingAccounts, setLoadingAccounts] = useState(true);
   const [loadingLedger, setLoadingLedger] = useState(false);
   const [ledgerError, setLedgerError] = useState('');
   const [accountsError, setAccountsError] = useState('');
+  const requestId = useRef(0);
 
-  // 1. جلب جميع حسابات المنشأة لتغطية دفتر الأستاذ بالكامل
   useEffect(() => {
+    let active = true;
     async function loadAccounts() {
       setLoadingAccounts(true);
-      const { data, error } = await supabase
-        .from('accounts')
-        .select('id, code, name_ar, account_type')
-        .eq('org_id', org.id)
-        .order('code', { ascending: true });
-
-      if (error) {
+      try {
+        const organizationAccounts = await fetchFinancialReportPages(() => supabase.from('accounts')
+          .select('id, code, name_ar, account_type').eq('org_id', org.id).order('code').order('id'));
+        if (!active) return;
+        setAccountsError('');
+        setAccounts(organizationAccounts);
+        const selectableAccounts = organizationAccounts.filter((account) => String(account.code || '').length > 1);
+        const defaultAcc = selectableAccounts.find((account) => account.code === '110101') || selectableAccounts[0];
+        setSelectedAccountId(isLedger ? ALL_ACCOUNTS : defaultAcc?.id || '');
+      } catch (error) {
+        if (!active) return;
         setAccountsError(error.message || t('تعذر تحميل حسابات المنشأة.', 'Unable to load organization accounts.'));
         setAccounts([]);
         setSelectedAccountId('');
-      } else {
-        setAccountsError('');
-        const organizationAccounts = data || [];
-        setAccounts(organizationAccounts);
-        const selectableAccounts = organizationAccounts.filter(
-          (account) => String(account.code || '').length > 1
-        );
-        const defaultAcc =
-          selectableAccounts.find((account) => account.code === '110101') ||
-          selectableAccounts[0];
-        setSelectedAccountId(defaultAcc?.id || ALL_ACCOUNTS);
+      } finally {
+        if (active) setLoadingAccounts(false);
       }
-      setLoadingAccounts(false);
     }
     loadAccounts();
-  }, [org.id, t]);
+    return () => { active = false; };
+  }, [org.id, t, isLedger]);
 
-  // 2. جلب حركات الحساب المحدد أو جميع حركات المنشأة وحساب الأرصدة
   const fetchStatement = useCallback(async () => {
     if (!selectedAccountId) return;
+    const currentRequest = ++requestId.current;
     setLoadingLedger(true);
     setLedgerError('');
-
     try {
-      const isAllAccounts = selectedAccountId === ALL_ACCOUNTS;
-      const selectedAcc = isAllAccounts
-        ? null
-        : accounts.find((account) => account.id === selectedAccountId);
-      const accountIds = isAllAccounts
-        ? accounts.map((account) => account.id)
-        : [selectedAccountId];
-      const linesQuery = accountIds.length
-        ? supabase
-            .from('journal_lines')
-            .select('id, entry_id, account_id, debit, credit, memo')
-            .in('account_id', accountIds)
-        : Promise.resolve({ data: [], error: null });
-
-      const [entriesRes, linesRes, branchesRes] = await Promise.all([
-        supabase
-          .from('journal_entries')
-          .select('id, entry_number, entry_date, description, branch_id, created_at')
-          .eq('org_id', org.id)
-          .eq('status', 'posted'),
-        linesQuery,
-        supabase.from('branches').select('id, name').eq('org_id', org.id)
-      ]);
-
-      if (entriesRes.error) throw entriesRes.error;
-      if (linesRes.error) throw linesRes.error;
-      if (branchesRes.error) throw branchesRes.error;
-
-      const entriesMap = new Map((entriesRes.data || []).map((entry) => [entry.id, entry]));
-      const branchesMap = new Map((branchesRes.data || []).map((branch) => [branch.id, branch.name]));
-      const accountsMap = new Map(accounts.map((account) => [account.id, account]));
-
-      const rows = (linesRes.data || [])
-        .map((line) => {
-          const entry = entriesMap.get(line.entry_id);
-          const account = accountsMap.get(line.account_id);
-          if (!entry || !account) return null;
-          return {
-            id: line.id,
-            accountId: account.id,
-            accountCode: account.code,
-            accountName: account.name_ar,
-            entryNumber: entry.entry_number,
-            entryDate: entry.entry_date,
-            createdAt: entry.created_at,
-            branchName: branchesMap.get(entry.branch_id) || t('الفرع الرئيسي', 'Main branch'),
-            memo: line.memo || entry.description,
-            debitCents: toCents(line.debit),
-            creditCents: toCents(line.credit)
-          };
+      if (dateFrom && dateTo && dateFrom > dateTo) throw new Error(t('تاريخ البداية يجب أن يسبق تاريخ النهاية.', 'The start date must not be after the end date.'));
+      const [entries, lines] = await Promise.all([
+        fetchFinancialReportPages(() => {
+          let query = supabase.from('journal_entries').select('id, entry_number, entry_date, description, branch_id, created_at').eq('org_id', org.id).eq('status', 'posted');
+          if (branchId) query = query.eq('branch_id', branchId);
+          return query.order('id');
+        }),
+        fetchFinancialReportPages(() => {
+          let query = supabase.from('journal_lines').select('id, entry_id, account_id, debit, credit, memo, journal_entries!inner(org_id, branch_id, status)')
+            .eq('journal_entries.org_id', org.id).eq('journal_entries.status', 'posted');
+          if (branchId) query = query.eq('journal_entries.branch_id', branchId);
+          if (selectedAccountId !== ALL_ACCOUNTS) query = query.eq('account_id', selectedAccountId);
+          return query.order('id');
         })
-        .filter(Boolean);
-
-      rows.sort((a, b) => {
-        if (a.entryDate !== b.entryDate) {
-          return a.entryDate.localeCompare(b.entryDate);
-        }
-        const createdAtOrder = new Date(a.createdAt) - new Date(b.createdAt);
-        return createdAtOrder || String(a.accountCode).localeCompare(String(b.accountCode));
-      });
-
-      let openingBalanceCents = 0;
-      const openingBalancesByAccount = new Map();
-      const filteredRows = [];
-
-      rows.forEach((r) => {
-        const account = accountsMap.get(r.accountId);
-        const isDebitNature =
-          account.account_type === 'asset' || account.account_type === 'expense';
-        const deltaCents = isDebitNature
-          ? r.debitCents - r.creditCents
-          : r.creditCents - r.debitCents;
-
-        if (dateFrom && r.entryDate < dateFrom) {
-          if (isAllAccounts) {
-            openingBalancesByAccount.set(
-              r.accountId,
-              (openingBalancesByAccount.get(r.accountId) || 0) + deltaCents
-            );
-          } else {
-            openingBalanceCents += deltaCents;
-          }
-          return;
-        }
-        if (dateTo && r.entryDate > dateTo) {
-          return;
-        }
-
-        filteredRows.push({ ...r, deltaCents, isDebitNature });
-      });
-
-      let runningBalanceCents = openingBalanceCents;
-      const runningBalancesByAccount = new Map(openingBalancesByAccount);
-      const finalRows = filteredRows.map((r) => {
-        if (isAllAccounts) {
-          runningBalancesByAccount.set(
-            r.accountId,
-            (runningBalancesByAccount.get(r.accountId) || 0) + r.deltaCents
-          );
-        } else {
-          runningBalanceCents += r.deltaCents;
-        }
-        return {
-          ...r,
-          debit: fromCents(r.debitCents),
-          credit: fromCents(r.creditCents),
-          runningBalance: fromCents(
-            isAllAccounts
-              ? runningBalancesByAccount.get(r.accountId)
-              : runningBalanceCents
-          )
-        };
-      });
-
-      const totalDebitCents = filteredRows.reduce((sum, row) => sum + row.debitCents, 0);
-      const totalCreditCents = filteredRows.reduce((sum, row) => sum + row.creditCents, 0);
-      setTransactions({
-        account: selectedAcc,
-        isAllAccounts,
-        accountLabel: isAllAccounts
-          ? t('جميع الحسابات', 'All accounts')
-          : `${selectedAcc?.code || ''} - ${selectedAcc?.name_ar || ''}`,
-        openingBalance: isAllAccounts ? null : fromCents(openingBalanceCents),
-        closingBalance: isAllAccounts ? null : fromCents(runningBalanceCents),
-        totalDebit: fromCents(totalDebitCents),
-        totalCredit: fromCents(totalCreditCents),
-        netMovement: fromCents(totalDebitCents - totalCreditCents),
-        rows: finalRows
-      });
+      ]);
+      if (currentRequest !== requestId.current) return;
+      const result = calculateAccountLedger({ accounts, entries, lines, branches, accountId: selectedAccountId, dateFrom, dateTo, branchId });
+      setTransactions({ ...result, accountLabel: result.isAllAccounts ? t('جميع الحسابات', 'All accounts') : `${result.account.code} - ${result.account.name_ar}` });
     } catch (error) {
+      if (currentRequest !== requestId.current) return;
       setTransactions(null);
-      setLedgerError(error.message || t('تعذر تحميل كشف الحساب.', 'Unable to load account statement.'));
+      setLedgerError(error.message || t('تعذر تحميل التقرير.', 'Unable to load the report.'));
     } finally {
-      setLoadingLedger(false);
+      if (currentRequest === requestId.current) setLoadingLedger(false);
     }
-  }, [selectedAccountId, accounts, org.id, dateFrom, dateTo, t]);
+  }, [selectedAccountId, accounts, org.id, dateFrom, dateTo, branchId, branches, t]);
 
   useEffect(() => {
-    if (accounts.length > 0 && selectedAccountId) {
-      fetchStatement();
-    } else if (selectedAccountId === ALL_ACCOUNTS) {
-      fetchStatement();
-    }
-  }, [accounts, selectedAccountId, fetchStatement]);
+    if (selectedAccountId) fetchStatement();
+    return () => { requestId.current += 1; };
+  }, [selectedAccountId, fetchStatement]);
+
+  const changeFilter = (setter, value) => {
+    requestId.current += 1;
+    setTransactions(null);
+    setLoadingLedger(true);
+    setter(value);
+  };
+  const branchName = branchId ? branches.find((branch) => branch.id === branchId)?.name || t('فرع غير متاح', 'Unavailable branch') : t('جميع الفروع', 'All branches');
 
   // 3. دالة تصدير كشف الحساب إلى ملف Excel (CSV) بدعم كامل للعربية
   const handleExportCSV = () => {
@@ -268,7 +160,7 @@ export default function AccountStatement({ org, onPrintReport }) {
     ];
 
     const csvContent = [
-      [`${t('كشف حساب:', 'Account statement:')} ${transactions.accountLabel}`, `${t('المنشأة:', 'Organization:')} ${org.name}`]
+      [`${reportTitle}: ${transactions.accountLabel}`, `${t('المنشأة:', 'Organization:')} ${org.name}`, `${t('الفرع:', 'Branch:')} ${branchName}`]
         .map(escapeCsv)
         .join(','),
       [],
@@ -287,7 +179,7 @@ export default function AccountStatement({ org, onPrintReport }) {
     link.href = url;
     link.setAttribute(
       'download',
-      `${t('كشف_حساب', 'account_statement')}_${transactions.account?.code || t('جميع_الحسابات', 'all_accounts')}_${new Date().toISOString().split('T')[0]}.csv`
+      `${isLedger ? t('دفتر_الأستاذ', 'general_ledger') : t('كشف_حساب', 'account_statement')}_${transactions.account?.code || t('جميع_الحسابات', 'all_accounts')}_${new Date().toISOString().split('T')[0]}.csv`
     );
     document.body.appendChild(link);
     link.click();
@@ -302,7 +194,7 @@ export default function AccountStatement({ org, onPrintReport }) {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="text-lg font-bold text-slate-800">
-              {t('دفتر الأستاذ العام وكشف الحساب التفصيلي', 'General ledger and detailed account statement')}
+              {reportTitle}
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
               {t('تتبع حركة كل صندوق وحساب مالي بالرصيد التراكمي المتحرك', 'Track each cash and financial account with a running balance')}
@@ -320,14 +212,7 @@ export default function AccountStatement({ org, onPrintReport }) {
               <span>{t('تصدير Excel (CSV)', 'Export Excel (CSV)')}</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => onPrintReport('account-statement')}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition cursor-pointer"
-            >
-              <Printer className="w-4 h-4" />
-              <span>{t('طباعة كشف الحساب', 'Print account statement')}</span>
-            </button>
+            <PrintButton onClick={() => onPrintReport(printTarget)} disabled={loadingAccounts || loadingLedger || Boolean(accountsError || ledgerError) || !transactions} label={`${t('طباعة', 'Print')} ${reportTitle}`} />
           </div>
         </div>
 
@@ -344,10 +229,11 @@ export default function AccountStatement({ org, onPrintReport }) {
             ) : (
               <select
                 value={selectedAccountId}
-                onChange={(e) => setSelectedAccountId(e.target.value)}
+                onChange={(e) => changeFilter(setSelectedAccountId, e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white font-semibold text-slate-800 focus:ring-2 focus:ring-indigo-500 outline-none"
               >
-                <option value={ALL_ACCOUNTS}>{t('الكل (جميع الحسابات)', 'All accounts')}</option>
+                {isLedger && <option value={ALL_ACCOUNTS}>{t('الكل (جميع الحسابات)', 'All accounts')}</option>}
+                {!selectedAccountId && <option value="">{t('لا توجد حسابات متاحة', 'No accounts available')}</option>}
                 {accounts
                   .filter((account) => String(account.code || '').length > 1)
                   .map((acc) => (
@@ -366,7 +252,7 @@ export default function AccountStatement({ org, onPrintReport }) {
             <input
               type="date"
               value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
+              onChange={(e) => changeFilter(setDateFrom, e.target.value)}
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
             />
           </div>
@@ -378,20 +264,27 @@ export default function AccountStatement({ org, onPrintReport }) {
             <input
               type="date"
               value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
+              onChange={(e) => changeFilter(setDateTo, e.target.value)}
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
             />
           </div>
+          <label className="block text-xs font-bold text-slate-700">
+            {t('الفرع', 'Branch')}
+            <select value={branchId} onChange={(event) => changeFilter(setBranchId, event.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm">
+              {!restrictedBranchId && <option value="">{t('جميع الفروع', 'All branches')}</option>}
+              {branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
+            </select>
+          </label>
         </div>
       </div>
 
-      <section className="account-statement-print-area space-y-6">
+      <section className={`${isLedger ? 'general-ledger-print-area' : 'account-statement-print-area'} print-report-area space-y-6`}>
         <ReportPrintHeader
           org={org}
-          title={t('كشف دفتر الأستاذ العام', 'General ledger statement')}
+          title={reportTitle}
           period={`${dateFrom ? formatDate(dateFrom, language) : t('من بداية السجل', 'From beginning')} — ${dateTo ? formatDate(dateTo, language) : t('حتى تاريخه', 'To date')}`}
-          branch={t('جميع الفروع', 'All branches')}
-          detail={`${t('الحساب:', 'Account:')} ${transactions?.accountLabel || t('جميع الحسابات', 'All accounts')}`}
+          branch={branchName}
+          detail={`${t('الحساب:', 'Account:')} ${transactions?.accountLabel || ''}`}
         />
 
       {/* ملخص أرصدة الحساب المختار */}
@@ -530,7 +423,7 @@ export default function AccountStatement({ org, onPrintReport }) {
                     <td className="py-3 px-5 font-mono text-xs font-bold text-indigo-700">
                       {row.entryNumber}
                     </td>
-                    <td className="py-3 px-5 text-xs text-slate-600">{row.branchName}</td>
+                    <td className="py-3 px-5 text-xs text-slate-600">{row.branchName || '—'}</td>
                     <td className="py-3 px-5 text-slate-800">{row.memo}</td>
                     <td className="py-3 px-5 font-mono text-emerald-700 font-semibold">
                       {formatNumber(row.debit > 0 ? row.debit : 0)}

@@ -25,11 +25,13 @@
 @page purchaseInvoice { size: A4 portrait; margin: 10mm; }
 @page purchaseRegister { size: A4 landscape; margin: 10mm; }
 @media print {
-  html:has(.purchase-print-overlay), body:has(.purchase-print-overlay) { width: auto !important; height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; overflow: visible !important; background: white !important; }
-  body:has(.purchase-print-overlay) > :not(.purchase-print-overlay) { display: none !important; }
-  .purchase-print-overlay, .purchase-print-overlay * { visibility: visible !important; }
+  body[data-print-target='purchase-document'] { width: auto !important; height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; overflow: visible !important; background: white !important; }
+  html body[data-print-target='purchase-document'] #root { display: none !important; }
+  body[data-print-target='purchase-document'] > :not(.purchase-print-overlay) { display: none !important; }
+  body[data-print-target='purchase-document'] .purchase-print-overlay, body[data-print-target='purchase-document'] .purchase-print-overlay * { visibility: visible !important; }
   .purchase-print-overlay { position: static !important; display: block !important; height: auto !important; overflow: visible !important; padding: 0 !important; background: transparent !important; }
   .purchase-print-dialog, .purchase-print-paper { width: 100% !important; max-width: none !important; margin: 0 !important; padding: 0 !important; overflow: visible !important; box-shadow: none !important; }
+  .purchase-print-header { display: none !important; }
   .purchase-print-invoice { page: purchaseInvoice; }
   .purchase-print-register { page: purchaseRegister; }
   .purchase-print-actions, .purchase-print-attachment-link { display: none !important; }
@@ -37,4 +39,6 @@
   .purchase-print-paper tr { break-inside: avoid; }
   .purchase-print-paper th { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .purchase-print-paper th, .purchase-print-paper td { padding: 5px; font-size: 10px; }
+  .purchase-print-paper table { min-width: 0 !important; table-layout: fixed; }
+  .purchase-print-paper th, .purchase-print-paper td { overflow-wrap: anywhere; }
 }

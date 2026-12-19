@@ -16,6 +16,7 @@ import { useLanguage } from '../i18n/LanguageContext';
 import ManualJournalEntryModal from './ManualJournalEntryModal';
 import JournalPrintModal from './JournalPrintModal';
 import ReportPrintHeader from './ReportPrintHeader';
+import PrintButton from './PrintButton';
 import { createManualEntryNumber } from '../services/journalService';
 import { checkJournalDeletion, deleteManualJournalEntry, journalDeletionRestriction } from '../services/journalEntryDeletion';
 import { formatDate, formatNumber } from '../utils/formatters';
@@ -288,14 +289,7 @@ export default function JournalEntries({ org, onPrintReport, mode = 'list', onOp
             <RefreshCw className="h-3.5 w-3.5" />
             <span>{t('تحديث القيود', 'Refresh entries')}</span>
           </button>
-          <button
-            type="button"
-            onClick={() => onPrintReport('journal-entries')}
-            className="report-print-controls inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white transition hover:bg-slate-800"
-          >
-            <Printer className="h-4 w-4" />
-            <span>{t('طباعة التقرير', 'Print report')}</span>
-          </button>
+          <PrintButton onClick={() => onPrintReport('journal-entries')} disabled={loading || Boolean(errorMsg)} />
         </div>
       </div>
 

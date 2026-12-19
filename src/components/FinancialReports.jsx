@@ -8,12 +8,12 @@ import {
   Loader2,
   RefreshCw,
   CheckCircle2,
-  AlertCircle,
-  Printer
+  AlertCircle
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useLanguage } from '../i18n/LanguageContext';
 import ReportPrintHeader from './ReportPrintHeader';
+import PrintButton from './PrintButton';
 import { formatDate, formatNumber } from '../utils/formatters';
 import { currencyLabel } from '../config/regions';
 import { calculateFinancialReport, fetchFinancialReportPages } from '../services/financialReport';
@@ -505,16 +505,8 @@ export default function FinancialReports({
               </select>
             </label>
           )}
-          {activeReport === 'summary' && (
-            <button
-              type="button"
-              onClick={() => onPrintReport('financial-summary')}
-              className="report-print-controls inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white transition hover:bg-slate-800"
-            >
-              <Printer className="h-4 w-4" />
-              <span>{t('طباعة لوحة التحكم', 'Print dashboard')}</span>
-            </button>
-          )}
+          <PrintButton onClick={() => onPrintReport(activeReport === 'summary' ? 'financial-summary' : activeReport)}
+            disabled={loading || Boolean(loadError) || (activeReport === 'vat-return' && (vatLoading || Boolean(vatError) || !vatReturn))} />
           <button
             type="button"
             onClick={() => {
@@ -685,14 +677,6 @@ export default function FinancialReports({
                   {t('ملخص الإيرادات والمصروفات وصافي الربح من القيود المرحلة', 'Summary of revenue, expenses, and net profit from posted journal entries')}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => onPrintReport('income-statement')}
-                className="report-print-controls inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white transition hover:bg-slate-800"
-              >
-                <Printer className="h-4 w-4" />
-                <span>{t('طباعة التقرير', 'Print report')}</span>
-              </button>
             </div>
             <div className="p-6">
               <ReportPrintHeader
@@ -745,14 +729,6 @@ export default function FinancialReports({
                 </p>
               </div>
 
-              <button
-                type="button"
-                onClick={() => onPrintReport('trial-balance')}
-                className="report-print-controls inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white transition hover:bg-slate-800"
-              >
-                <Printer className="h-4 w-4" />
-                <span>{t('طباعة التقرير', 'Print report')}</span>
-              </button>
 
               {isBalanced ? (
                 <span className="inline-flex items-center gap-1.5 text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1.5 rounded-xl">
@@ -851,14 +827,6 @@ export default function FinancialReports({
                   {t('ضريبة المخرجات والمدخلات وصافي الضريبة المستحقة أو القابلة للاسترداد لكل ربع سنة', 'Output tax, input tax, and the net VAT payable or refundable for each quarter')}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => onPrintReport('vat-return')}
-                className="report-print-controls inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white transition hover:bg-slate-800"
-              >
-                <Printer className="h-4 w-4" />
-                <span>{t('طباعة الإقرار', 'Print return')}</span>
-              </button>
             </div>
 
             <div className="report-print-controls flex flex-wrap items-end gap-3 border-b border-slate-100 p-6">

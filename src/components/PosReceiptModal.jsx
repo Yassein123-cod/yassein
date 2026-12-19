@@ -1,16 +1,22 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import QRCode from 'qrcode';
 import JsBarcode from 'jsbarcode';
-import { Printer, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext';
 import { formatDateTime, formatNumber } from '../utils/formatters';
 import { currencyLabel } from '../config/regions';
 import { isZatcaPayload } from '../utils/invoiceQr';
 import InvoiceWhatsAppButton from './InvoiceWhatsAppButton';
 import LanguageToggle from './LanguageToggle';
+import { printReport } from './printReport';
+import PrintButton from './PrintButton';
+import ReportPrintHeader from './ReportPrintHeader';
+import { useModalPrintTarget } from './useModalPrintTarget';
 import './PosReceiptModal.css';
 
 export default function PosReceiptModal({ receipt, invoice, org, onClose, publicView = false }) {
+  useModalPrintTarget('sales-document');
   const { language, t } = useLanguage();
   const dir = language === 'ar' ? 'rtl' : 'ltr';
   const formatAmount = (value) => formatNumber(value);
@@ -85,7 +91,7 @@ export default function PosReceiptModal({ receipt, invoice, org, onClose, public
       : t('غير متوفر', 'Unavailable');
   const paymentMethod = paymentMethods[receipt.paymentMethod] || receipt.paymentMethod || t('غير محدد', 'Unspecified');
 
-  return (
+  return createPortal(
     <div className={`pos-receipt-overlay${publicView ? ' pos-receipt-public' : ''}`} role="presentation">
       <section
         className="pos-receipt-dialog"
@@ -103,15 +109,9 @@ export default function PosReceiptModal({ receipt, invoice, org, onClose, public
               <option value="A4">A4</option>
             </select>
           </label>
-          <button
-            type="button"
-            onClick={() => window.print()}
+          <PrintButton onClick={() => printReport('sales-document')}
             disabled={publicView ? Boolean(qrPayloadValid && !qrImage && !qrError) : !qrImage}
-            className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-indigo-700 disabled:cursor-wait disabled:opacity-60"
-          >
-            <Printer className="h-4 w-4" />
-            {publicView ? t('طباعة / حفظ PDF', 'Print / Save PDF') : t('طباعة الفاتورة', 'Print Invoice')}
-          </button>
+            label={t('طباعة الفاتورة', 'Print invoice')} />
           {!publicView && <InvoiceWhatsAppButton invoice={invoice} org={org} />}
           {!publicView && (
           <button
@@ -126,6 +126,10 @@ export default function PosReceiptModal({ receipt, invoice, org, onClose, public
         </div>
 
         <article className="pos-receipt-paper" data-paper-size={paperSize}>
+          <ReportPrintHeader org={{ ...org, logo_url: logoSrc, name: organizationName, vat_number: isValidVatNumber ? vatNumber : '' }}
+            title={t('فاتورة ضريبية مبسطة', 'Simplified Tax Invoice')} period={formattedDate}
+            branch={receipt.branchName || t('الفرع الرئيسي', 'Main branch')} brandDetail={`${t('العنوان:', 'Address:')} ${address}`}
+            detail={`${t('رقم الفاتورة:', 'Invoice number:')} ${invoice.invoice_number}`} />
           <header className="pos-receipt-header">
             <img
               className="pos-receipt-logo"
@@ -252,6 +256,6 @@ export default function PosReceiptModal({ receipt, invoice, org, onClose, public
           </div>
         </article>
       </section>
-    </div>
+    </div>, document.body
   );
 }

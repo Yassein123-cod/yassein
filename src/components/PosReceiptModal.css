@@ -352,9 +352,7 @@
 }
 
 @media print {
-  html,
-  body,
-  #root {
+  body[data-print-target='sales-document'] {
     width: auto !important;
     min-width: 0 !important;
     height: auto !important;
@@ -365,17 +363,21 @@
     background: white !important;
   }
 
-  body * {
+  html body[data-print-target='sales-document'] #root {
+    display: none !important;
+  }
+
+  body[data-print-target='sales-document'] * {
     visibility: hidden !important;
   }
 
-  .pos-receipt-overlay,
-  .pos-receipt-overlay * {
+  body[data-print-target='sales-document'] .pos-receipt-overlay,
+  body[data-print-target='sales-document'] .pos-receipt-overlay * {
     visibility: visible !important;
   }
 
   .pos-receipt-overlay {
-    position: absolute !important;
+    position: static !important;
     inset: 0 !important;
     display: block !important;
     overflow: visible !important;
@@ -397,6 +399,12 @@
   }
 
   .pos-receipt-actions {
+    display: none !important;
+  }
+
+  .pos-receipt-paper[data-paper-size='A4'] .pos-receipt-header,
+  .pos-receipt-paper[data-paper-size='A4'] .pos-receipt-document-title,
+  .pos-receipt-paper[data-paper-size='80mm'] .report-print-header {
     display: none !important;
   }
 

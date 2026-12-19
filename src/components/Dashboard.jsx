@@ -199,7 +199,8 @@ const NAV_GROUPS = [
     items: [
       { id: 'journal', label: 'القيود اليومية', labelEn: 'Journal entries', tab: 'journal', icon: FileText },
       { id: 'newJournal', label: 'إضافة قيد يومي جديد', labelEn: 'Add journal entry', tab: 'newJournal', route: 'new-journal', icon: Plus },
-      { id: 'statement', label: 'كشف حساب / الأستاذ العام', labelEn: 'Account statement / ledger', tab: 'statement', icon: FileSpreadsheet },
+      { id: 'statement', label: 'كشف الحساب', labelEn: 'Account statement', tab: 'statement', icon: FileSpreadsheet },
+      { id: 'generalLedger', label: 'دفتر الأستاذ العام', labelEn: 'General ledger', tab: 'generalLedger', route: 'general-ledger', icon: BookOpen },
       { id: 'accounts', label: 'دليل الحسابات الشجري', labelEn: 'Chart of accounts', tab: 'accounts', icon: BookOpen },
       { id: 'dataImporter', label: 'مركز استيراد البيانات', labelEn: 'Data migration center', tab: 'dataImporter', icon: FileSpreadsheet }
     ]
@@ -739,15 +740,19 @@ export default function Dashboard({ workspace, onSignOut }) {
     if (activeTab === 'reports') return undefined;
 
     let setPrintTarget = false;
+    let fallbackTarget = '';
     const handleBeforePrint = () => {
       if (!document.body.dataset.printTarget) {
-        document.body.dataset.printTarget = 'active-screen';
+        fallbackTarget = activeTab === 'statement' ? 'account-statement' : activeTab === 'generalLedger' ? 'general-ledger' :
+          activeTab === 'invoices' ? 'invoice-history' : activeTab === 'journal' ? 'journal-entries' :
+          activeTab === 'expenses' ? 'voucher-register' : 'active-screen';
+        document.body.dataset.printTarget = fallbackTarget;
         setPrintTarget = true;
       }
     };
     const handleAfterPrint = () => {
-      if (setPrintTarget && document.body.dataset.printTarget === 'active-screen') {
-        delete document.body.dataset.printTarget;
+      if (setPrintTarget) {
+        if (document.body.dataset.printTarget === fallbackTarget) delete document.body.dataset.printTarget;
         setPrintTarget = false;
       }
     };
@@ -1203,7 +1208,7 @@ export default function Dashboard({ workspace, onSignOut }) {
           }} />
         )}
 
-        {activeTab === 'invoices' && <InvoiceHistory org={org} canDeleteInvoice={['owner', 'admin'].includes(orgUser.role)} onOpenCreate={() => navigate({ id: 'pos', tab: 'pos', group: 'sales' })} />}
+        {activeTab === 'invoices' && <InvoiceHistory org={org} onPrintReport={printReport} branches={branches} restrictedBranchId={restrictedBranchId} canDeleteInvoice={['owner', 'admin'].includes(orgUser.role)} onOpenCreate={() => navigate({ id: 'pos', tab: 'pos', group: 'sales' })} />}
         {(activeTab === 'items' || activeTab === 'newItem') && (
           <ItemsManager
             key={activeTab}
@@ -1234,6 +1239,7 @@ export default function Dashboard({ workspace, onSignOut }) {
             key={`${activeTab}:${org.id}:${activeBranch?.id || 'no-active-branch'}`}
             org={org}
             branches={branches}
+            restrictedBranchId={restrictedBranchId}
             activeBranch={activeBranch}
             isOwner={orgUser.role === 'owner'}
             canManagePurchase={['owner', 'admin'].includes(orgUser.role)}
@@ -1311,9 +1317,9 @@ export default function Dashboard({ workspace, onSignOut }) {
           />
         )}
 
-        {/* تبويب كشف حساب (الأستاذ العام) */}
-        {activeTab === 'statement' && (
-          <AccountStatement org={org} onPrintReport={printReport} />
+        {(activeTab === 'statement' || activeTab === 'generalLedger') && (
+          <AccountStatement key={`${activeTab}:${org.id}:${restrictedBranchId || 'all'}`} org={org} branches={branches}
+            restrictedBranchId={restrictedBranchId} mode={activeTab === 'generalLedger' ? 'ledger' : 'statement'} onPrintReport={printReport} />
         )}
 
         {/* تبويب دليل الحسابات */}
@@ -1357,6 +1363,9 @@ export default function Dashboard({ workspace, onSignOut }) {
           <ExpensesAndTransfers
             key={activeTab}
             org={org}
+            onPrintReport={printReport}
+            branches={branches}
+            restrictedBranchId={restrictedBranchId}
             activeBranch={activeBranch}
             isOwner={orgUser.role === 'owner'}
             onOpenSettings={openSettings}

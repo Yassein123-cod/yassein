@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowRight, Copy, ExternalLink, Eye, FilePlus2, Loader2, Paperclip, Pencil, Plus, Printer, Receipt, ShoppingBag, Trash2, X } from 'lucide-react';
+import { ArrowRight, Copy, ExternalLink, Eye, FilePlus2, Loader2, Paperclip, Pencil, Plus, Receipt, ShoppingBag, Trash2, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useLanguage } from '../i18n/LanguageContext';
 import { formatCurrency as formatLocalizedCurrency, formatDate, formatNumber } from '../utils/formatters';
@@ -8,6 +8,7 @@ import InvoiceOcrCapture from './InvoiceOcrCapture';
 import AnomalyWarnings from './AnomalyWarnings';
 import AnomalyAlertsPanel from './AnomalyAlertsPanel';
 import PurchasePrintModal from './PurchasePrintModal';
+import PrintButton from './PrintButton';
 import DeleteInvoiceDialog from './DeleteInvoiceDialog';
 import { alertsSignature } from '../services/anomalyDetection';
 import { canDuplicatePurchaseAtRate, loadPurchaseRegister, mutatePurchaseInvoice } from '../services/purchaseRegister';
@@ -51,7 +52,7 @@ function AttachmentLink({ path, label }) {
   );
 }
 
-export default function PurchasesManager({ org, branches = [], activeBranch, isOwner = false, canManagePurchase = false, onOpenSettings, mode = 'list', onOpenCreate, onOpenEdit, onBackToList, successMessage = '', duplicateInvoice = null, editInvoice = null }) {
+export default function PurchasesManager({ org, branches = [], restrictedBranchId = null, activeBranch, isOwner = false, canManagePurchase = false, onOpenSettings, mode = 'list', onOpenCreate, onOpenEdit, onBackToList, successMessage = '', duplicateInvoice = null, editInvoice = null }) {
   const isCreateMode = mode === 'create';
   const isEditing = Boolean(editInvoice);
   const sourceInvoice = editInvoice || duplicateInvoice;
@@ -564,9 +565,7 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
             <h3 className="font-bold text-slate-900">{t('سجل فواتير المشتريات', 'Purchase invoice register')}</h3>
           </div>
           <div className="flex flex-wrap gap-2">
-          <button type="button" disabled={loading || Boolean(error) || !invoices.length} onClick={() => setPrintSelection({ type: 'register' })} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-300 px-4 py-2 text-sm font-bold text-slate-700 disabled:opacity-50">
-            <Printer className="h-4 w-4" />{t('طباعة السجل', 'Print register')}
-          </button>
+          <PrintButton disabled={loading || Boolean(error) || !invoices.length} onClick={() => setPrintSelection({ type: 'register' })} label={t('طباعة سجل المشتريات', 'Print purchase register')} />
           {onOpenCreate && (
             <button type="button" onClick={() => onOpenCreate()} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-800">
               <Plus className="h-4 w-4" />
@@ -630,7 +629,7 @@ export default function PurchasesManager({ org, branches = [], activeBranch, isO
         )}
       </section>
       )}
-      {printSelection && <PurchasePrintModal org={org} invoices={invoices} suppliers={invoiceSuppliers} invoice={printSelection.invoice} attachment={printSelection.invoice?.attachment_url ? <AttachmentLink path={printSelection.invoice.attachment_url} label={t('عرض المرفق', 'View attachment')} /> : null} onClose={() => setPrintSelection(null)} />}
+      {printSelection && <PurchasePrintModal org={org} branches={branches} restrictedBranchId={restrictedBranchId} invoices={invoices} suppliers={invoiceSuppliers} invoice={printSelection.invoice} attachment={printSelection.invoice?.attachment_url ? <AttachmentLink path={printSelection.invoice.attachment_url} label={t('عرض المرفق', 'View attachment')} /> : null} onClose={() => setPrintSelection(null)} />}
       {deletingInvoice && <DeleteInvoiceDialog invoice={deletingInvoice} partyName={invoiceSuppliers[deletingInvoice.supplier_id]?.name} partyLabel={t('المورد', 'Supplier')} total={formatCurrency(deletingInvoice.total_amount)} busy={saving} error={actionError} onCancel={() => { setDeletingInvoice(null); setActionError(''); }} onConfirm={deleteInvoice} />}
     </div>
   );
