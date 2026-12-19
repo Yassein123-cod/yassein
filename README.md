@@ -53,6 +53,10 @@ The authenticated dashboard's "Consolidated branch P&L" compares posted journal 
 
 The report supports date and multi-branch filters, UTF-8 BOM CSV export and A4 printing. It reads pages of up to 30,000 records per query and reports an error instead of returning partial results if that limit is reached; choose a shorter period in that case.
 
+## Smart assistant
+
+The smart assistant answers common accounting and system-usage questions locally. It only proposes a service or item for an explicit add request or a short name with a price; questions are not treated as item names, including when the optional Gemini classifier is enabled. A proposed item is saved only after confirmation, including when its price is supplied in a follow-up. Unknown questions receive help options, and requests for financial figures still use the existing live report. Local tax and ZATCA explanations are general guidance, not a substitute for checking the applicable rules.
+
 ## Branch access and financial reports
 
 After securing membership permissions and applying the preceding migrations, test `supabase/migrations/20261219000020_branch_isolation.sql` on staging before deployment. It restricts direct invoice, purchase, journal and reconciliation access to permitted branches, including relevant definer-function writes and reconciliation reads. Anonymous direct access to those tables is revoked; service-role operations and public invoice links continue to use their existing privileged paths. Review other tables, RPCs and Storage policies separately: this migration does not establish branch isolation for every feature or attachment.

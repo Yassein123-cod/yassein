@@ -130,10 +130,99 @@ function extractPartnerDetails(text, nounPattern) {
   return { name, phone: phoneMatch ? phoneMatch[0] : '' };
 }
 
+export function isAssistantQuestion(message) {
+  const text = normalizeArabic(message);
+  return /[؟?][!.؟?]*\s*$/.test(text) ||
+    /^(?:(?:لو سمحت|من فضلك)\s+)?(?:يعني\s*(?:ايه|اي|شو|ماذا)|(?:عايز|ابي|ابغى|اريد)\s+(?:اعرف|افهم|اسال)|ما(?:\s|$)|ماذا(?:\s|$)|ايه(?:\s|$)|ايش(?:\s|$)|شو(?:\s|$)|وش(?:\s|$)|اشرح(?:\s|$)|وضح(?:\s|$)|كيف(?:\s|$)|كيفيه(?:\s|$)|طريقه(?:\s|$)|ازاي(?:\s|$)|شلون(?:\s|$)|ليه(?:\s|$)|لماذا(?:\s|$)|كم(?:\s|$)|بكم(?:\s|$)|اين(?:\s|$)|متي(?:\s|$)|الفرق\s+بين|هل(?:\s|$)|what\b|how\b|why\b|explain\b|describe\b)/i.test(text);
+}
+
+function isExplicitItemRequest(normalized) {
+  return /(?:^|\s)(?:اضف|اضيف|اضافه|ضيف|سجل|انشئ|انشي|انشاء|add|create|record)(?=\s|$)/i.test(normalized);
+}
+
+function shortPricedItem(message) {
+  const extracted = extractTrailingAmount(message);
+  if (!extracted) return null;
+  const name = stripActionPrefix(extracted.textWithoutAmount).replace(/[،,;؛]+$/g, '').trim();
+  return name.length >= 2 && name.length <= 60 && name.split(/\s+/).length <= 6 && !/\d/.test(normalizeDigits(name))
+    ? { name, amount: extracted.amount }
+    : null;
+}
+
+const ACCOUNTING_KNOWLEDGE = [
+  {
+    match: /(?:القيد\s*المزدوج|قيد\s*مزدوج|المحاسبه\s*المزدوجه|double[\s-]*entry)/i,
+    ar: 'القيد المزدوج يسجل كل عملية في حسابين أو أكثر، بحيث يتساوى إجمالي المدين مع إجمالي الدائن.',
+    en: 'Double-entry accounting records each transaction in at least two accounts, with total debits equal to total credits.'
+  },
+  {
+    match: /(?:مدين|دائن|debit|credit)/i,
+    ar: 'المدين والدائن جانبا القيد المحاسبي: تزيد الأصول والمصروفات عادةً بالمدين، وتزيد الالتزامات وحقوق الملكية والإيرادات بالدائن.',
+    en: 'Debit and credit are the two sides of an entry: assets and expenses generally increase with debits, while liabilities, equity, and revenue increase with credits.'
+  },
+  {
+    match: /(?:ميزان\s*(?:المراجعه|مراجعه)|trial\s*balance)/i,
+    ar: 'ميزان المراجعة يعرض أرصدة الحسابات للتحقق من تساوي إجمالي المدين والدائن؛ توازنه لا يضمن خلو جميع القيود من الأخطاء.',
+    en: 'A trial balance lists account balances to check that debits equal credits; balancing does not guarantee that all entries are error-free.'
+  },
+  {
+    match: /(?:قائمه\s*الدخل|قايمه\s*الدخل|income\s*statement|profit\s*and\s*loss)/i,
+    ar: 'قائمة الدخل تعرض الإيرادات والمصروفات خلال فترة محددة، والفرق بينهما يمثل صافي الربح أو الخسارة.',
+    en: 'The income statement shows revenue and expenses for a period; their difference is net profit or loss.'
+  },
+  {
+    match: /(?:الميزانيه\s*العموميه|الميزانيه|المركز\s*المالي|balance\s*sheet)/i,
+    ar: 'الميزانية العمومية تعرض الأصول والالتزامات وحقوق الملكية في تاريخ معين؛ الأصول تساوي الالتزامات زائد حقوق الملكية.',
+    en: 'The balance sheet shows assets, liabilities, and equity at a specific date; assets equal liabilities plus equity.'
+  },
+  {
+    match: /(?:الفوتره\s*الالكترونيه|الفواتير\s*الالكترونيه|فاتوره\s*الكترونيه|زاتكا|هيئه\s*الزكاه|zatca|e-?invoic)/i,
+    ar: 'الفوترة الإلكترونية لدى زاتكا: المرحلة الأولى للإصدار الإلكتروني وحفظ الفواتير وفق المتطلبات، والثانية لربط النظام بالهيئة وتبادل الفواتير إلكترونياً حسب نوع الفاتورة.',
+    en: 'ZATCA e-invoicing has an electronic issuance phase and an integration phase for exchanging invoices with the authority according to invoice type.'
+  },
+  {
+    match: /(?:ضريب(?:ه|ة)?\s*(?:القيمه\s*المضافه|المبيعات)|القيمه\s*المضافه|vat|value.added\s*tax)/i,
+    ar: 'المعدل الأساسي لضريبة القيمة المضافة في السعودية هو 15%، مع وجود توريدات معفاة أو خاضعة لنسبة صفرية وفق الأنظمة.',
+    en: 'Saudi Arabia’s standard VAT rate is 15%; exemptions and zero-rated supplies may apply under the rules.'
+  },
+  {
+    match: /(?:زكاه|الزكاه|zakat)/i,
+    ar: 'الزكاة تبلغ عادةً 2.5% من الوعاء الزكوي المستحق عن الحول، وليس من المبيعات مباشرة؛ تختلف التفاصيل بحسب الحالة والأنظمة.',
+    en: 'Zakat is generally 2.5% of the eligible zakat base for the relevant year, not of sales directly; the applicable rules depend on the circumstances.'
+  },
+  {
+    match: /(?:محاسب(?:ه|ي|ه)?|accounting)/i,
+    ar: 'المحاسبة هي تسجيل وتصنيف وتلخيص العمليات المالية لإعداد تقارير تساعد على معرفة أداء المنشأة ومركزها المالي.',
+    en: 'Accounting records, classifies, and summarizes financial transactions to report a business’s performance and financial position.'
+  }
+];
+
+function answerAccountingQuestion(normalized) {
+  const answer = ACCOUNTING_KNOWLEDGE.find((entry) => entry.match.test(normalized));
+  return answer ? { type: 'knowledge', reply: answer.ar, replyEn: answer.en } : null;
+}
+
+function classifyQuestion(text, normalized) {
+  const asksForFigures = /(?:كم|اجمالي|مجموع|صافي|ارصد(?:ه|تي)|رصيد|how\s+much|total|balance|show)/i.test(normalized);
+  const financialFigures = /(?:ايراد|مصروف|ربح|سيوله|ارصده|رصيد|revenue|expenses|profit|balance)/i.test(normalized);
+  if (asksForFigures && financialFigures && !/(?:ما\s*(?:هو|هي|معني)|يعني|الفرق|اشرح|وضح|what\s+is)/i.test(normalized)) {
+    return { type: 'financial-query' };
+  }
+  const knowledge = answerAccountingQuestion(normalized);
+  const asksHow = /^(?:(?:لو سمحت|من فضلك)\s+)?(?:كيف|طريقه|كيفيه|ازاي|شلون|how|where)/i.test(normalized);
+  const asksToExplain = /^(?:(?:لو سمحت|من فضلك)\s+)?(?:اشرح|وضح|explain|describe)/i.test(normalized);
+  if ((asksHow || (asksToExplain && !knowledge)) && /(?:نقاط?\s*البيع|نقطه\s*البيع|فواتير|فاتوره|مصروف|سند|تقرير|تقارير|قائمه\s*الدخل|قايمه\s*الدخل|خدمه|صنف|منتج|pos|invoice|expense|report|service|item)/i.test(normalized)) {
+    return { type: 'guide', query: text };
+  }
+  return knowledge || { type: 'unknown-question' };
+}
+
 export function parseLocalAssistantIntent(message) {
   const text = String(message || '').trim();
   const normalized = normalizeArabic(text);
   if (!text) return { type: 'unknown' };
+
+  if (isAssistantQuestion(text)) return classifyQuestion(text, normalized);
 
   if (/^(?:مرحبا|هلا|اهلا|السلام عليكم|صباح الخير|مساء الخير|hi|hello)$/i.test(normalized)) {
     return { type: 'greeting' };
@@ -273,6 +362,7 @@ export function parseLocalAssistantIntent(message) {
   }
 
   if (/(?:^|\s)(?:صنف|منتج|خدمه|item|product|service)(?:\s|$)/i.test(normalized) &&
+      (isExplicitItemRequest(normalized) || shortPricedItem(text)) &&
       !/(?:كيف|طريقه|شرح|اشرح|فواتير|نقطه|تقرير)/i.test(normalized)) {
     const extracted = extractTrailingAmount(text);
     const itemType = /(?:خدمه|service)/i.test(normalized) ? 'service' : 'product';
@@ -309,7 +399,7 @@ export function parseLocalAssistantIntent(message) {
     };
   }
 
-  const screenMatch = normalized.match(/(?:كشف\s*(?:ال\s*)?حساب|الاستاذ\s*العام|فواتير\s*مشتريات|مشتريات|موردين|الموردين|مورد|عملا|العملا|عميل|مستودع(?:ات)?|مخازن|فواتير|فاتوره|نقطه\s*البيع|نقاط\s*البيع|الموظفين|دليل\s*الموظفين|مسير\s*الرواتب|الرواتب|الفروع|فرع|الصناديق|دليل\s*الحسابات|شجره\s*الحسابات|الحسابات|القيود\s*اليوميه|القيود|قيد|اعدادات|الاعدادات|items|invoices|customers|suppliers|purchases|warehouses|employees|payroll|branches|accounts|statement|ledger|pos|journal|settings)/i);
+  const screenMatch = normalized.match(/(?:كشف\s*(?:ال\s*)?حساب|الاستاذ\s*العام|فواتير\s*مشتريات|مشتريات|موردين|الموردين|مورد|عملا|العملا|عميل|مستودع(?:ات)?|مخازن|فواتير|فاتوره|نقطه\s*البيع|نقاط\s*البيع|الموظفين|دليل\s*الموظفين|مسير\s*الرواتب|الرواتب|الفروع|فرع|الصناديق|دليل\s*الحسابات|شجره\s*الحسابات|الحسابات|القيود\s*اليوميه|القيود|قيد|التقارير|تقارير|اعدادات|الاعدادات|items|invoices|customers|suppliers|purchases|warehouses|employees|payroll|branches|accounts|statement|ledger|pos|journal|reports|settings)/i);
   if (screenMatch) {
     const phrase = screenMatch[0];
     const target = /(?:كشف|الاستاذ|statement|ledger)/i.test(phrase)
@@ -336,6 +426,8 @@ export function parseLocalAssistantIntent(message) {
       ? 'accounts'
       : /(?:قيود|قيد|journal)/i.test(phrase)
       ? (mutationVerb ? 'newJournal' : 'journal')
+      : /(?:تقارير|reports)/i.test(phrase)
+      ? 'reports'
       : /(?:اعدادات|settings)/i.test(phrase)
       ? 'settings'
       : 'items';
@@ -350,20 +442,33 @@ export function parseLocalAssistantIntent(message) {
     return { type: 'financial-query' };
   }
 
-  const extractedFreeText = extractTrailingAmount(text);
-  const candidateName = stripActionPrefix(extractedFreeText?.textWithoutAmount || text)
-    .replace(/[،,;؛؟?!.]+$/g, '')
-    .trim();
-
-  if (candidateName && candidateName.length >= 2 && candidateName.length <= 60 && !/[؟?]/.test(text)) {
+  const pricedItem = shortPricedItem(text);
+  if (pricedItem) {
     return {
       type: 'free-item-candidate',
-      itemName: candidateName,
-      salePrice: extractedFreeText?.amount ?? null
+      itemName: pricedItem.name,
+      salePrice: pricedItem.amount
     };
+  }
+  if (isExplicitItemRequest(normalized)) {
+    const itemName = stripActionPrefix(text).replace(/[،,;؛؟?!.]+$/g, '').trim();
+    if (itemName && itemName.length <= 60) return { type: 'free-item-candidate', itemName, salePrice: null };
   }
 
   return { type: 'unknown' };
+}
+
+export function selectAssistantIntent(message, remoteIntent) {
+  const localIntent = parseLocalAssistantIntent(message);
+  if (isAssistantQuestion(message)) {
+    return localIntent.type === 'unknown-question' && remoteIntent?.type === 'chat-reply'
+      ? remoteIntent
+      : localIntent;
+  }
+  if (localIntent.type === 'add-item' || localIntent.type === 'free-item-candidate') return localIntent;
+  if (!remoteIntent || remoteIntent.type === 'unknown') return localIntent;
+  if (remoteIntent.type === 'add-item') return localIntent;
+  return remoteIntent;
 }
 
 export const isGeminiAssistantEnabled = Boolean(GEMINI_API_KEY);

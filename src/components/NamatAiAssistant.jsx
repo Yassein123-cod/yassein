@@ -22,6 +22,8 @@ import {
   normalizeArabic,
   parseStandaloneAmount,
   parseLocalAssistantIntent,
+  isAssistantQuestion,
+  selectAssistantIntent,
   parseWithGemini
 } from '../services/namatAssistantParser';
 import './NamatAiAssistant.css';
@@ -82,6 +84,7 @@ function getAccountTypeFromText(value) {
 }
 
 function missingFieldForAction(action) {
+  if (action.type === 'item' && !String(action.itemName || '').trim()) return 'itemName';
   if (action.type === 'customer' || action.type === 'supplier') {
     if (!String(action.name || '').trim()) return 'name';
   }
@@ -156,7 +159,7 @@ function getGuide(query, t) {
     t('استخدم زر الطباعة أو التحديث أعلى التقرير عند الحاجة.', 'Use the report’s print or refresh button when needed.')
   ];
 
-  if (/(?:نقاط\s*البيع|فاتوره|pos|point\s+of\s+sale|invoice)/i.test(text)) {
+  if (/(?:نقاط\s*البيع|نقطه\s*البيع|pos|point\s+of\s+sale)/i.test(text)) {
     target = 'pos';
     title = t('استخدام نقطة البيع', 'Using point of sale');
     steps = [
@@ -405,9 +408,16 @@ export default function NamatAiAssistant({
     }]);
   };
 
+  const helpReplies = () => [
+    t('اشرح المحاسبة', 'Explain accounting'),
+    t('افتح التقارير', 'Open reports'),
+    t('سجل مصروف', 'Record expense'),
+    t('ضيف خدمة', 'Add service')
+  ];
+
   const getGuideTarget = (query) => {
     const text = normalizeArabic(query);
-    if (/(?:نقاط\s*البيع|فاتوره|pos|point\s+of\s+sale|invoice)/i.test(text)) return 'pos';
+    if (/(?:نقاط\s*البيع|نقطه\s*البيع|pos|point\s+of\s+sale)/i.test(text)) return 'pos';
     if (/(?:قيد|قيود|journal|entry)/i.test(text)) return 'newJournal';
     if (/(?:فرع|فروع|branch)/i.test(text)) return 'branches';
     if (/(?:موظف|موظفين|عامل|employees|worker)/i.test(text)) return 'employees';
@@ -430,14 +440,18 @@ export default function NamatAiAssistant({
     if (intent.type === 'add-item' || intent.type === 'free-item-candidate') {
       const salePrice = Number(intent.salePrice);
       const hasSalePrice = Number.isFinite(salePrice) && salePrice > 0;
-      setPendingAction({
+      const action = {
         type: 'item',
         itemName: intent.itemName,
         salePrice: hasSalePrice ? String(salePrice) : '',
         itemType: intent.itemType || 'service',
         taxRate: String(region.tax_rate)
-      });
-      if (!hasSalePrice) {
+      };
+      action.missingField = missingFieldForAction(action);
+      setPendingAction(action);
+      if (action.missingField) {
+        addAssistantMessage({ text: t('ما اسم الصنف أو الخدمة؟', 'What is the item or service name?') });
+      } else if (!hasSalePrice) {
         addAssistantMessage({
           text: t(
             `ما سعر بيع «${intent.itemName}»؟ أرسل السعر رقماً فقط.`,
@@ -646,7 +660,12 @@ export default function NamatAiAssistant({
     }
 
     if (intent.type === 'chat-reply') {
-      addAssistantMessage({ text: intent.reply });
+      addAssistantMessage({ text: intent.reply, ...(isAssistantQuestion(originalMessage) ? { quickReplies: helpReplies() } : {}) });
+      return;
+    }
+
+    if (intent.type === 'knowledge') {
+      addAssistantMessage({ text: t(intent.reply, intent.replyEn) });
       return;
     }
 
@@ -755,9 +774,10 @@ export default function NamatAiAssistant({
 
     addAssistantMessage({
       text: t(
-        'لم أتمكن من فهم الطلب. جرّب طلباً مثل «أضف خدمة مساج 150 ريال» أو اختر أحد الاقتراحات.',
-        'I could not understand that request. Try “Add massage service for 150 SAR” or choose a suggestion.'
-      )
+        'يبدو أنك تستفسر عن موضوع لم أفهمه بعد. يمكنني شرح موضوع محاسبي، أو عرض التقارير، أو تسجيل مصروف، أو إضافة خدمة.',
+        'It looks like you have a question I did not understand. I can explain an accounting topic, show reports, record an expense, or add a service.'
+      ),
+      quickReplies: helpReplies()
     });
   };
 
@@ -799,7 +819,27 @@ export default function NamatAiAssistant({
     }]);
 
     try {
-      if (pendingAction?.type === 'item' && !pendingAction.salePrice) {
+      const classifyMessage = async () => {
+        const localIntent = parseLocalAssistantIntent(text);
+        if ((isAssistantQuestion(text) && localIntent.type !== 'unknown-question') ||
+            localIntent.type === 'add-item' || localIntent.type === 'free-item-candidate') return localIntent;
+        let remoteIntent = null;
+        if (isGeminiAssistantEnabled) {
+          try {
+            remoteIntent = await parseWithGemini(text);
+          } catch (error) {
+            console.warn('Assistant AI classification failed; using local classification.', error);
+          }
+        }
+        return selectAssistantIntent(text, remoteIntent);
+      };
+
+      if (isAssistantQuestion(text)) {
+        await handleIntent(await classifyMessage(), text);
+        return;
+      }
+
+      if (pendingAction?.type === 'item' && !pendingAction.missingField && !pendingAction.salePrice) {
         if (/^(?:الغاء|الغى|cancel)$/i.test(normalizeArabic(text))) {
           setPendingAction(null);
           addAssistantMessage({ text: t('تم إلغاء إضافة الصنف.', 'Item creation was cancelled.') });
@@ -815,13 +855,9 @@ export default function NamatAiAssistant({
 
         const pricedAction = { ...pendingAction, salePrice: String(salePrice) };
         setPendingAction(pricedAction);
-        setSaving(true);
-        try {
-          await persistItem(pricedAction);
-          setPendingAction(null);
-        } finally {
-          setSaving(false);
-        }
+        addAssistantMessage({
+          text: t('اكتملت البيانات. راجع التفاصيل أدناه ثم أكد الحفظ.', 'The details are complete. Review them below and confirm to save.')
+        });
         return;
       }
 
@@ -885,6 +921,10 @@ export default function NamatAiAssistant({
           }
         } else if (field === 'accountName') {
           action.accountName = text.trim();
+        } else if (field === 'itemName') {
+          const item = parseLocalAssistantIntent(text);
+          action.itemName = item.type === 'free-item-candidate' ? item.itemName : text.trim();
+          if (item.type === 'free-item-candidate' && item.salePrice != null) action.salePrice = String(item.salePrice);
         } else if (field === 'name') {
           const name = text.trim();
           if (!name) {
@@ -896,6 +936,10 @@ export default function NamatAiAssistant({
 
         action.missingField = missingFieldForAction(action);
         setPendingAction(action);
+        if (action.type === 'item' && !action.missingField && !action.salePrice) {
+          addAssistantMessage({ text: t(`ما سعر بيع «${action.itemName}»؟ أرسل السعر رقماً فقط.`, `What is the sale price for “${action.itemName}”? Reply with the number only.`) });
+          return;
+        }
         if (action.missingField) {
           const prompt = action.missingField === 'amount'
             ? t('ما إجمالي مبلغ البيع شامل الضريبة؟ أرسل المبلغ رقماً فقط.', 'What is the sale total including VAT? Reply with the amount only.')
@@ -920,21 +964,7 @@ export default function NamatAiAssistant({
       }
 
       setPendingAction(null);
-      // Gemini is the primary brain whenever a key is configured, in both dev and prod
-      // builds; the offline-capable local parser only kicks in when Gemini is
-      // unavailable or its request fails (no key, no internet, API error).
-      let intent = null;
-      if (isGeminiAssistantEnabled) {
-        try {
-          intent = await parseWithGemini(text);
-        } catch {
-          intent = null;
-        }
-      }
-      if (!intent) {
-        intent = parseLocalAssistantIntent(text);
-      }
-      await handleIntent(intent, text);
+      await handleIntent(await classifyMessage(), text);
     } catch (error) {
       addAssistantMessage({
         text: t(
