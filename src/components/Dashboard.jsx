@@ -1267,7 +1267,7 @@ export default function Dashboard({ workspace, onSignOut }) {
         )}
 
         {activeTab === 'settings' && (
-          <OrganizationSettings org={org} userRole={orgUser.role} membershipId={orgUser.id} branches={branches} onOrganizationUpdated={setOrg} onOpenIndustryPresets={() => setIndustryWizard('settings')} />
+          <OrganizationSettings org={org} userRole={orgUser.role} membershipId={orgUser.id} branches={branches} branchesLoading={branchesLoading} branchesError={branchesError} onOrganizationUpdated={setOrg} onOpenIndustryPresets={() => setIndustryWizard('settings')} />
         )}
         {activeTab === 'bankReconciliation' && (
           <BankReconciliation

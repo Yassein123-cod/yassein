@@ -5,13 +5,13 @@ import { useLanguage } from '../i18n/LanguageContext';
 import RegionFields from './RegionFields';
 import GeminiKeySettings from './GeminiKeySettings';
 import DailyWhatsAppSummarySettings from './DailyWhatsAppSummarySettings';
-import ZatcaOnboardingWizard from './ZatcaOnboardingWizard';
+import FatooraOnboardingWizard from './FatooraOnboardingWizard';
 import { organizationRegion, validRegion } from '../config/regions';
 import UserBranchSettings from './UserBranchSettings';
 
 const DEFAULT_ORGANIZATION_ADDRESS = 'المملكة العربية السعودية';
 
-export default function OrganizationSettings({ org, userRole, membershipId, branches, onOrganizationUpdated, onOpenIndustryPresets }) {
+export default function OrganizationSettings({ org, userRole, membershipId, branches, branchesLoading, branchesError, onOrganizationUpdated, onOpenIndustryPresets }) {
   const { language, t } = useLanguage();
   const dir = language === 'ar' ? 'rtl' : 'ltr';
   const [name, setName] = useState(org.name || '');
@@ -196,7 +196,7 @@ export default function OrganizationSettings({ org, userRole, membershipId, bran
       )}
       {['owner', 'admin'].includes(userRole) && <UserBranchSettings key={org.id} orgId={org.id} branches={branches} />}
       {region.country_code === 'SA' && (['owner', 'admin'].includes(userRole) && membershipId ? (
-        <ZatcaOnboardingWizard key={`${org.id}:${membershipId}`} org={org} branches={branches} membershipId={membershipId}
+        <FatooraOnboardingWizard key={`${org.id}:${membershipId}`} org={org} branches={branches} branchesLoading={branchesLoading} branchesError={branchesError} membershipId={membershipId}
           marketChanged={region.country_code !== (org.country_code ?? 'SA')} />
       ) : (
         <div className="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-600">{t('معالج فاتورة متاح لمالك المنشأة أو مسؤولها.', 'The Fatoora onboarding wizard is available to organization owners and admins.')}</div>
