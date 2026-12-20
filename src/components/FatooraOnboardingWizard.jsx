@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { AlertTriangle, FileText, QrCode, ReceiptText, Save, ShieldCheck } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext';
-import { emptyFatooraWizardDraft, fatooraStepComplete, sanitizeFatooraWizardDraft } from '../services/fatooraWizard';
+import { emptyFatooraWizardDraft, fatooraStepComplete, prepareFatooraComplianceRequest, requestFatooraCompliance, sanitizeFatooraWizardDraft } from '../services/fatooraWizard';
+import { supabase } from '../lib/supabase';
 import { organizationReadiness } from '../services/zatcaOnboarding';
 import ZatcaOnboardingWizard from './ZatcaOnboardingWizard';
 
@@ -27,7 +28,13 @@ export default function FatooraOnboardingWizard({ org, branches, branchesLoading
   const [storageError, setStorageError] = useState(initial.blocked);
   const [open, setOpen] = useState(true);
   const [legacyOpen, setLegacyOpen] = useState(false);
-  const canEdit = !marketChanged;
+  const [otp, setOtp] = useState('');
+  const [csr, setCsr] = useState('');
+  const [connectionBranchId, setConnectionBranchId] = useState('');
+  const [connecting, setConnecting] = useState(false);
+  const [connectionResult, setConnectionResult] = useState(null);
+  const [connectionError, setConnectionError] = useState('');
+  const canEdit = !marketChanged && !connecting;
   const branchesReady = !branchesLoading && !branchesError;
   const step = draft.step;
   const readiness = organizationReadiness(org);
@@ -36,7 +43,7 @@ export default function FatooraOnboardingWizard({ org, branches, branchesLoading
     t('الفروع', 'Branches'), t('القالب', 'Template'), t('المراجعة', 'Review'), t('الربط', 'Connection')
   ];
   const phaseLabel = draft.phase === 'phase1' ? t('المرحلة الأولى · الإصدار', 'Phase 1 · Issuance') : t('المرحلة الثانية · الربط والتكامل', 'Phase 2 · Integration');
-  const environmentLabel = draft.environment === 'simulation' ? t('بيئة الاختبار (Simulation)', 'Simulation') : t('البيئة الفعلية (Production)', 'Production');
+  const environmentLabel = draft.environment === 'sandbox' ? t('بيئة المطورين (Sandbox)', 'Sandbox') : draft.environment === 'simulation' ? t('بيئة الاختبار (Simulation)', 'Simulation') : t('البيئة الفعلية (Production)', 'Production');
   const templateLabel = draft.template === 'a4' ? t('فاتورة ضريبية A4', 'A4 tax invoice') : t('إيصال حراري مبسّط 80mm', '80 mm simplified thermal receipt');
 
   const persist = (next) => {
@@ -53,6 +60,12 @@ export default function FatooraOnboardingWizard({ org, branches, branchesLoading
   };
   const update = (patch) => {
     if (!canEdit) return;
+    if ('environment' in patch || 'phase' in patch || 'branches' in patch) {
+      setOtp('');
+      setCsr('');
+      setConnectionResult(null);
+      setConnectionError('');
+    }
     const next = { ...draft, ...patch };
     setDraft(next);
     persist(next);
@@ -76,6 +89,24 @@ export default function FatooraOnboardingWizard({ org, branches, branchesLoading
     ['address', t('العنوان الوطني', 'National address'), org.address, 'organization-address']
   ];
   const staleBranches = branchesReady ? draft.branches.filter((selected) => !branches.some((branch) => branch.id === selected.id)) : [];
+  const selectedConnectionBranch = connectionBranchId || draft.branches[0]?.id || '';
+  const issueCompliance = async () => {
+    setConnecting(true);
+    setConnectionError('');
+    setConnectionResult(null);
+    try {
+      if (!canEdit || !branchesReady || !fatooraStepComplete(6, draft, org, branches)) {
+        throw new Error(t('راجع بيانات المنشأة والفروع قبل إصدار الشهادة.', 'Review organization and branch details before issuing a certificate.'));
+      }
+      const body = prepareFatooraComplianceRequest(org, draft, selectedConnectionBranch, otp, csr);
+      setConnectionResult(await requestFatooraCompliance(supabase, body));
+    } catch (error) {
+      setConnectionError(error.message || t('تعذر إصدار شهادة الامتثال.', 'Could not issue the compliance certificate.'));
+    } finally {
+      setOtp('');
+      setConnecting(false);
+    }
+  };
 
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6" dir={language === 'ar' ? 'rtl' : 'ltr'} aria-labelledby="fatoora-title">
@@ -83,10 +114,10 @@ export default function FatooraOnboardingWizard({ org, branches, branchesLoading
         <div className="flex min-w-0 items-start gap-3">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-700 text-white"><ShieldCheck className="h-5 w-5" /></div>
           <div><h2 id="fatoora-title" className="text-lg font-bold text-slate-900">{t('معالج إعداد الفوترة الإلكترونية', 'E-invoicing setup wizard')}</h2>
-            <p className="mt-1 text-sm leading-6 text-slate-600">{t('إعداد تحضيري من سبع خطوات؛ الربط الفعلي مع فاتورة غير متاح حالياً.', 'Seven-step preparation; live Fatoora integration is not yet available.')}</p>
+            <p className="mt-1 text-sm leading-6 text-slate-600">{t('إعداد من سبع خطوات وإصدار شهادة الامتثال عبر فاتورة. التوقيع وتفعيل الإنتاج يتطلبان تجهيزاً موثوقاً على الخادم.', 'Seven-step setup and Fatoora compliance certificate issuance. Signing and production activation require trusted server-side provisioning.')}</p>
           </div>
         </div>
-        {open && <button type="button" onClick={saveAndExit} className={buttonClass}><Save className="h-4 w-4" />{t('حفظ وخروج', 'Save and exit')}</button>}
+        {open && <button type="button" disabled={connecting} onClick={saveAndExit} className={buttonClass}><Save className="h-4 w-4" />{t('حفظ وخروج', 'Save and exit')}</button>}
       </div>
 
       {storageError && <p role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{initial.blocked
@@ -102,7 +133,7 @@ export default function FatooraOnboardingWizard({ org, branches, branchesLoading
       ) : (
         <>
           <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
-            <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800">{t('مسودة · غير متصل', 'Draft · Not connected')}</span>
+            <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800">{connectionResult ? t('شهادة امتثال صادرة · ليست تفعيل إنتاج', 'Compliance certificate issued · Not production activation') : t('مسودة · غير متصل', 'Draft · Not connected')}</span>
             <span className="text-xs text-slate-500">{t('الحفظ على هذا المتصفح فقط، دون رمز OTP أو مفاتيح.', 'Saved only in this browser, without OTPs or keys.')}</span>
           </div>
           <nav aria-label={t('خطوات إعداد فاتورة', 'Fatoora setup steps')} className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
@@ -113,13 +144,14 @@ export default function FatooraOnboardingWizard({ org, branches, branchesLoading
             {step === 1 && <fieldset><legend className="font-bold text-slate-900">{t('اختر المرحلة', 'Choose the phase')}</legend>
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
                 {selectCard('fatoora-phase', 'phase1', t('المرحلة الأولى · الإصدار', 'Phase 1 · Issuance'), t('إصدار الفواتير مع رمز QR، دون إرسال لحظي للهيئة.', 'Issue invoices with a QR code without real-time submission.'), draft.phase === 'phase1', () => update({ phase: 'phase1' }))}
-                {selectCard('fatoora-phase', 'phase2', t('المرحلة الثانية · الربط والتكامل', 'Phase 2 · Integration'), t('توقيع الفواتير وربطها بالهيئة؛ هذه الإمكانات غير متاحة حالياً.', 'Invoice signing and authority integration are not available yet.'), draft.phase === 'phase2', () => update({ phase: 'phase2' }))}
+                {selectCard('fatoora-phase', 'phase2', t('المرحلة الثانية · الربط والتكامل', 'Phase 2 · Integration'), t('إصدار شهادة الامتثال؛ توقيع الفواتير وتفعيل الإنتاج يحتاجان تجهيزاً إضافياً على الخادم.', 'Issue a compliance certificate; invoice signing and production activation require additional server-side provisioning.'), draft.phase === 'phase2', () => update({ phase: 'phase2' }))}
               </div>
             </fieldset>}
             {step === 2 && <fieldset><legend className="font-bold text-slate-900">{t('اختر البيئة', 'Choose the environment')}</legend>
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                {selectCard('fatoora-environment', 'simulation', t('بيئة الاختبار (Simulation)', 'Simulation'), t('تجهيز إعدادات الاختبار دون إرسال بيانات.', 'Prepare test settings without submitting data.'), draft.environment === 'simulation', () => update({ environment: 'simulation' }))}
-                {selectCard('fatoora-environment', 'production', t('البيئة الفعلية (Production)', 'Production'), t('اختيار تحضيري فقط ولا يفعّل الإنتاج.', 'A preparation choice only; production is not activated.'), draft.environment === 'production', () => update({ environment: 'production' }))}
+                {selectCard('fatoora-environment', 'sandbox', t('بيئة المطورين (Sandbox)', 'Sandbox'), t('اختبار إصدار شهادة الامتثال في بوابة المطورين.', 'Test compliance certificate issuance in the developer portal.'), draft.environment === 'sandbox', () => update({ environment: 'sandbox' }))}
+                {selectCard('fatoora-environment', 'simulation', t('بيئة الاختبار (Simulation)', 'Simulation'), t('إصدار شهادة امتثال للاختبار دون تفعيل الإنتاج.', 'Issue a test compliance certificate without activating production.'), draft.environment === 'simulation', () => update({ environment: 'simulation' }))}
+                {selectCard('fatoora-environment', 'production', t('البيئة الفعلية (Production)', 'Production'), t('طلب شهادة امتثال من البيئة الفعلية؛ لا يفعّل الإنتاج تلقائياً.', 'Request a compliance certificate from the live environment; this does not automatically activate production.'), draft.environment === 'production', () => update({ environment: 'production' }))}
               </div>
             </fieldset>}
             {step === 3 && <>
@@ -175,10 +207,19 @@ export default function FatooraOnboardingWizard({ org, branches, branchesLoading
             </>}
             {step === 7 && <>
               <h3 className="font-bold text-slate-900">{t('الربط مع فاتورة', 'Connect to Fatoora')}</h3>
-              <div className="mt-3 flex flex-wrap gap-2 text-xs font-bold"><span className="rounded-full bg-amber-50 px-3 py-1 text-amber-800">{t('مسودة', 'Draft')}</span><span className="rounded-full bg-slate-100 px-3 py-1 text-slate-500">{t('جاري الربط — غير متاح', 'Connecting — unavailable')}</span><span className="rounded-full bg-slate-100 px-3 py-1 text-slate-500">{t('متصل — غير متاح', 'Connected — unavailable')}</span></div>
-              <p role="status" className="mt-4 flex items-start gap-2 rounded-xl bg-amber-50 p-3 text-sm leading-6 text-amber-800"><AlertTriangle className="mt-1 h-4 w-4 shrink-0" />{t('الربط وإصدار الشهادات وإرسال الفواتير غير متاح حالياً. لا تدخل رمز OTP؛ لن تصبح الحالة متصلة حتى يتوفر تكامل فعلي ويؤكد نجاحه.', 'Connection, certificate issuance and invoice submission are unavailable. Do not enter an OTP; the status cannot become connected without a real, confirmed integration.')}</p>
-              <label className="mt-4 block text-sm font-semibold text-slate-700">{t('رمز OTP من بوابة فاتورة', 'OTP from the Fatoora portal')}<input type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} disabled placeholder="••••••" className={fieldClass} /></label>
-              <button type="button" disabled className={`${primaryClass} mt-3`}>{t('إتمام الربط', 'Complete connection')}</button>
+              {draft.phase === 'phase1' ? <p role="status" className="mt-4 text-sm text-emerald-800">{t('المرحلة الأولى لا تحتاج رمز OTP أو شهادة امتثال. تستمر فواتير QR الحالية دون تغيير.', 'Phase 1 needs no OTP or compliance certificate. Existing QR invoices remain unchanged.')}</p> : <>
+                <p className="mt-4 flex items-start gap-2 rounded-xl bg-amber-50 p-3 text-sm leading-6 text-amber-800"><AlertTriangle className="mt-1 h-4 w-4 shrink-0" />{t('سيُرسل طلب CSR العام ورمز OTP إلى زاتكا. لا تدخل مفتاحاً خاصاً؛ احتفظ به لدى الموقّع الموثوق. إصدار شهادة الامتثال لا يعني اجتياز الاختبارات أو تفعيل الإنتاج.', 'The public CSR and OTP will be sent to ZATCA. Never enter a private key; retain it with your trusted signer. A compliance certificate does not mean checks passed or production is active.')}</p>
+                <label className="mt-4 block text-sm font-semibold text-slate-700">{t('الفرع المراد إصدار شهادته', 'Branch to onboard')}
+                  <select value={selectedConnectionBranch} disabled={!canEdit || !branchesReady} onChange={(event) => { setConnectionBranchId(event.target.value); setConnectionResult(null); setConnectionError(''); setOtp(''); setCsr(''); }} className={fieldClass}>
+                    {draft.branches.filter((item) => branches.some((branch) => branch.id === item.id)).map((item) => <option key={item.id} value={item.id}>{branches.find((branch) => branch.id === item.id)?.name} · {item.egs}</option>)}
+                  </select>
+                </label>
+                <label className="mt-4 block text-sm font-semibold text-slate-700">{t('طلب شهادة CSR العام (PEM أو Base64)', 'Public CSR (PEM or Base64)')}<textarea value={csr} onChange={(event) => setCsr(event.target.value)} disabled={!canEdit} maxLength={20000} rows={5} dir="ltr" autoComplete="off" className={fieldClass} /></label>
+                <label className="mt-4 block text-sm font-semibold text-slate-700">{t('رمز OTP من بوابة فاتورة', 'OTP from the Fatoora portal')}<input type="text" value={otp} onChange={(event) => setOtp(event.target.value)} inputMode="numeric" autoComplete="one-time-code" maxLength={6} disabled={!canEdit} placeholder="••••••" dir="ltr" className={fieldClass} /></label>
+                <button type="button" disabled={!canEdit || !branchesReady || !fatooraStepComplete(6, draft, org, branches) || !/^\d{6}$/.test(otp) || !csr.trim() || !draft.branches.some((branch) => branch.id === selectedConnectionBranch)} onClick={issueCompliance} className={`${primaryClass} mt-3`}>{connecting ? t('جارٍ طلب شهادة الامتثال...', 'Requesting compliance certificate...') : t('إصدار شهادة الامتثال', 'Issue compliance certificate')}</button>
+                {connectionResult && <p role="status" className="mt-3 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{t('نجاح إصدار شهادة الامتثال. المفاتيح محفوظة على الخادم فقط؛ يلزم اجتياز اختبارات الامتثال وإصدار شهادة الإنتاج قبل تفعيل الإرسال.', 'Compliance certificate issued successfully. Credentials are stored only on the server; compliance checks and a production certificate are still required before submission.')}</p>}
+                {connectionError && <p role="alert" className="mt-3 rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{connectionError}</p>}
+              </>}
             </>}
           </div>
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3">

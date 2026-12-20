@@ -4,7 +4,7 @@ import {
   deviceReadiness, draftForDatabase, draftFromDatabase, emptyZatcaDraft, mergeZatcaDrafts,
   organizationReadiness, prepareZatcaRequestDetails, readinessPercent, sanitizeZatcaDraft
 } from '../src/services/zatcaOnboarding.js';
-import { emptyFatooraWizardDraft, fatooraStepComplete, sanitizeFatooraWizardDraft } from '../src/services/fatooraWizard.js';
+import { emptyFatooraWizardDraft, fatooraStepComplete, prepareFatooraComplianceRequest, requestFatooraCompliance, sanitizeFatooraWizardDraft } from '../src/services/fatooraWizard.js';
 
 const org = {
   name: 'مؤسسة نمط', vat_number: '300000000000003',
@@ -76,4 +76,28 @@ test('seven-step local drafts exclude secrets and reject malformed or duplicate 
   assert.equal('privateKey' in sanitized, false);
   assert.throws(() => sanitizeFatooraWizardDraft({ ...draft, step: 8 }), /INVALID_FATOORA_WIZARD_DRAFT/);
   assert.throws(() => sanitizeFatooraWizardDraft({ ...draft, branches: [draft.branches[0], draft.branches[0]] }), /INVALID_FATOORA_WIZARD_DRAFT/);
+});
+
+test('compliance onboarding allows sandbox, sends only public CSR, and excludes OTP from drafts', async () => {
+  const draft = { ...emptyFatooraWizardDraft(), phase: 'phase2', environment: 'sandbox', branches: [{ id: 'branch', egs: 'EGS-01' }] };
+  assert.equal(fatooraStepComplete(2, sanitizeFatooraWizardDraft(draft), org, branches), true);
+  const body = prepareFatooraComplianceRequest({ ...org, id: 'org' }, draft, 'branch', '123456', 'public-csr');
+  let invoked;
+  const result = await requestFatooraCompliance({ functions: { invoke: async (name, options) => {
+    invoked = { name, options };
+    return { data: { status: 'compliance_issued', egs_unit_id: 'unit', environment: 'sandbox', secret: 'never-return' }, error: null };
+  } } }, body);
+  assert.equal(invoked.name, 'zatca-onboard');
+  assert.deepEqual(invoked.options.body.csr_data, { common_name: 'EGS-01', serial_number: 'EGS-01', csr: 'public-csr' });
+  assert.deepEqual(result, { status: 'compliance_issued', egs_unit_id: 'unit', environment: 'sandbox' });
+  assert.equal('otp' in sanitizeFatooraWizardDraft({ ...draft, otp: body.otp, csr: 'public-csr' }), false);
+  for (const [otp, csr, branch] of [['12345', 'csr', 'branch'], ['123456', '-----BEGIN PRIVATE KEY-----', 'branch'], ['123456', 'csr', 'missing']]) {
+    assert.throws(() => prepareFatooraComplianceRequest(org, draft, branch, otp, csr), /INVALID_FATOORA_COMPLIANCE_REQUEST/);
+  }
+  await assert.rejects(requestFatooraCompliance({ functions: { invoke: async () => ({
+    error: { context: new Response(JSON.stringify({ message: 'رمز OTP غير صالح' }), { status: 422 }) }
+  }) } }, body), /رمز OTP غير صالح/);
+  await assert.rejects(requestFatooraCompliance({ functions: { invoke: async () => ({
+    data: { status: 'draft', egs_unit_id: 'unit', environment: 'sandbox' }
+  }) } }, body), /تعذر تأكيد/);
 });

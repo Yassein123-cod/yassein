@@ -1,2 +1,9 @@
 [functions.send-daily-whatsapp-summary]
 verify_jwt = false
+
+# Both functions verify the bearer token with auth.getUser() before service-role access.
+[functions.zatca-onboard]
+verify_jwt = false
+
+[functions.zatca-submit-invoice]
+verify_jwt = false
