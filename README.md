@@ -29,6 +29,26 @@ Apply `supabase/migrations/20261208000005_subscriptions_super_admin.sql` after t
 - Renewals add 30 or 365 days to the current end date (or to today if already expired) and set the status to `active`. Extending a trial adds 15 days to `trial_ends_at` and keeps the status `trial`. Every action is recorded in `subscription_audit_log`.
 - SQL editor and service-role sessions (no `auth.uid()`) bypass the lock and field protection.
 
+### Branch capacities
+
+Apply `supabase/migrations/20261220000021_enforce_branch_limits.sql` after the preceding migrations and test on staging before deploying the updated UI. Do not apply it to the documented unsafe development database until membership permissions and privileged functions are secured.
+
+`organizations.branch_limit` is the authoritative, positive integer capacity: Basic (49 SAR/month) = 1, Standard (99 SAR/month) = 5, Comprehensive (149 SAR/month) = 15, expandable by an administrator. New trial workspaces default to 15. Existing organizations receive `max(15, existing branch count)`; reapplying the migration preserves configured limits. Existing branches remain usable, even after a capacity reduction.
+
+The existing subscription status/period describes access dates, not a paid pricing tier. After confirming a purchase or upgrade, a trusted platform administrator must configure capacity in the SQL editor (or through the service role), using the verified organization ID:
+
+```sql
+UPDATE public.organizations SET branch_limit = 5 WHERE id = '<verified-organization-uuid>';
+```
+
+Use 1 for Basic, 5 for Standard, 15 for Comprehensive/trial, or an agreed expanded capacity. Tenants cannot raise their own limits. Renewing access dates does not change capacity.
+
+The branch trigger locks the organization row before counting **all** its branches and rejects inserts or organization reassignment at capacity with `BRANCH_LIMIT_REACHED`, including direct API and privileged writes. Existing RLS and subscription guards remain in force. `get_branch_usage()` returns the complete count only to active organization members. Branch management shows usage, disables creation while loading or at capacity, and links to support for upgrades; the assistant also checks usage before creating a cash account. The database remains authoritative if requests race. Failed branch inserts attempt cash-account cleanup and explicitly report cleanup failures. Initial onboarding receives the trial default and its first branch is protected by the same trigger.
+
+Saudi pricing cards, comparison, FAQ and structured offers advertise branches, not POS terminals. Basic includes ZATCA Phase 1 (QR); Phase 2 integration is planned for Standard and Comprehensive. Support is available during official business hours, with no 15-minute response guarantee.
+
+Validate these changes with `node --test tests/branchLimits.test.js tests/seo.test.js tests/subscription.test.js tests/branchIsolation.test.js` and `npm run build`.
+
 ## Smart invoice OCR and anomaly detection
 
 Apply `supabase/migrations/20261208000007_invoice_ocr_anomalies.sql` after the earlier migrations (test on a backup or staging database first; it is safe to re-run). It adds `attachment_url` to `purchase_invoices` and `journal_entries` (plus `vendor_name` / `vendor_invoice_number` on `journal_entries` so expense vouchers can be checked for duplicates), the `anomaly_alerts` table with RLS, the `get_expense_baseline`, `record_anomaly_alerts` and `review_anomaly_alert` functions, a private `invoice-attachments` Storage bucket, and a `post_purchase_invoice` that also stores the attachment path (older 9-argument calls keep working).

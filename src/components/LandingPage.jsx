@@ -130,25 +130,25 @@ const SAUDI_PLANS = [
   {
     id: 'basic', name: 'الفردية', nameEn: 'Individual',
     description: 'باقة للأعمال الناشئة.', descriptionEn: 'A plan for starting businesses.',
-    features: [['1 نقطة بيع فقط', '1 POS terminal only'], ['الفوترة الإلكترونية: المرحلة الأولى (QR)', 'E-invoicing: Phase 1 (QR)'], ['تقارير المبيعات', 'Sales reports']]
+    features: [['1 فرع فقط', '1 branch only'], ['الفوترة الإلكترونية: المرحلة الأولى (QR)', 'E-invoicing: Phase 1 (QR)'], ['تقارير المبيعات', 'Sales reports']]
   },
   {
     id: 'standard', name: 'الاحترافية', nameEn: 'Professional',
     description: 'أدوات إضافية لتنمية أعمالك.', descriptionEn: 'More tools to grow your business.',
-    features: [['حتى 5 نقاط بيع', 'Up to 5 POS terminals'], ['تقارير المبيعات', 'Sales reports'], ['قوائم الأسعار والعروض', 'Price lists and promotions']]
+    features: [['حتى 5 فروع', 'Up to 5 branches'], ['الفوترة الإلكترونية: المرحلة الأولى والثانية (الربط مخطط له)', 'E-invoicing: Phase 1 & 2 (integration planned)'], ['تقارير المبيعات', 'Sales reports'], ['قوائم الأسعار والعروض', 'Price lists and promotions']]
   },
   {
     id: 'comprehensive', name: 'الأعمال', nameEn: 'Business', featured: true,
     description: 'أدوات متكاملة للأعمال المتنامية.', descriptionEn: 'Comprehensive tools for growing businesses.',
-    features: [['حتى 15 نقطة بيع (قابلة للزيادة)', 'Up to 15 POS terminals (expandable)'], ['تقارير المبيعات', 'Sales reports'], ['قوائم الأسعار والعروض', 'Price lists and promotions']]
+    features: [['حتى 15 فرعاً (قابلة للزيادة)', 'Up to 15 branches (expandable)'], ['الفوترة الإلكترونية: المرحلة الأولى والثانية (الربط مخطط له)', 'E-invoicing: Phase 1 & 2 (integration planned)'], ['تقارير المبيعات', 'Sales reports'], ['قوائم الأسعار والعروض', 'Price lists and promotions']]
   }
 ];
 
-// Replace these placeholders with the published limits for each paid plan.
+// Other usage limits have not been published.
 const USAGE_LIMITS = {
-  basic: ['—', '—', '—', '—'],
-  standard: ['—', '—', '—', '—'],
-  comprehensive: ['—', '—', '—', '—'],
+  basic: ['—', '—', '—', '1'],
+  standard: ['—', '—', '—', '5'],
+  comprehensive: ['—', '—', '—', '15'],
   individual: ['—', '—', '—', '—'],
   professional: ['—', '—', '—', '—'],
   business: ['—', '—', '—', '—']
@@ -156,7 +156,7 @@ const USAGE_LIMITS = {
 const USAGE_LABELS = [['الفواتير', 'Invoices'], ['المنتجات', 'Products'], ['المستخدمون', 'Users'], ['الفروع', 'Branches']];
 
 const COMPARISON_ROWS = [
-  { label: ['نقاط البيع السحابية', 'Cloud POS'], limitsPlanned: true, values: [['1 نقطة بيع فقط', '1 terminal'], ['حتى 5 نقاط بيع', 'Up to 5 terminals'], ['حتى 15 نقطة بيع (قابلة للزيادة)', 'Up to 15 terminals, expandable']] },
+  { label: ['الفروع', 'Branches'], values: [['1 فرع فقط', '1 branch only'], ['حتى 5 فروع', 'Up to 5 branches'], ['حتى 15 فرعاً (قابلة للزيادة)', 'Up to 15 branches (expandable)']] },
   { label: ['الفوترة الإلكترونية', 'E-invoicing (ZATCA)'], values: [['المرحلة الأولى (QR)', 'Phase 1 (QR)'], ['المرحلة الأولى والثانية (الربط مخطط له)', 'Phase 1 & 2 (integration planned)'], ['المرحلة الأولى والثانية (الربط مخطط له)', 'Phase 1 & 2 (integration planned)']] },
   { label: ['تقارير المبيعات', 'Sales Reports'], values: [true, true, true] },
   { label: ['المدفوعات عبر الإنترنت', 'Online Payments'], planned: true, values: [true, true, true] },
@@ -233,12 +233,11 @@ export function PricingSection({ onSignUp }) {
             <p className="landing-plan-description">{t(plan.description, plan.descriptionEn)}</p>
             <ul>{plan.features.map(([feature, featureEn], index) => <li key={feature}>
               <Check size={16} /><span>{t(feature, featureEn)}
-                {market === 'SA' && plan.id !== 'trial' && index === 0 && <small className="landing-planned">{t('حد مخطط؛ غير مطبّق حالياً', 'Planned limit; not enforced yet')}</small>}
-                {market === 'SA' && (plan.id === 'standard' || plan.id === 'comprehensive') && index === 2 && <small className="landing-planned">{t('مخطط لها', 'Planned')}</small>}
+                {market === 'SA' && (plan.id === 'standard' || plan.id === 'comprehensive') && index === 3 && <small className="landing-planned">{t('مخطط لها', 'Planned')}</small>}
               </span>
             </li>)}</ul>
             {plan.id !== 'trial' && <p className="landing-plan-limits">
-              <strong>{t('حدود الاستخدام (تُحدد لاحقاً):', 'Usage limits (to be confirmed):')}</strong>{' '}
+              <strong>{t('حدود الاستخدام (— تُحدد لاحقاً):', 'Usage limits (— to be confirmed):')}</strong>{' '}
               {USAGE_LABELS.map(([ar, en], index) => `${t(ar, en)}: ${USAGE_LIMITS[plan.id][index]}`).join(' · ')}
             </p>}
             <button type="button" className={plan.featured ? 'landing-primary-button' : 'landing-plan-secondary'} onClick={onSignUp}>
@@ -263,7 +262,6 @@ export function PricingSection({ onSignUp }) {
                   ? <span role="img" aria-label={value ? t('مشمول', 'Included') : t('غير مشمول', 'Excluded')}>{value ? '✓' : '×'}</span>
                   : t(...value)}
                 {row.planned && value === true && <small className="landing-planned">{t('مخطط لها', 'Planned')}</small>}
-                {row.limitsPlanned && <small className="landing-planned">{t('حد مخطط؛ غير مطبّق حالياً', 'Planned limit; not enforced yet')}</small>}
               </td>)}
             </tr>)}</tbody>
           </table>

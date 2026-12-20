@@ -12,8 +12,8 @@ export function pricingFaqAnswer(language, market) {
       : `تبدأ الفردية من ${prices.individual} جنيه شهرياً أو ${yearly(prices.individual)} جنيه سنوياً، والاحترافية من ${prices.professional} جنيه شهرياً أو ${yearly(prices.professional)} جنيه سنوياً، والأعمال من ${prices.business.toLocaleString('en-US')} جنيه شهرياً أو ${yearly(prices.business)} جنيه سنوياً. تشمل الأسعار السنوية خصم 10% مع التقريب لأقرب جنيه، وتشمل كل باقة تجربة مجانية لمدة 15 يوماً.`;
   }
   return language === 'en'
-    ? `Individual is ${prices.basic} SAR/month or ${yearly(prices.basic)} SAR/year; Professional is ${prices.standard} SAR/month or ${yearly(prices.standard)} SAR/year; and Business is ${prices.comprehensive} SAR/month or ${yearly(prices.comprehensive)} SAR/year. Annual prices include the 10% discount, rounded to whole riyals. Each includes a 15-day free trial.`
-    : `الفردية ${prices.basic} ريال شهرياً أو ${yearly(prices.basic)} ريال سنوياً، والاحترافية ${prices.standard} ريال شهرياً أو ${yearly(prices.standard)} ريال سنوياً، والأعمال ${prices.comprehensive} ريال شهرياً أو ${yearly(prices.comprehensive)} ريال سنوياً. تشمل الأسعار السنوية خصم 10% مع التقريب لأقرب ريال، وتشمل كل باقة تجربة مجانية لمدة 15 يوماً.`;
+    ? `Individual is ${prices.basic} SAR/month or ${yearly(prices.basic)} SAR/year: 1 branch only; Professional is ${prices.standard} SAR/month or ${yearly(prices.standard)} SAR/year: Up to 5 branches; and Business is ${prices.comprehensive} SAR/month or ${yearly(prices.comprehensive)} SAR/year: Up to 15 branches (expandable). Basic includes ZATCA Phase 1 (QR); Standard and Comprehensive include Phase 1 & 2 (integration planned). Annual prices include the 10% discount, rounded to whole riyals. Each includes a 15-day free trial.`
+    : `الفردية ${prices.basic} ريال شهرياً أو ${yearly(prices.basic)} ريال سنوياً: 1 فرع فقط، والاحترافية ${prices.standard} ريال شهرياً أو ${yearly(prices.standard)} ريال سنوياً: حتى 5 فروع، والأعمال ${prices.comprehensive} ريال شهرياً أو ${yearly(prices.comprehensive)} ريال سنوياً: حتى 15 فرعاً (قابلة للزيادة). تشمل الفردية الفوترة الإلكترونية ZATCA المرحلة الأولى (QR)، والاحترافية والأعمال المرحلة الأولى والثانية (الربط مخطط له). تشمل الأسعار السنوية خصم 10% مع التقريب لأقرب ريال، وتشمل كل باقة تجربة مجانية لمدة 15 يوماً.`;
 }
 
 export const FAQ_TRANSLATIONS = {
@@ -31,7 +31,7 @@ export const FAQ_TRANSLATIONS = {
       },
       {
         question: 'هل يستمر الدعم الفني بعد الاشتراك؟',
-        answer: 'نعم، يحصل جميع المشتركين على دعم فني مستمر وتحديثات دورية مجانية للنظام دون أي تكاليف إضافية.'
+        answer: 'نعم، يحصل جميع المشتركين على دعم فني خلال ساعات العمل الرسمية وتحديثات دورية مجانية للنظام دون أي تكاليف إضافية.'
       },
       {
         question: 'هل نمط متوافق مع متطلبات الفوترة الإلكترونية (ZATCA)؟',
@@ -61,7 +61,7 @@ export const FAQ_TRANSLATIONS = {
       },
       {
         question: 'Is technical support available after subscribing?',
-        answer: 'Yes. All subscribers receive ongoing technical support and regular system updates at no additional cost.'
+        answer: 'Support during official business hours is available to all subscribers, with regular system updates at no additional cost.'
       },
       {
         question: 'Does Namat comply with ZATCA e-invoicing requirements?',

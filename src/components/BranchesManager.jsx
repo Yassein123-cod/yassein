@@ -3,6 +3,8 @@ import { Plus, Wallet, MapPin, Loader2, CheckCircle2, Pencil, Printer } from 'lu
 import { supabase } from '../lib/supabase';
 import { useLanguage } from '../i18n/LanguageContext';
 import RecordDetailsModal from './RecordDetailsModal';
+import { fetchBranchUsage } from '../services/branchLimitService';
+import { branchLimitMessage, isBranchLimitError } from '../utils/branchLimits';
 
 export default function BranchesManager({ org, activeBranch, restrictedBranchId, onSelectBranch, onAccountCreated, focusBranchId }) {
   const { language, t } = useLanguage();
@@ -18,9 +20,11 @@ export default function BranchesManager({ org, activeBranch, restrictedBranchId,
   const [editingBranch, setEditingBranch] = useState(null);
   const [printBranch, setPrintBranch] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
+  const [branchUsage, setBranchUsage] = useState(null);
 
   const fetchBranches = useCallback(async () => {
     setLoading(true);
+    setBranchUsage(null);
     let branchesQuery = supabase
         .from('branches')
         .select('*')
@@ -51,6 +55,11 @@ export default function BranchesManager({ org, activeBranch, restrictedBranchId,
       setAccountsMap(map);
     }
 
+    try {
+      setBranchUsage(await fetchBranchUsage(org.id));
+    } catch (error) {
+      setErrorMsg(error.message || t('تعذر تحميل حدود الفروع.', 'Unable to load branch limits.'));
+    }
     setLoading(false);
   }, [org.id, restrictedBranchId, t]);
 
@@ -73,6 +82,7 @@ export default function BranchesManager({ org, activeBranch, restrictedBranchId,
 
     setCreating(true);
     setErrorMsg('');
+    let currentUsage = branchUsage;
 
     try {
       if (editingBranch) {
@@ -94,14 +104,26 @@ export default function BranchesManager({ org, activeBranch, restrictedBranchId,
         return;
       }
 
+      const usage = await fetchBranchUsage(org.id);
+      currentUsage = usage;
+      setBranchUsage(usage);
+      if (usage.reached) {
+        setErrorMsg(branchLimitMessage(usage, t));
+        return;
+      }
+      if (restrictedBranchId) {
+        throw new Error(t('لا يمكنك إضافة فروع بهذا الحساب.', 'This account cannot add branches.'));
+      }
+
       // جلب أعلى كود صندوق مسجل فعلياً لتوليد الكود التالي دون تكرار
-      const { data: existingCashAccs } = await supabase
+      const { data: existingCashAccs, error: cashCodesError } = await supabase
         .from('accounts')
         .select('code')
         .eq('org_id', org.id)
         .like('code', '1101__')
         .order('code', { ascending: false })
         .limit(1);
+      if (cashCodesError) throw cashCodesError;
 
       let nextNumber = 1;
       if (existingCashAccs && existingCashAccs.length > 0) {
@@ -153,7 +175,14 @@ export default function BranchesManager({ org, activeBranch, restrictedBranchId,
           cash_account_id: cashAcc.id
         }]);
 
-      if (branchError) throw branchError;
+      if (branchError) {
+        const { error: cleanupError } = await supabase.from('accounts').delete()
+          .eq('org_id', org.id).eq('id', cashAcc.id);
+        if (cleanupError) {
+          throw new Error(`${isBranchLimitError(branchError) ? branchLimitMessage(usage, t) : branchError.message} ${t('تعذر تنظيف حساب الصندوق:', 'Cash account cleanup failed:')} ${cleanupError.message}`);
+        }
+        throw branchError;
+      }
 
       setBranchName('');
       setCity('');
@@ -162,7 +191,12 @@ export default function BranchesManager({ org, activeBranch, restrictedBranchId,
       await fetchBranches();
       if (onAccountCreated) onAccountCreated();
     } catch (err) {
-      setErrorMsg(err.message || t('حدث خطأ أثناء إضافة الفرع', 'An error occurred while adding the branch.'));
+      if (isBranchLimitError(err)) {
+        await fetchBranches();
+        setErrorMsg(branchLimitMessage(currentUsage, t));
+      } else {
+        setErrorMsg(err.message || t('حدث خطأ أثناء إضافة الفرع', 'An error occurred while adding the branch.'));
+      }
     } finally {
       setCreating(false);
     }
@@ -216,7 +250,7 @@ export default function BranchesManager({ org, activeBranch, restrictedBranchId,
       <div className="flex items-center gap-3">
         <button
           type="submit"
-          disabled={creating}
+          disabled={creating || (!editingBranch && (!branchUsage || branchUsage.reached || restrictedBranchId))}
           className="bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 text-white text-sm font-semibold px-5 py-2 rounded-xl transition cursor-pointer"
         >
           {creating
@@ -224,15 +258,6 @@ export default function BranchesManager({ org, activeBranch, restrictedBranchId,
             : editingBranch
             ? t('حفظ التعديلات', 'Save changes')
             : t('حفظ الفرع وتوليد الصندوق', 'Save Branch and Create Cash Account')}
-        </button>
-        <button
-          type="button"
-          title={t('عرض وطباعة', 'View & print')}
-          aria-label={t(`طباعة ${br.name}`, `Print ${br.name}`)}
-          onClick={() => setPrintBranch(br)}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-        >
-          <Printer className="h-3.5 w-3.5" />{t('طباعة', 'Print')}
         </button>
         <button
           type="button"
@@ -254,18 +279,30 @@ export default function BranchesManager({ org, activeBranch, restrictedBranchId,
             <p className="text-xs text-slate-500 mt-0.5">
               {t('كل فرع يتم إنشاؤه يحصل تلقائياً على حساب صندوق نقدية مستقل في دليل الحسابات', 'Each new branch automatically gets an independent cash account in the chart of accounts.')}
             </p>
+            {branchUsage && <p className="mt-2 text-sm font-semibold text-indigo-700">
+              {t(`الفروع المستخدمة: ${branchUsage.usedBranches} من ${branchUsage.branchLimit}`,
+                `Branches used: ${branchUsage.usedBranches} of ${branchUsage.branchLimit}`)}
+            </p>}
           </div>
           <button
+            disabled={loading || creating || !branchUsage || branchUsage.reached || Boolean(restrictedBranchId)}
             onClick={() => {
               closeForm();
               setShowForm(true);
             }}
-            className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold px-4 py-2.5 rounded-xl transition cursor-pointer"
+            className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold px-4 py-2.5 rounded-xl transition cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>{t('إضافة فرع جديد', 'Add Branch')}</span>
           </button>
         </div>
+
+        {branchUsage?.reached && <div role="status" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          <p>{branchLimitMessage(branchUsage, t)}</p>
+          <a href="mailto:support@namat.cloud" className="mt-2 inline-block font-semibold underline">
+            {t('تواصل للترقية', 'Contact us to upgrade')}
+          </a>
+        </div>}
 
         {errorMsg && (
           <div className="mb-4 p-3.5 bg-red-50 border border-red-200 text-red-700 rounded-xl text-sm">
@@ -321,6 +358,14 @@ export default function BranchesManager({ org, activeBranch, restrictedBranchId,
                     </div>
 
                     <div className="flex flex-wrap items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        aria-label={t(`طباعة ${br.name}`, `Print ${br.name}`)}
+                        onClick={() => setPrintBranch(br)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                      >
+                        <Printer className="h-3.5 w-3.5" />{t('طباعة', 'Print')}
+                      </button>
                       {isSelected ? (
                         <span className="inline-flex items-center gap-1 text-xs font-bold text-indigo-700 bg-indigo-100 px-2.5 py-1 rounded-lg">
                           <CheckCircle2 className="w-3.5 h-3.5" />

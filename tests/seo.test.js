@@ -7,7 +7,7 @@ import { createServer } from 'vite';
 import react from '@vitejs/plugin-react';
 import { ARTICLES } from '../src/seo/articles.js';
 import { annualPrice, getPageMetadata, publicAuthMode, publicPath, SEO_ROUTES, SITE_URL, softwareSchema } from '../src/seo/metadata.js';
-import { pricingFaqAnswer } from '../src/i18n/translations.js';
+import { FAQ_TRANSLATIONS, pricingFaqAnswer } from '../src/i18n/translations.js';
 
 test('login URLs choose login without depending on navigation state', () => {
   assert.equal(publicAuthMode('/login'), 'login');
@@ -49,6 +49,19 @@ test('software offers match the selected market and describe the time-limited tr
       }
       assert.match(answer, /10%/);
       assert.match(answer, /15/);
+      if (market === 'SA') {
+        for (const text of language === 'ar'
+          ? ['1 فرع فقط', 'حتى 5 فروع', 'حتى 15 فرعاً (قابلة للزيادة)']
+          : ['1 branch only', 'Up to 5 branches', 'Up to 15 branches (expandable)']) {
+          assert.ok(answer.includes(text), text);
+        }
+      }
+    }
+    if (market === 'SA') {
+      const monthlyOffers = schema.offers.slice(1).filter((offer) => offer.priceSpecification.unitCode === 'MON');
+      assert.match(monthlyOffers[0].description, /1 branch only.*Phase 1 \(QR\)/);
+      assert.match(monthlyOffers[1].description, /Up to 5 branches.*Phase 1 & 2 \(integration planned\)/);
+      assert.match(monthlyOffers[2].description, /Up to 15 branches \(expandable\).*Phase 1 & 2 \(integration planned\)/);
     }
   }
 });
@@ -78,9 +91,15 @@ test('pricing cards and comparison reflect each market in both languages', async
         assert.ok(saCards[index].includes(language === 'ar' ? 'وفّر 10% مع الدفع السنوي' : 'Save 10% with annual billing'));
       }
       for (const text of language === 'ar'
-        ? ['1 نقطة بيع فقط', 'حتى 5 نقاط بيع', 'حتى 15 نقطة بيع (قابلة للزيادة)', 'الأكثر مبيعاً', 'الربط مخطط له', 'حد مخطط؛ غير مطبّق حالياً', 'مخطط لها', 'الربط المباشر معهما والمدفوعات عبر الإنترنت غير متاحين حالياً', 'اشترك الآن']
-        : ['1 POS terminal only', 'Up to 5 POS terminals', 'Up to 15 POS terminals (expandable)', 'Most Popular', 'integration planned', 'Planned limit; not enforced yet', 'Planned', 'direct integrations and online payments are not currently available', 'Subscribe now']) {
+        ? ['1 فرع فقط', 'حتى 5 فروع', 'حتى 15 فرعاً (قابلة للزيادة)', 'الأكثر مبيعاً', 'الربط مخطط له', 'مخطط لها', 'الربط المباشر معهما والمدفوعات عبر الإنترنت غير متاحين حالياً', 'اشترك الآن']
+        : ['1 branch only', 'Up to 5 branches', 'Up to 15 branches (expandable)', 'Most Popular', 'integration planned', 'Planned', 'direct integrations and online payments are not currently available', 'Subscribe now']) {
         assert.ok(sa.includes(text), text);
+      }
+      assert.doesNotMatch(sa, /POS terminals?|نقطة بيع فقط|حد مخطط؛ غير مطبّق حالياً|Planned limit; not enforced yet/);
+      assert.ok(saCards[1].includes(language === 'ar' ? 'المرحلة الأولى (QR)' : 'Phase 1 (QR)'));
+      assert.doesNotMatch(saCards[1], /Phase 1 &amp; 2|المرحلة الأولى والثانية/);
+      for (const card of saCards.slice(2)) {
+        assert.ok(card.includes(language === 'ar' ? 'المرحلة الأولى والثانية (الربط مخطط له)' : 'Phase 1 &amp; 2 (integration planned)'));
       }
       const rows = [...sa.matchAll(/<tr><th scope="row">.*?<\/tr>/g)].map((match) => match[0]);
       assert.equal(rows.length, 7);
@@ -103,4 +122,9 @@ test('pricing cards and comparison reflect each market in both languages', async
   } finally {
     await server.close();
   }
+});
+
+test('support FAQ promises official business hours, not a response deadline', () => {
+  assert.match(FAQ_TRANSLATIONS.ar.questions[2].answer, /دعم فني خلال ساعات العمل الرسمية/);
+  assert.match(FAQ_TRANSLATIONS.en.questions[2].answer, /Support during official business hours/);
 });

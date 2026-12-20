@@ -63,9 +63,14 @@ export function softwareSchema(market) {
       { '@type': 'Offer', name: '15-day free trial', price: 0, priceCurrency: prices.currency, description: 'Full-featured free trial for 15 days, no credit card required.' },
       ...(market === 'SA'
         ? [['Individual', prices.basic], ['Professional', prices.standard], ['Business', prices.comprehensive]]
-        : [['Individual', prices.individual], ['Professional', prices.professional], ['Business', prices.business]]).flatMap(([name, monthlyPrice]) =>
+        : [['Individual', prices.individual], ['Professional', prices.professional], ['Business', prices.business]]).flatMap(([name, monthlyPrice], index) =>
         [[name, monthlyPrice, 'MON'], [`${name} - annual`, annualPrice(monthlyPrice), 'ANN']].map(([offerName, price, unitCode]) => ({
           '@type': 'Offer', name: offerName, price, priceCurrency: prices.currency,
+          ...(market === 'SA' ? { description: [
+            '1 branch only. ZATCA Phase 1 (QR).',
+            'Up to 5 branches. ZATCA Phase 1 & 2 (integration planned).',
+            'Up to 15 branches (expandable). ZATCA Phase 1 & 2 (integration planned).'
+          ][index] } : {}),
           priceSpecification: { '@type': 'UnitPriceSpecification', price, priceCurrency: prices.currency, unitCode }
         })))
     ]

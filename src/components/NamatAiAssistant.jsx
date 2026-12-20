@@ -17,6 +17,8 @@ import { formatCurrency as formatLocalizedCurrency } from '../utils/formatters';
 import { organizationRegion, currencyLabel } from '../config/regions';
 import { createExpenseVoucherAndEntry } from '../services/voucherService';
 import { createPosInvoiceAndEntry } from '../services/posService';
+import { fetchBranchUsage } from '../services/branchLimitService';
+import { branchLimitMessage, isBranchLimitError } from '../utils/branchLimits';
 import {
   isGeminiAssistantEnabled,
   normalizeArabic,
@@ -1036,6 +1038,8 @@ export default function NamatAiAssistant({
           )
         });
       } else if (pendingAction.type === 'branch') {
+        const usage = await fetchBranchUsage(org.id);
+        if (usage.reached) throw new Error(branchLimitMessage(usage, t));
         const branchName = String(pendingAction.branchName || '').trim();
         const city = String(pendingAction.city || branchName).trim();
         if (!branchName || !city) throw new Error(t('أدخل اسم الفرع والمدينة.', 'Enter a branch name and city.'));
@@ -1081,15 +1085,16 @@ export default function NamatAiAssistant({
             cash_account_id: cashAccount.id
         }]);
         if (branchError) {
+            const message = isBranchLimitError(branchError) ? branchLimitMessage(usage, t) : branchError.message;
             const { error: cleanupError } = await supabase
               .from('accounts')
               .delete()
               .eq('org_id', org.id)
               .eq('id', cashAccount.id);
             if (cleanupError) {
-              throw new Error(`${branchError.message} ${t('كما تعذر تنظيف حساب الصندوق الذي أُنشئ جزئياً:', 'Cash account cleanup also failed:')} ${cleanupError.message}`);
+              throw new Error(`${message} ${t('كما تعذر تنظيف حساب الصندوق الذي أُنشئ جزئياً:', 'Cash account cleanup also failed:')} ${cleanupError.message}`);
             }
-            throw branchError;
+            throw new Error(message);
         }
         setAccounts((current) => [...current, {
             id: cashAccount.id,
