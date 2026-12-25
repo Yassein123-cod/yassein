@@ -124,6 +124,32 @@ test('pricing cards and comparison reflect each market in both languages', async
   }
 });
 
+test('landing page omits the interactive tour while retaining its other sections', async () => {
+  const server = await createServer({ configFile: false, plugins: [react()], server: { middlewareMode: true }, appType: 'custom' });
+  try {
+    const { default: LandingPage } = await server.ssrLoadModule('/src/components/LandingPage.jsx');
+    const { LanguageProvider } = await server.ssrLoadModule('/src/i18n/LanguageContext.jsx');
+    const { MarketProvider } = await server.ssrLoadModule('/src/i18n/MarketContext.jsx');
+    for (const language of ['ar', 'en']) {
+      for (const market of ['SA', 'EG']) {
+        const html = renderToStaticMarkup(
+          React.createElement(LanguageProvider, { initialLanguage: language },
+            React.createElement(MarketProvider, { initialMarket: market }, React.createElement(LandingPage)))
+        );
+        assert.doesNotMatch(html, /product-tour|interactive-guide/);
+        for (const section of ['home', 'features', 'industries', 'pricing', 'faq', 'contact']) {
+          assert.ok(html.includes(`id="${section}"`), section);
+        }
+        assert.match(html, /public-whatsapp-float/);
+        assert.ok(html.includes(language === 'ar' ? 'استكشف النسخة التجريبية' : 'Live Demo'));
+        if (market === 'SA') assert.match(html, /ZATCA/);
+      }
+    }
+  } finally {
+    await server.close();
+  }
+});
+
 test('support FAQ promises official business hours, not a response deadline', () => {
   assert.match(FAQ_TRANSLATIONS.ar.questions[2].answer, /دعم فني خلال ساعات العمل الرسمية/);
   assert.match(FAQ_TRANSLATIONS.en.questions[2].answer, /Support during official business hours/);

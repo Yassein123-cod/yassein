@@ -19,7 +19,6 @@ import { useLanguage } from '../i18n/LanguageContext';
 import { MarketSwitcher, useMarket } from '../i18n/MarketContext';
 import { annualPrice, MARKET_PRICES, publicPath } from '../seo/metadata';
 import FaqAccordion from './FaqAccordion';
-import InteractiveGuide from './InteractiveGuide';
 import { AnnouncementMarquee, WhyNamat } from './MarketingSections';
 import { ContactSection, FloatingWhatsApp, PublicFooter, PublicLanguageToggle } from './PublicSite';
 import './LandingPage.css';
@@ -436,10 +435,6 @@ export default function LandingPage({ onLogin, onSignUp, onDemo }) {
         </section>
 
         <FeatureSection />
-
-        {market === 'SA' && <section id="product-tour" className="landing-section landing-guide-section">
-          <InteractiveGuide />
-        </section>}
 
         <section id="industries" className="landing-section landing-industries-section">
           <div className="landing-section-heading">
